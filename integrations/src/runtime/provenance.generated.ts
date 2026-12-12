@@ -3,7 +3,7 @@ export const ENGINE_PROVENANCE = {
   "readiness": {
     "name": "agent-readiness-kit",
     "version": "1.0.0",
-    "commit": "6655b5658a41b2686cf74537cd4f82d46288cebf",
+    "commit": "a83f43620d4bb05ef6c341dc5ba992e57a2e216e",
     "repository": "https://github.com/alipajand/agent-readiness-kit"
   },
   "context": {
