@@ -2,10 +2,2298 @@
 // Generated from integrations/src/mcp/main.ts by integrations/scripts/build.mjs. Do not edit.
 // Engines: agent-readiness-kit@1.0.0 (f89a35dd2ffc64e65a013cd749792a5a1795e57d), agent-context-doctor@1.0.0 (a2f20671ac399045eeead0558ace31874d27f68f)
 import { createRequire as __WEBPACK_EXTERNAL_createRequire } from "module";
-/******/ // The require scope
-/******/ var __nccwpck_require__ = {};
+/******/ var __webpack_modules__ = ({
+
+/***/ 254:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ContextAPI = void 0;
+const NoopContextManager_1 = __nccwpck_require__(2);
+const global_utils_1 = __nccwpck_require__(283);
+const diag_1 = __nccwpck_require__(294);
+const API_NAME = 'context';
+const NOOP_CONTEXT_MANAGER = new NoopContextManager_1.NoopContextManager();
+/**
+ * Singleton object which represents the entry point to the OpenTelemetry Context API
+ *
+ * @since 1.0.0
+ */
+class ContextAPI {
+    /** Empty private constructor prevents end users from constructing a new instance of the API */
+    constructor() { }
+    /** Get the singleton instance of the Context API */
+    static getInstance() {
+        if (!this._instance) {
+            this._instance = new ContextAPI();
+        }
+        return this._instance;
+    }
+    /**
+     * Set the current context manager.
+     *
+     * @returns true if the context manager was successfully registered, else false
+     */
+    setGlobalContextManager(contextManager) {
+        return (0, global_utils_1.registerGlobal)(API_NAME, contextManager, diag_1.DiagAPI.instance());
+    }
+    /**
+     * Get the currently active context
+     */
+    active() {
+        return this._getContextManager().active();
+    }
+    /**
+     * Execute a function with an active context
+     *
+     * @param context context to be active during function execution
+     * @param fn function to execute in a context
+     * @param thisArg optional receiver to be used for calling fn
+     * @param args optional arguments forwarded to fn
+     */
+    with(context, fn, thisArg, ...args) {
+        return this._getContextManager().with(context, fn, thisArg, ...args);
+    }
+    /**
+     * Bind a context to a target function or event emitter
+     *
+     * @param context context to bind to the event emitter or function. Defaults to the currently active context
+     * @param target function or event emitter to bind
+     */
+    bind(context, target) {
+        return this._getContextManager().bind(context, target);
+    }
+    _getContextManager() {
+        return (0, global_utils_1.getGlobal)(API_NAME) || NOOP_CONTEXT_MANAGER;
+    }
+    /** Disable and remove the global context manager */
+    disable() {
+        this._getContextManager().disable();
+        (0, global_utils_1.unregisterGlobal)(API_NAME, diag_1.DiagAPI.instance());
+    }
+}
+exports.ContextAPI = ContextAPI;
+//# sourceMappingURL=context.js.map
+
+/***/ }),
+
+/***/ 294:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DiagAPI = void 0;
+const ComponentLogger_1 = __nccwpck_require__(731);
+const logLevelLogger_1 = __nccwpck_require__(458);
+const types_1 = __nccwpck_require__(125);
+const global_utils_1 = __nccwpck_require__(283);
+const API_NAME = 'diag';
+/**
+ * Singleton object which represents the entry point to the OpenTelemetry internal
+ * diagnostic API
+ *
+ * @since 1.0.0
+ */
+class DiagAPI {
+    /** Get the singleton instance of the DiagAPI API */
+    static instance() {
+        if (!this._instance) {
+            this._instance = new DiagAPI();
+        }
+        return this._instance;
+    }
+    /**
+     * Private internal constructor
+     * @private
+     */
+    constructor() {
+        function _logProxy(funcName) {
+            return function (...args) {
+                const logger = (0, global_utils_1.getGlobal)('diag');
+                // shortcut if logger not set
+                if (!logger)
+                    return;
+                return logger[funcName](...args);
+            };
+        }
+        // Using self local variable for minification purposes as 'this' cannot be minified
+        const self = this;
+        // DiagAPI specific functions
+        const setLogger = (logger, optionsOrLogLevel = { logLevel: types_1.DiagLogLevel.INFO }) => {
+            var _a, _b, _c;
+            if (logger === self) {
+                // There isn't much we can do here.
+                // Logging to the console might break the user application.
+                // Try to log to self. If a logger was previously registered it will receive the log.
+                const err = new Error('Cannot use diag as the logger for itself. Please use a DiagLogger implementation like ConsoleDiagLogger or a custom implementation');
+                self.error((_a = err.stack) !== null && _a !== void 0 ? _a : err.message);
+                return false;
+            }
+            if (typeof optionsOrLogLevel === 'number') {
+                optionsOrLogLevel = {
+                    logLevel: optionsOrLogLevel,
+                };
+            }
+            const oldLogger = (0, global_utils_1.getGlobal)('diag');
+            const newLogger = (0, logLevelLogger_1.createLogLevelDiagLogger)((_b = optionsOrLogLevel.logLevel) !== null && _b !== void 0 ? _b : types_1.DiagLogLevel.INFO, logger);
+            // There already is an logger registered. We'll let it know before overwriting it.
+            if (oldLogger && !optionsOrLogLevel.suppressOverrideMessage) {
+                const stack = (_c = new Error().stack) !== null && _c !== void 0 ? _c : '<failed to generate stacktrace>';
+                oldLogger.warn(`Current logger will be overwritten from ${stack}`);
+                newLogger.warn(`Current logger will overwrite one already registered from ${stack}`);
+            }
+            return (0, global_utils_1.registerGlobal)('diag', newLogger, self, true);
+        };
+        self.setLogger = setLogger;
+        self.disable = () => {
+            (0, global_utils_1.unregisterGlobal)(API_NAME, self);
+        };
+        self.createComponentLogger = (options) => {
+            return new ComponentLogger_1.DiagComponentLogger(options);
+        };
+        self.verbose = _logProxy('verbose');
+        self.debug = _logProxy('debug');
+        self.info = _logProxy('info');
+        self.warn = _logProxy('warn');
+        self.error = _logProxy('error');
+    }
+}
+exports.DiagAPI = DiagAPI;
+//# sourceMappingURL=diag.js.map
+
+/***/ }),
+
+/***/ 508:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.MetricsAPI = void 0;
+const NoopMeterProvider_1 = __nccwpck_require__(336);
+const global_utils_1 = __nccwpck_require__(283);
+const diag_1 = __nccwpck_require__(294);
+const API_NAME = 'metrics';
+/**
+ * Singleton object which represents the entry point to the OpenTelemetry Metrics API
+ */
+class MetricsAPI {
+    /** Empty private constructor prevents end users from constructing a new instance of the API */
+    constructor() { }
+    /** Get the singleton instance of the Metrics API */
+    static getInstance() {
+        if (!this._instance) {
+            this._instance = new MetricsAPI();
+        }
+        return this._instance;
+    }
+    /**
+     * Set the current global meter provider.
+     * Returns true if the meter provider was successfully registered, else false.
+     */
+    setGlobalMeterProvider(provider) {
+        return (0, global_utils_1.registerGlobal)(API_NAME, provider, diag_1.DiagAPI.instance());
+    }
+    /**
+     * Returns the global meter provider.
+     */
+    getMeterProvider() {
+        return (0, global_utils_1.getGlobal)(API_NAME) || NoopMeterProvider_1.NOOP_METER_PROVIDER;
+    }
+    /**
+     * Returns a meter from the global meter provider.
+     */
+    getMeter(name, version, options) {
+        return this.getMeterProvider().getMeter(name, version, options);
+    }
+    /** Remove the global meter provider */
+    disable() {
+        (0, global_utils_1.unregisterGlobal)(API_NAME, diag_1.DiagAPI.instance());
+    }
+}
+exports.MetricsAPI = MetricsAPI;
+//# sourceMappingURL=metrics.js.map
+
+/***/ }),
+
+/***/ 55:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.PropagationAPI = void 0;
+const global_utils_1 = __nccwpck_require__(283);
+const NoopTextMapPropagator_1 = __nccwpck_require__(417);
+const TextMapPropagator_1 = __nccwpck_require__(289);
+const context_helpers_1 = __nccwpck_require__(148);
+const utils_1 = __nccwpck_require__(382);
+const diag_1 = __nccwpck_require__(294);
+const API_NAME = 'propagation';
+const NOOP_TEXT_MAP_PROPAGATOR = new NoopTextMapPropagator_1.NoopTextMapPropagator();
+/**
+ * Singleton object which represents the entry point to the OpenTelemetry Propagation API
+ *
+ * @since 1.0.0
+ */
+class PropagationAPI {
+    /** Empty private constructor prevents end users from constructing a new instance of the API */
+    constructor() {
+        this.createBaggage = utils_1.createBaggage;
+        this.getBaggage = context_helpers_1.getBaggage;
+        this.getActiveBaggage = context_helpers_1.getActiveBaggage;
+        this.setBaggage = context_helpers_1.setBaggage;
+        this.deleteBaggage = context_helpers_1.deleteBaggage;
+    }
+    /** Get the singleton instance of the Propagator API */
+    static getInstance() {
+        if (!this._instance) {
+            this._instance = new PropagationAPI();
+        }
+        return this._instance;
+    }
+    /**
+     * Set the current propagator.
+     *
+     * @returns true if the propagator was successfully registered, else false
+     */
+    setGlobalPropagator(propagator) {
+        return (0, global_utils_1.registerGlobal)(API_NAME, propagator, diag_1.DiagAPI.instance());
+    }
+    /**
+     * Inject context into a carrier to be propagated inter-process
+     *
+     * @param context Context carrying tracing data to inject
+     * @param carrier carrier to inject context into
+     * @param setter Function used to set values on the carrier
+     */
+    inject(context, carrier, setter = TextMapPropagator_1.defaultTextMapSetter) {
+        return this._getGlobalPropagator().inject(context, carrier, setter);
+    }
+    /**
+     * Extract context from a carrier
+     *
+     * @param context Context which the newly created context will inherit from
+     * @param carrier Carrier to extract context from
+     * @param getter Function used to extract keys from a carrier
+     */
+    extract(context, carrier, getter = TextMapPropagator_1.defaultTextMapGetter) {
+        return this._getGlobalPropagator().extract(context, carrier, getter);
+    }
+    /**
+     * Return a list of all fields which may be used by the propagator.
+     */
+    fields() {
+        return this._getGlobalPropagator().fields();
+    }
+    /** Remove the global propagator */
+    disable() {
+        (0, global_utils_1.unregisterGlobal)(API_NAME, diag_1.DiagAPI.instance());
+    }
+    _getGlobalPropagator() {
+        return (0, global_utils_1.getGlobal)(API_NAME) || NOOP_TEXT_MAP_PROPAGATOR;
+    }
+}
+exports.PropagationAPI = PropagationAPI;
+//# sourceMappingURL=propagation.js.map
+
+/***/ }),
+
+/***/ 828:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TraceAPI = void 0;
+const global_utils_1 = __nccwpck_require__(283);
+const ProxyTracerProvider_1 = __nccwpck_require__(187);
+const spancontext_utils_1 = __nccwpck_require__(775);
+const context_utils_1 = __nccwpck_require__(371);
+const diag_1 = __nccwpck_require__(294);
+const API_NAME = 'trace';
+/**
+ * Singleton object which represents the entry point to the OpenTelemetry Tracing API
+ *
+ * @since 1.0.0
+ */
+class TraceAPI {
+    /** Empty private constructor prevents end users from constructing a new instance of the API */
+    constructor() {
+        this._proxyTracerProvider = new ProxyTracerProvider_1.ProxyTracerProvider();
+        this.wrapSpanContext = spancontext_utils_1.wrapSpanContext;
+        this.isSpanContextValid = spancontext_utils_1.isSpanContextValid;
+        this.deleteSpan = context_utils_1.deleteSpan;
+        this.getSpan = context_utils_1.getSpan;
+        this.getActiveSpan = context_utils_1.getActiveSpan;
+        this.getSpanContext = context_utils_1.getSpanContext;
+        this.setSpan = context_utils_1.setSpan;
+        this.setSpanContext = context_utils_1.setSpanContext;
+    }
+    /** Get the singleton instance of the Trace API */
+    static getInstance() {
+        if (!this._instance) {
+            this._instance = new TraceAPI();
+        }
+        return this._instance;
+    }
+    /**
+     * Set the current global tracer.
+     *
+     * @returns true if the tracer provider was successfully registered, else false
+     */
+    setGlobalTracerProvider(provider) {
+        const success = (0, global_utils_1.registerGlobal)(API_NAME, this._proxyTracerProvider, diag_1.DiagAPI.instance());
+        if (success) {
+            this._proxyTracerProvider.setDelegate(provider);
+        }
+        return success;
+    }
+    /**
+     * Returns the global tracer provider.
+     */
+    getTracerProvider() {
+        return (0, global_utils_1.getGlobal)(API_NAME) || this._proxyTracerProvider;
+    }
+    /**
+     * Returns a tracer from the global tracer provider.
+     */
+    getTracer(name, version) {
+        return this.getTracerProvider().getTracer(name, version);
+    }
+    /** Remove the global tracer provider */
+    disable() {
+        (0, global_utils_1.unregisterGlobal)(API_NAME, diag_1.DiagAPI.instance());
+        this._proxyTracerProvider = new ProxyTracerProvider_1.ProxyTracerProvider();
+    }
+}
+exports.TraceAPI = TraceAPI;
+//# sourceMappingURL=trace.js.map
+
+/***/ }),
+
+/***/ 148:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.deleteBaggage = exports.setBaggage = exports.getActiveBaggage = exports.getBaggage = void 0;
+const context_1 = __nccwpck_require__(254);
+const context_2 = __nccwpck_require__(793);
+/**
+ * Baggage key
+ */
+const BAGGAGE_KEY = (0, context_2.createContextKey)('OpenTelemetry Baggage Key');
+/**
+ * Retrieve the current baggage from the given context
+ *
+ * @param {Context} Context that manage all context values
+ * @returns {Baggage} Extracted baggage from the context
+ */
+function getBaggage(context) {
+    return context.getValue(BAGGAGE_KEY) || undefined;
+}
+exports.getBaggage = getBaggage;
+/**
+ * Retrieve the current baggage from the active/current context
+ *
+ * @returns {Baggage} Extracted baggage from the context
+ */
+function getActiveBaggage() {
+    return getBaggage(context_1.ContextAPI.getInstance().active());
+}
+exports.getActiveBaggage = getActiveBaggage;
+/**
+ * Store a baggage in the given context
+ *
+ * @param {Context} Context that manage all context values
+ * @param {Baggage} baggage that will be set in the actual context
+ */
+function setBaggage(context, baggage) {
+    return context.setValue(BAGGAGE_KEY, baggage);
+}
+exports.setBaggage = setBaggage;
+/**
+ * Delete the baggage stored in the given context
+ *
+ * @param {Context} Context that manage all context values
+ */
+function deleteBaggage(context) {
+    return context.deleteValue(BAGGAGE_KEY);
+}
+exports.deleteBaggage = deleteBaggage;
+//# sourceMappingURL=context-helpers.js.map
+
+/***/ }),
+
+/***/ 370:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.BaggageImpl = void 0;
+class BaggageImpl {
+    constructor(entries) {
+        this._entries = entries ? new Map(entries) : new Map();
+    }
+    getEntry(key) {
+        const entry = this._entries.get(key);
+        if (!entry) {
+            return undefined;
+        }
+        return Object.assign({}, entry);
+    }
+    getAllEntries() {
+        return Array.from(this._entries.entries());
+    }
+    setEntry(key, entry) {
+        const newBaggage = new BaggageImpl(this._entries);
+        newBaggage._entries.set(key, entry);
+        return newBaggage;
+    }
+    removeEntry(key) {
+        const newBaggage = new BaggageImpl(this._entries);
+        newBaggage._entries.delete(key);
+        return newBaggage;
+    }
+    removeEntries(...keys) {
+        const newBaggage = new BaggageImpl(this._entries);
+        for (const key of keys) {
+            newBaggage._entries.delete(key);
+        }
+        return newBaggage;
+    }
+    clear() {
+        return new BaggageImpl();
+    }
+}
+exports.BaggageImpl = BaggageImpl;
+//# sourceMappingURL=baggage-impl.js.map
+
+/***/ }),
+
+/***/ 725:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.baggageEntryMetadataSymbol = void 0;
+/**
+ * Symbol used to make BaggageEntryMetadata an opaque type
+ */
+exports.baggageEntryMetadataSymbol = Symbol('BaggageEntryMetadata');
+//# sourceMappingURL=symbol.js.map
+
+/***/ }),
+
+/***/ 382:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.baggageEntryMetadataFromString = exports.createBaggage = void 0;
+const diag_1 = __nccwpck_require__(294);
+const baggage_impl_1 = __nccwpck_require__(370);
+const symbol_1 = __nccwpck_require__(725);
+const diag = diag_1.DiagAPI.instance();
+/**
+ * Create a new Baggage with optional entries
+ *
+ * @param entries An array of baggage entries the new baggage should contain
+ */
+function createBaggage(entries = {}) {
+    return new baggage_impl_1.BaggageImpl(new Map(Object.entries(entries)));
+}
+exports.createBaggage = createBaggage;
+/**
+ * Create a serializable BaggageEntryMetadata object from a string.
+ *
+ * @param str string metadata. Format is currently not defined by the spec and has no special meaning.
+ *
+ * @since 1.0.0
+ */
+function baggageEntryMetadataFromString(str) {
+    if (typeof str !== 'string') {
+        diag.error(`Cannot create baggage metadata from unknown type: ${typeof str}`);
+        str = '';
+    }
+    return {
+        __TYPE__: symbol_1.baggageEntryMetadataSymbol,
+        toString() {
+            return str;
+        },
+    };
+}
+exports.baggageEntryMetadataFromString = baggageEntryMetadataFromString;
+//# sourceMappingURL=utils.js.map
+
+/***/ }),
+
+/***/ 892:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.context = void 0;
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const context_1 = __nccwpck_require__(254);
+/**
+ * Entrypoint for context API
+ * @since 1.0.0
+ */
+exports.context = context_1.ContextAPI.getInstance();
+//# sourceMappingURL=context-api.js.map
+
+/***/ }),
+
+/***/ 2:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NoopContextManager = void 0;
+const context_1 = __nccwpck_require__(793);
+class NoopContextManager {
+    active() {
+        return context_1.ROOT_CONTEXT;
+    }
+    with(_context, fn, thisArg, ...args) {
+        return fn.call(thisArg, ...args);
+    }
+    bind(_context, target) {
+        return target;
+    }
+    enable() {
+        return this;
+    }
+    disable() {
+        return this;
+    }
+}
+exports.NoopContextManager = NoopContextManager;
+//# sourceMappingURL=NoopContextManager.js.map
+
+/***/ }),
+
+/***/ 793:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ROOT_CONTEXT = exports.createContextKey = void 0;
+/**
+ * Get a key to uniquely identify a context value
+ *
+ * @since 1.0.0
+ */
+function createContextKey(description) {
+    // The specification states that for the same input, multiple calls should
+    // return different keys. Due to the nature of the JS dependency management
+    // system, this creates problems where multiple versions of some package
+    // could hold different keys for the same property.
+    //
+    // Therefore, we use Symbol.for which returns the same key for the same input.
+    return Symbol.for(description);
+}
+exports.createContextKey = createContextKey;
+class BaseContext {
+    /**
+     * Construct a new context which inherits values from an optional parent context.
+     *
+     * @param parentContext a context from which to inherit values
+     */
+    constructor(parentContext) {
+        // for minification
+        const self = this;
+        self._currentContext = parentContext ? new Map(parentContext) : new Map();
+        self.getValue = (key) => self._currentContext.get(key);
+        self.setValue = (key, value) => {
+            const context = new BaseContext(self._currentContext);
+            context._currentContext.set(key, value);
+            return context;
+        };
+        self.deleteValue = (key) => {
+            const context = new BaseContext(self._currentContext);
+            context._currentContext.delete(key);
+            return context;
+        };
+    }
+}
+/**
+ * The root context is used as the default parent context when there is no active context
+ *
+ * @since 1.0.0
+ */
+exports.ROOT_CONTEXT = new BaseContext();
+//# sourceMappingURL=context.js.map
+
+/***/ }),
+
+/***/ 110:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.diag = void 0;
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const diag_1 = __nccwpck_require__(294);
+/**
+ * Entrypoint for Diag API.
+ * Defines Diagnostic handler used for internal diagnostic logging operations.
+ * The default provides a Noop DiagLogger implementation which may be changed via the
+ * diag.setLogger(logger: DiagLogger) function.
+ *
+ * @since 1.0.0
+ */
+exports.diag = diag_1.DiagAPI.instance();
+//# sourceMappingURL=diag-api.js.map
+
+/***/ }),
+
+/***/ 731:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DiagComponentLogger = void 0;
+const global_utils_1 = __nccwpck_require__(283);
+/**
+ * Component Logger which is meant to be used as part of any component which
+ * will add automatically additional namespace in front of the log message.
+ * It will then forward all message to global diag logger
+ * @example
+ * const cLogger = diag.createComponentLogger({ namespace: '@opentelemetry/instrumentation-http' });
+ * cLogger.debug('test');
+ * // @opentelemetry/instrumentation-http test
+ */
+class DiagComponentLogger {
+    constructor(props) {
+        this._namespace = props.namespace || 'DiagComponentLogger';
+    }
+    debug(...args) {
+        return logProxy('debug', this._namespace, args);
+    }
+    error(...args) {
+        return logProxy('error', this._namespace, args);
+    }
+    info(...args) {
+        return logProxy('info', this._namespace, args);
+    }
+    warn(...args) {
+        return logProxy('warn', this._namespace, args);
+    }
+    verbose(...args) {
+        return logProxy('verbose', this._namespace, args);
+    }
+}
+exports.DiagComponentLogger = DiagComponentLogger;
+function logProxy(funcName, namespace, args) {
+    const logger = (0, global_utils_1.getGlobal)('diag');
+    // shortcut if logger not set
+    if (!logger) {
+        return;
+    }
+    return logger[funcName](namespace, ...args);
+}
+//# sourceMappingURL=ComponentLogger.js.map
+
+/***/ }),
+
+/***/ 1:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DiagConsoleLogger = exports._originalConsoleMethods = void 0;
+const consoleMap = [
+    { n: 'error', c: 'error' },
+    { n: 'warn', c: 'warn' },
+    { n: 'info', c: 'info' },
+    { n: 'debug', c: 'debug' },
+    { n: 'verbose', c: 'trace' },
+];
+// Save original console methods at module load time, before any instrumentation
+// can wrap them. This ensures DiagConsoleLogger calls the unwrapped originals.
+// Exported for testing only — not part of the public API.
+exports._originalConsoleMethods = {};
+if (typeof console !== 'undefined') {
+    const keys = [
+        'error',
+        'warn',
+        'info',
+        'debug',
+        'trace',
+        'log',
+    ];
+    for (const key of keys) {
+        // eslint-disable-next-line no-console
+        if (typeof console[key] === 'function') {
+            // eslint-disable-next-line no-console
+            exports._originalConsoleMethods[key] = console[key];
+        }
+    }
+}
+/**
+ * A simple Immutable Console based diagnostic logger which will output any messages to the Console.
+ * If you want to limit the amount of logging to a specific level or lower use the
+ * {@link createLogLevelDiagLogger}
+ *
+ * @since 1.0.0
+ */
+class DiagConsoleLogger {
+    constructor() {
+        function _consoleFunc(funcName) {
+            return function (...args) {
+                // Prefer original (pre-instrumentation) methods saved at module load time.
+                let theFunc = exports._originalConsoleMethods[funcName];
+                // Some environments only expose the console when the F12 developer console is open
+                if (typeof theFunc !== 'function') {
+                    theFunc = exports._originalConsoleMethods['log'];
+                }
+                // Fall back in case console was not available at module load time but became available later.
+                if (typeof theFunc !== 'function' && console) {
+                    // eslint-disable-next-line no-console
+                    theFunc = console[funcName];
+                    if (typeof theFunc !== 'function') {
+                        // eslint-disable-next-line no-console
+                        theFunc = console.log;
+                    }
+                }
+                if (typeof theFunc === 'function') {
+                    return theFunc.apply(console, args);
+                }
+            };
+        }
+        for (let i = 0; i < consoleMap.length; i++) {
+            this[consoleMap[i].n] = _consoleFunc(consoleMap[i].c);
+        }
+    }
+}
+exports.DiagConsoleLogger = DiagConsoleLogger;
+//# sourceMappingURL=consoleLogger.js.map
+
+/***/ }),
+
+/***/ 458:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.createLogLevelDiagLogger = void 0;
+const types_1 = __nccwpck_require__(125);
+function createLogLevelDiagLogger(maxLevel, logger) {
+    if (maxLevel < types_1.DiagLogLevel.NONE) {
+        maxLevel = types_1.DiagLogLevel.NONE;
+    }
+    else if (maxLevel > types_1.DiagLogLevel.ALL) {
+        maxLevel = types_1.DiagLogLevel.ALL;
+    }
+    // In case the logger is null or undefined
+    logger = logger || {};
+    function _filterFunc(funcName, theLevel) {
+        const theFunc = logger[funcName];
+        if (typeof theFunc === 'function' && maxLevel >= theLevel) {
+            return theFunc.bind(logger);
+        }
+        return function () { };
+    }
+    return {
+        error: _filterFunc('error', types_1.DiagLogLevel.ERROR),
+        warn: _filterFunc('warn', types_1.DiagLogLevel.WARN),
+        info: _filterFunc('info', types_1.DiagLogLevel.INFO),
+        debug: _filterFunc('debug', types_1.DiagLogLevel.DEBUG),
+        verbose: _filterFunc('verbose', types_1.DiagLogLevel.VERBOSE),
+    };
+}
+exports.createLogLevelDiagLogger = createLogLevelDiagLogger;
+//# sourceMappingURL=logLevelLogger.js.map
+
+/***/ }),
+
+/***/ 125:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.DiagLogLevel = void 0;
+/**
+ * Defines the available internal logging levels for the diagnostic logger, the numeric values
+ * of the levels are defined to match the original values from the initial LogLevel to avoid
+ * compatibility/migration issues for any implementation that assume the numeric ordering.
+ */
+var DiagLogLevel;
+(function (DiagLogLevel) {
+    /** Diagnostic Logging level setting to disable all logging (except and forced logs) */
+    DiagLogLevel[DiagLogLevel["NONE"] = 0] = "NONE";
+    /** Identifies an error scenario */
+    DiagLogLevel[DiagLogLevel["ERROR"] = 30] = "ERROR";
+    /** Identifies a warning scenario */
+    DiagLogLevel[DiagLogLevel["WARN"] = 50] = "WARN";
+    /** General informational log message */
+    DiagLogLevel[DiagLogLevel["INFO"] = 60] = "INFO";
+    /** General debug log message */
+    DiagLogLevel[DiagLogLevel["DEBUG"] = 70] = "DEBUG";
+    /**
+     * Detailed trace level logging should only be used for development, should only be set
+     * in a development environment.
+     */
+    DiagLogLevel[DiagLogLevel["VERBOSE"] = 80] = "VERBOSE";
+    /** Used to set the logging level to include all logging */
+    DiagLogLevel[DiagLogLevel["ALL"] = 9999] = "ALL";
+})(DiagLogLevel = exports.DiagLogLevel || (exports.DiagLogLevel = {}));
+//# sourceMappingURL=types.js.map
+
+/***/ }),
+
+/***/ 322:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+var __webpack_unused_export__;
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+__webpack_unused_export__ = ({ value: true });
+exports.uP = exports.$f = exports.qd = __webpack_unused_export__ = exports._O = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = exports.YA = __webpack_unused_export__ = __webpack_unused_export__ = exports.sY = exports.v8 = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = exports.U = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = void 0;
+var utils_1 = __nccwpck_require__(382);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return utils_1.baggageEntryMetadataFromString; } });
+// Context APIs
+var context_1 = __nccwpck_require__(793);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return context_1.createContextKey; } });
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return context_1.ROOT_CONTEXT; } });
+// Diag APIs
+var consoleLogger_1 = __nccwpck_require__(1);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return consoleLogger_1.DiagConsoleLogger; } });
+var types_1 = __nccwpck_require__(125);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return types_1.DiagLogLevel; } });
+// Metrics APIs
+var NoopMeter_1 = __nccwpck_require__(769);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return NoopMeter_1.createNoopMeter; } });
+var Metric_1 = __nccwpck_require__(942);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return Metric_1.ValueType; } });
+// Propagation APIs
+var TextMapPropagator_1 = __nccwpck_require__(289);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return TextMapPropagator_1.defaultTextMapGetter; } });
+Object.defineProperty(exports, "U", ({ enumerable: true, get: function () { return TextMapPropagator_1.defaultTextMapSetter; } }));
+var ProxyTracer_1 = __nccwpck_require__(553);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return ProxyTracer_1.ProxyTracer; } });
+// TODO: Remove ProxyTracerProvider export in the next major version.
+var ProxyTracerProvider_1 = __nccwpck_require__(187);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return ProxyTracerProvider_1.ProxyTracerProvider; } });
+var SamplingResult_1 = __nccwpck_require__(602);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return SamplingResult_1.SamplingDecision; } });
+var span_kind_1 = __nccwpck_require__(323);
+Object.defineProperty(exports, "v8", ({ enumerable: true, get: function () { return span_kind_1.SpanKind; } }));
+var status_1 = __nccwpck_require__(84);
+Object.defineProperty(exports, "sY", ({ enumerable: true, get: function () { return status_1.SpanStatusCode; } }));
+var trace_flags_1 = __nccwpck_require__(893);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return trace_flags_1.TraceFlags; } });
+var utils_2 = __nccwpck_require__(657);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return utils_2.createTraceState; } });
+var spancontext_utils_1 = __nccwpck_require__(775);
+Object.defineProperty(exports, "YA", ({ enumerable: true, get: function () { return spancontext_utils_1.isSpanContextValid; } }));
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return spancontext_utils_1.isValidTraceId; } });
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return spancontext_utils_1.isValidSpanId; } });
+var invalid_span_constants_1 = __nccwpck_require__(568);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_SPANID; } });
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_TRACEID; } });
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_SPAN_CONTEXT; } });
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const context_api_1 = __nccwpck_require__(892);
+Object.defineProperty(exports, "_O", ({ enumerable: true, get: function () { return context_api_1.context; } }));
+const diag_api_1 = __nccwpck_require__(110);
+__webpack_unused_export__ = ({ enumerable: true, get: function () { return diag_api_1.diag; } });
+const metrics_api_1 = __nccwpck_require__(114);
+Object.defineProperty(exports, "qd", ({ enumerable: true, get: function () { return metrics_api_1.metrics; } }));
+const propagation_api_1 = __nccwpck_require__(493);
+Object.defineProperty(exports, "$f", ({ enumerable: true, get: function () { return propagation_api_1.propagation; } }));
+const trace_api_1 = __nccwpck_require__(182);
+Object.defineProperty(exports, "uP", ({ enumerable: true, get: function () { return trace_api_1.trace; } }));
+// Default export.
+__webpack_unused_export__ = {
+    context: context_api_1.context,
+    diag: diag_api_1.diag,
+    metrics: metrics_api_1.metrics,
+    propagation: propagation_api_1.propagation,
+    trace: trace_api_1.trace,
+};
+//# sourceMappingURL=index.js.map
+
+/***/ }),
+
+/***/ 283:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.unregisterGlobal = exports.getGlobal = exports.registerGlobal = void 0;
+const version_1 = __nccwpck_require__(910);
+const semver_1 = __nccwpck_require__(232);
+const major = version_1.VERSION.split('.')[0];
+const GLOBAL_OPENTELEMETRY_API_KEY = Symbol.for(`opentelemetry.js.api.${major}`);
+const _global = (typeof globalThis === 'object'
+    ? globalThis
+    : typeof self === 'object'
+        ? self
+        : typeof window === 'object'
+            ? window
+            : typeof global === 'object'
+                ? global
+                : {});
+function registerGlobal(type, instance, diag, allowOverride = false) {
+    var _a;
+    const api = (_global[GLOBAL_OPENTELEMETRY_API_KEY] = (_a = _global[GLOBAL_OPENTELEMETRY_API_KEY]) !== null && _a !== void 0 ? _a : {
+        version: version_1.VERSION,
+    });
+    if (!allowOverride && api[type]) {
+        // already registered an API of this type
+        const err = new Error(`@opentelemetry/api: Attempted duplicate registration of API: ${type}`);
+        diag.error(err.stack || err.message);
+        return false;
+    }
+    if (api.version !== version_1.VERSION) {
+        // All registered APIs must be of the same version exactly
+        const err = new Error(`@opentelemetry/api: Registration of version v${api.version} for ${type} does not match previously registered API v${version_1.VERSION}`);
+        diag.error(err.stack || err.message);
+        return false;
+    }
+    api[type] = instance;
+    diag.debug(`@opentelemetry/api: Registered a global for ${type} v${version_1.VERSION}.`);
+    return true;
+}
+exports.registerGlobal = registerGlobal;
+function getGlobal(type) {
+    var _a, _b;
+    const globalVersion = (_a = _global[GLOBAL_OPENTELEMETRY_API_KEY]) === null || _a === void 0 ? void 0 : _a.version;
+    if (!globalVersion || !(0, semver_1.isCompatible)(globalVersion)) {
+        return;
+    }
+    return (_b = _global[GLOBAL_OPENTELEMETRY_API_KEY]) === null || _b === void 0 ? void 0 : _b[type];
+}
+exports.getGlobal = getGlobal;
+function unregisterGlobal(type, diag) {
+    diag.debug(`@opentelemetry/api: Unregistering a global for ${type} v${version_1.VERSION}.`);
+    const api = _global[GLOBAL_OPENTELEMETRY_API_KEY];
+    if (api) {
+        delete api[type];
+    }
+}
+exports.unregisterGlobal = unregisterGlobal;
+//# sourceMappingURL=global-utils.js.map
+
+/***/ }),
+
+/***/ 232:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isCompatible = exports._makeCompatibilityCheck = void 0;
+const version_1 = __nccwpck_require__(910);
+const re = /^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;
+/**
+ * Create a function to test an API version to see if it is compatible with the provided ownVersion.
+ *
+ * The returned function has the following semantics:
+ * - Exact match is always compatible
+ * - Major versions must match exactly
+ *    - 1.x package cannot use global 2.x package
+ *    - 2.x package cannot use global 1.x package
+ * - The minor version of the API module requesting access to the global API must be less than or equal to the minor version of this API
+ *    - 1.3 package may use 1.4 global because the later global contains all functions 1.3 expects
+ *    - 1.4 package may NOT use 1.3 global because it may try to call functions which don't exist on 1.3
+ * - If the major version is 0, the minor version is treated as the major and the patch is treated as the minor
+ * - Patch and build tag differences are not considered at this time
+ *
+ * @param ownVersion version which should be checked against
+ */
+function _makeCompatibilityCheck(ownVersion) {
+    const acceptedVersions = new Set([ownVersion]);
+    const rejectedVersions = new Set();
+    const myVersionMatch = ownVersion.match(re);
+    if (!myVersionMatch) {
+        // we cannot guarantee compatibility so we always return noop
+        return () => false;
+    }
+    const ownVersionParsed = {
+        major: +myVersionMatch[1],
+        minor: +myVersionMatch[2],
+        patch: +myVersionMatch[3],
+        prerelease: myVersionMatch[4],
+    };
+    // if ownVersion has a prerelease tag, versions must match exactly
+    if (ownVersionParsed.prerelease != null) {
+        return function isExactmatch(globalVersion) {
+            return globalVersion === ownVersion;
+        };
+    }
+    function _reject(v) {
+        rejectedVersions.add(v);
+        return false;
+    }
+    function _accept(v) {
+        acceptedVersions.add(v);
+        return true;
+    }
+    return function isCompatible(globalVersion) {
+        if (acceptedVersions.has(globalVersion)) {
+            return true;
+        }
+        if (rejectedVersions.has(globalVersion)) {
+            return false;
+        }
+        const globalVersionMatch = globalVersion.match(re);
+        if (!globalVersionMatch) {
+            // cannot parse other version
+            // we cannot guarantee compatibility so we always noop
+            return _reject(globalVersion);
+        }
+        const globalVersionParsed = {
+            major: +globalVersionMatch[1],
+            minor: +globalVersionMatch[2],
+            patch: +globalVersionMatch[3],
+            prerelease: globalVersionMatch[4],
+        };
+        // if globalVersion has a prerelease tag, versions must match exactly
+        if (globalVersionParsed.prerelease != null) {
+            return _reject(globalVersion);
+        }
+        // major versions must match
+        if (ownVersionParsed.major !== globalVersionParsed.major) {
+            return _reject(globalVersion);
+        }
+        if (ownVersionParsed.major === 0) {
+            if (ownVersionParsed.minor === globalVersionParsed.minor &&
+                ownVersionParsed.patch <= globalVersionParsed.patch) {
+                return _accept(globalVersion);
+            }
+            return _reject(globalVersion);
+        }
+        if (ownVersionParsed.minor <= globalVersionParsed.minor) {
+            return _accept(globalVersion);
+        }
+        return _reject(globalVersion);
+    };
+}
+exports._makeCompatibilityCheck = _makeCompatibilityCheck;
+/**
+ * Test an API version to see if it is compatible with this API.
+ *
+ * - Exact match is always compatible
+ * - Major versions must match exactly
+ *    - 1.x package cannot use global 2.x package
+ *    - 2.x package cannot use global 1.x package
+ * - The minor version of the API module requesting access to the global API must be less than or equal to the minor version of this API
+ *    - 1.3 package may use 1.4 global because the later global contains all functions 1.3 expects
+ *    - 1.4 package may NOT use 1.3 global because it may try to call functions which don't exist on 1.3
+ * - If the major version is 0, the minor version is treated as the major and the patch is treated as the minor
+ * - Patch and build tag differences are not considered at this time
+ *
+ * @param version version of the API requesting an instance of the global API
+ */
+exports.isCompatible = _makeCompatibilityCheck(version_1.VERSION);
+//# sourceMappingURL=semver.js.map
+
+/***/ }),
+
+/***/ 114:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.metrics = void 0;
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const metrics_1 = __nccwpck_require__(508);
+/**
+ * Entrypoint for metrics API
+ *
+ * @since 1.3.0
+ */
+exports.metrics = metrics_1.MetricsAPI.getInstance();
+//# sourceMappingURL=metrics-api.js.map
+
+/***/ }),
+
+/***/ 942:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ValueType = void 0;
+/**
+ * The Type of value. It describes how the data is reported.
+ *
+ * @since 1.3.0
+ */
+var ValueType;
+(function (ValueType) {
+    ValueType[ValueType["INT"] = 0] = "INT";
+    ValueType[ValueType["DOUBLE"] = 1] = "DOUBLE";
+})(ValueType = exports.ValueType || (exports.ValueType = {}));
+//# sourceMappingURL=Metric.js.map
+
+/***/ }),
+
+/***/ 769:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.createNoopMeter = exports.NOOP_OBSERVABLE_UP_DOWN_COUNTER_METRIC = exports.NOOP_OBSERVABLE_GAUGE_METRIC = exports.NOOP_OBSERVABLE_COUNTER_METRIC = exports.NOOP_UP_DOWN_COUNTER_METRIC = exports.NOOP_HISTOGRAM_METRIC = exports.NOOP_GAUGE_METRIC = exports.NOOP_COUNTER_METRIC = exports.NOOP_METER = exports.NoopObservableUpDownCounterMetric = exports.NoopObservableGaugeMetric = exports.NoopObservableCounterMetric = exports.NoopObservableMetric = exports.NoopHistogramMetric = exports.NoopGaugeMetric = exports.NoopUpDownCounterMetric = exports.NoopCounterMetric = exports.NoopMetric = exports.NoopMeter = void 0;
+/**
+ * NoopMeter is a noop implementation of the {@link Meter} interface. It reuses
+ * constant NoopMetrics for all of its methods.
+ */
+class NoopMeter {
+    constructor() { }
+    /**
+     * @see {@link Meter.createGauge}
+     */
+    createGauge(_name, _options) {
+        return exports.NOOP_GAUGE_METRIC;
+    }
+    /**
+     * @see {@link Meter.createHistogram}
+     */
+    createHistogram(_name, _options) {
+        return exports.NOOP_HISTOGRAM_METRIC;
+    }
+    /**
+     * @see {@link Meter.createCounter}
+     */
+    createCounter(_name, _options) {
+        return exports.NOOP_COUNTER_METRIC;
+    }
+    /**
+     * @see {@link Meter.createUpDownCounter}
+     */
+    createUpDownCounter(_name, _options) {
+        return exports.NOOP_UP_DOWN_COUNTER_METRIC;
+    }
+    /**
+     * @see {@link Meter.createObservableGauge}
+     */
+    createObservableGauge(_name, _options) {
+        return exports.NOOP_OBSERVABLE_GAUGE_METRIC;
+    }
+    /**
+     * @see {@link Meter.createObservableCounter}
+     */
+    createObservableCounter(_name, _options) {
+        return exports.NOOP_OBSERVABLE_COUNTER_METRIC;
+    }
+    /**
+     * @see {@link Meter.createObservableUpDownCounter}
+     */
+    createObservableUpDownCounter(_name, _options) {
+        return exports.NOOP_OBSERVABLE_UP_DOWN_COUNTER_METRIC;
+    }
+    /**
+     * @see {@link Meter.addBatchObservableCallback}
+     */
+    addBatchObservableCallback(_callback, _observables) { }
+    /**
+     * @see {@link Meter.removeBatchObservableCallback}
+     */
+    removeBatchObservableCallback(_callback) { }
+}
+exports.NoopMeter = NoopMeter;
+class NoopMetric {
+}
+exports.NoopMetric = NoopMetric;
+class NoopCounterMetric extends NoopMetric {
+    add(_value, _attributes) { }
+}
+exports.NoopCounterMetric = NoopCounterMetric;
+class NoopUpDownCounterMetric extends NoopMetric {
+    add(_value, _attributes) { }
+}
+exports.NoopUpDownCounterMetric = NoopUpDownCounterMetric;
+class NoopGaugeMetric extends NoopMetric {
+    record(_value, _attributes) { }
+}
+exports.NoopGaugeMetric = NoopGaugeMetric;
+class NoopHistogramMetric extends NoopMetric {
+    record(_value, _attributes) { }
+}
+exports.NoopHistogramMetric = NoopHistogramMetric;
+class NoopObservableMetric {
+    addCallback(_callback) { }
+    removeCallback(_callback) { }
+}
+exports.NoopObservableMetric = NoopObservableMetric;
+class NoopObservableCounterMetric extends NoopObservableMetric {
+}
+exports.NoopObservableCounterMetric = NoopObservableCounterMetric;
+class NoopObservableGaugeMetric extends NoopObservableMetric {
+}
+exports.NoopObservableGaugeMetric = NoopObservableGaugeMetric;
+class NoopObservableUpDownCounterMetric extends NoopObservableMetric {
+}
+exports.NoopObservableUpDownCounterMetric = NoopObservableUpDownCounterMetric;
+exports.NOOP_METER = new NoopMeter();
+// Synchronous instruments
+exports.NOOP_COUNTER_METRIC = new NoopCounterMetric();
+exports.NOOP_GAUGE_METRIC = new NoopGaugeMetric();
+exports.NOOP_HISTOGRAM_METRIC = new NoopHistogramMetric();
+exports.NOOP_UP_DOWN_COUNTER_METRIC = new NoopUpDownCounterMetric();
+// Asynchronous instruments
+exports.NOOP_OBSERVABLE_COUNTER_METRIC = new NoopObservableCounterMetric();
+exports.NOOP_OBSERVABLE_GAUGE_METRIC = new NoopObservableGaugeMetric();
+exports.NOOP_OBSERVABLE_UP_DOWN_COUNTER_METRIC = new NoopObservableUpDownCounterMetric();
+/**
+ * Create a no-op Meter
+ *
+ * @since 1.3.0
+ */
+function createNoopMeter() {
+    return exports.NOOP_METER;
+}
+exports.createNoopMeter = createNoopMeter;
+//# sourceMappingURL=NoopMeter.js.map
+
+/***/ }),
+
+/***/ 336:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NOOP_METER_PROVIDER = exports.NoopMeterProvider = void 0;
+const NoopMeter_1 = __nccwpck_require__(769);
+/**
+ * An implementation of the {@link MeterProvider} which returns an impotent Meter
+ * for all calls to `getMeter`
+ */
+class NoopMeterProvider {
+    getMeter(_name, _version, _options) {
+        return NoopMeter_1.NOOP_METER;
+    }
+}
+exports.NoopMeterProvider = NoopMeterProvider;
+exports.NOOP_METER_PROVIDER = new NoopMeterProvider();
+//# sourceMappingURL=NoopMeterProvider.js.map
+
+/***/ }),
+
+/***/ 493:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.propagation = void 0;
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const propagation_1 = __nccwpck_require__(55);
+/**
+ * Entrypoint for propagation API
+ *
+ * @since 1.0.0
+ */
+exports.propagation = propagation_1.PropagationAPI.getInstance();
+//# sourceMappingURL=propagation-api.js.map
+
+/***/ }),
+
+/***/ 417:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NoopTextMapPropagator = void 0;
+/**
+ * No-op implementations of {@link TextMapPropagator}.
+ */
+class NoopTextMapPropagator {
+    /** Noop inject function does nothing */
+    inject(_context, _carrier) { }
+    /** Noop extract function does nothing and returns the input context */
+    extract(context, _carrier) {
+        return context;
+    }
+    fields() {
+        return [];
+    }
+}
+exports.NoopTextMapPropagator = NoopTextMapPropagator;
+//# sourceMappingURL=NoopTextMapPropagator.js.map
+
+/***/ }),
+
+/***/ 289:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.defaultTextMapSetter = exports.defaultTextMapGetter = void 0;
+/**
+ * @since 1.0.0
+ */
+exports.defaultTextMapGetter = {
+    get(carrier, key) {
+        if (carrier == null) {
+            return undefined;
+        }
+        return carrier[key];
+    },
+    keys(carrier) {
+        if (carrier == null) {
+            return [];
+        }
+        return Object.keys(carrier);
+    },
+};
+/**
+ * @since 1.0.0
+ */
+exports.defaultTextMapSetter = {
+    set(carrier, key, value) {
+        if (carrier == null) {
+            return;
+        }
+        carrier[key] = value;
+    },
+};
+//# sourceMappingURL=TextMapPropagator.js.map
+
+/***/ }),
+
+/***/ 182:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.trace = void 0;
+// Split module-level variable definition into separate files to allow
+// tree-shaking on each api instance.
+const trace_1 = __nccwpck_require__(828);
+/**
+ * Entrypoint for trace API
+ *
+ * @since 1.0.0
+ */
+exports.trace = trace_1.TraceAPI.getInstance();
+//# sourceMappingURL=trace-api.js.map
+
+/***/ }),
+
+/***/ 512:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NonRecordingSpan = void 0;
+const invalid_span_constants_1 = __nccwpck_require__(568);
+/**
+ * The NonRecordingSpan is the default {@link Span} that is used when no Span
+ * implementation is available. All operations are no-op including context
+ * propagation.
+ */
+class NonRecordingSpan {
+    constructor(spanContext = invalid_span_constants_1.INVALID_SPAN_CONTEXT) {
+        this._spanContext = spanContext;
+    }
+    // Returns a SpanContext.
+    spanContext() {
+        return this._spanContext;
+    }
+    // By default does nothing
+    setAttribute(_key, _value) {
+        return this;
+    }
+    // By default does nothing
+    setAttributes(_attributes) {
+        return this;
+    }
+    // By default does nothing
+    addEvent(_name, _attributes) {
+        return this;
+    }
+    addLink(_link) {
+        return this;
+    }
+    addLinks(_links) {
+        return this;
+    }
+    // By default does nothing
+    setStatus(_status) {
+        return this;
+    }
+    // By default does nothing
+    updateName(_name) {
+        return this;
+    }
+    // By default does nothing
+    end(_endTime) { }
+    // isRecording always returns false for NonRecordingSpan.
+    isRecording() {
+        return false;
+    }
+    // By default does nothing
+    recordException(_exception, _time) { }
+}
+exports.NonRecordingSpan = NonRecordingSpan;
+//# sourceMappingURL=NonRecordingSpan.js.map
+
+/***/ }),
+
+/***/ 83:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NoopTracer = void 0;
+const context_1 = __nccwpck_require__(254);
+const context_utils_1 = __nccwpck_require__(371);
+const NonRecordingSpan_1 = __nccwpck_require__(512);
+const spancontext_utils_1 = __nccwpck_require__(775);
+const contextApi = context_1.ContextAPI.getInstance();
+/**
+ * No-op implementations of {@link Tracer}.
+ */
+class NoopTracer {
+    // startSpan starts a noop span.
+    startSpan(name, options, context = contextApi.active()) {
+        const root = Boolean(options === null || options === void 0 ? void 0 : options.root);
+        if (root) {
+            return new NonRecordingSpan_1.NonRecordingSpan();
+        }
+        const parentFromContext = context && (0, context_utils_1.getSpanContext)(context);
+        if (isSpanContext(parentFromContext) &&
+            (0, spancontext_utils_1.isSpanContextValid)(parentFromContext)) {
+            return new NonRecordingSpan_1.NonRecordingSpan(parentFromContext);
+        }
+        else {
+            return new NonRecordingSpan_1.NonRecordingSpan();
+        }
+    }
+    startActiveSpan(name, arg2, arg3, arg4) {
+        let opts;
+        let ctx;
+        let fn;
+        if (arguments.length < 2) {
+            return;
+        }
+        else if (arguments.length === 2) {
+            fn = arg2;
+        }
+        else if (arguments.length === 3) {
+            opts = arg2;
+            fn = arg3;
+        }
+        else {
+            opts = arg2;
+            ctx = arg3;
+            fn = arg4;
+        }
+        const parentContext = ctx !== null && ctx !== void 0 ? ctx : contextApi.active();
+        const span = this.startSpan(name, opts, parentContext);
+        const contextWithSpanSet = (0, context_utils_1.setSpan)(parentContext, span);
+        return contextApi.with(contextWithSpanSet, fn, undefined, span);
+    }
+}
+exports.NoopTracer = NoopTracer;
+function isSpanContext(spanContext) {
+    return (spanContext !== null &&
+        typeof spanContext === 'object' &&
+        'spanId' in spanContext &&
+        typeof spanContext['spanId'] === 'string' &&
+        'traceId' in spanContext &&
+        typeof spanContext['traceId'] === 'string' &&
+        'traceFlags' in spanContext &&
+        typeof spanContext['traceFlags'] === 'number');
+}
+//# sourceMappingURL=NoopTracer.js.map
+
+/***/ }),
+
+/***/ 338:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.NoopTracerProvider = void 0;
+const NoopTracer_1 = __nccwpck_require__(83);
+/**
+ * An implementation of the {@link TracerProvider} which returns an impotent
+ * Tracer for all calls to `getTracer`.
+ *
+ * All operations are no-op.
+ */
+class NoopTracerProvider {
+    getTracer(_name, _version, _options) {
+        return new NoopTracer_1.NoopTracer();
+    }
+}
+exports.NoopTracerProvider = NoopTracerProvider;
+//# sourceMappingURL=NoopTracerProvider.js.map
+
+/***/ }),
+
+/***/ 553:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ProxyTracer = void 0;
+const NoopTracer_1 = __nccwpck_require__(83);
+const NOOP_TRACER = new NoopTracer_1.NoopTracer();
+/**
+ * Proxy tracer provided by the proxy tracer provider
+ *
+ * @since 1.0.0
+ */
+class ProxyTracer {
+    constructor(provider, name, version, options) {
+        this._provider = provider;
+        this.name = name;
+        this.version = version;
+        this.options = options;
+    }
+    startSpan(name, options, context) {
+        return this._getTracer().startSpan(name, options, context);
+    }
+    startActiveSpan(_name, _options, _context, _fn) {
+        const tracer = this._getTracer();
+        return Reflect.apply(tracer.startActiveSpan, tracer, arguments);
+    }
+    /**
+     * Try to get a tracer from the proxy tracer provider.
+     * If the proxy tracer provider has no delegate, return a noop tracer.
+     */
+    _getTracer() {
+        if (this._delegate) {
+            return this._delegate;
+        }
+        const tracer = this._provider.getDelegateTracer(this.name, this.version, this.options);
+        if (!tracer) {
+            return NOOP_TRACER;
+        }
+        this._delegate = tracer;
+        return this._delegate;
+    }
+}
+exports.ProxyTracer = ProxyTracer;
+//# sourceMappingURL=ProxyTracer.js.map
+
+/***/ }),
+
+/***/ 187:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ProxyTracerProvider = void 0;
+const ProxyTracer_1 = __nccwpck_require__(553);
+const NoopTracerProvider_1 = __nccwpck_require__(338);
+const NOOP_TRACER_PROVIDER = new NoopTracerProvider_1.NoopTracerProvider();
+/**
+ * Tracer provider which provides {@link ProxyTracer}s.
+ *
+ * Before a delegate is set, tracers provided are NoOp.
+ *   When a delegate is set, traces are provided from the delegate.
+ *   When a delegate is set after tracers have already been provided,
+ *   all tracers already provided will use the provided delegate implementation.
+ *
+ * @deprecated This will be removed in the next major version.
+ * @since 1.0.0
+ */
+class ProxyTracerProvider {
+    /**
+     * Get a {@link ProxyTracer}
+     */
+    getTracer(name, version, options) {
+        var _a;
+        return ((_a = this.getDelegateTracer(name, version, options)) !== null && _a !== void 0 ? _a : new ProxyTracer_1.ProxyTracer(this, name, version, options));
+    }
+    getDelegate() {
+        var _a;
+        return (_a = this._delegate) !== null && _a !== void 0 ? _a : NOOP_TRACER_PROVIDER;
+    }
+    /**
+     * Set the delegate tracer provider
+     */
+    setDelegate(delegate) {
+        this._delegate = delegate;
+    }
+    getDelegateTracer(name, version, options) {
+        var _a;
+        return (_a = this._delegate) === null || _a === void 0 ? void 0 : _a.getTracer(name, version, options);
+    }
+}
+exports.ProxyTracerProvider = ProxyTracerProvider;
+//# sourceMappingURL=ProxyTracerProvider.js.map
+
+/***/ }),
+
+/***/ 602:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SamplingDecision = void 0;
+/**
+ * @deprecated use the one declared in @opentelemetry/sdk-trace-base instead.
+ * A sampling decision that determines how a {@link Span} will be recorded
+ * and collected.
+ *
+ * @since 1.0.0
+ */
+var SamplingDecision;
+(function (SamplingDecision) {
+    /**
+     * `Span.isRecording() === false`, span will not be recorded and all events
+     * and attributes will be dropped.
+     */
+    SamplingDecision[SamplingDecision["NOT_RECORD"] = 0] = "NOT_RECORD";
+    /**
+     * `Span.isRecording() === true`, but `Sampled` flag in {@link TraceFlags}
+     * MUST NOT be set.
+     */
+    SamplingDecision[SamplingDecision["RECORD"] = 1] = "RECORD";
+    /**
+     * `Span.isRecording() === true` AND `Sampled` flag in {@link TraceFlags}
+     * MUST be set.
+     */
+    SamplingDecision[SamplingDecision["RECORD_AND_SAMPLED"] = 2] = "RECORD_AND_SAMPLED";
+})(SamplingDecision = exports.SamplingDecision || (exports.SamplingDecision = {}));
+//# sourceMappingURL=SamplingResult.js.map
+
+/***/ }),
+
+/***/ 371:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.getSpanContext = exports.setSpanContext = exports.deleteSpan = exports.setSpan = exports.getActiveSpan = exports.getSpan = void 0;
+const context_1 = __nccwpck_require__(793);
+const NonRecordingSpan_1 = __nccwpck_require__(512);
+const context_2 = __nccwpck_require__(254);
+/**
+ * span key
+ */
+const SPAN_KEY = (0, context_1.createContextKey)('OpenTelemetry Context Key SPAN');
+/**
+ * Return the span if one exists
+ *
+ * @param context context to get span from
+ */
+function getSpan(context) {
+    return context.getValue(SPAN_KEY) || undefined;
+}
+exports.getSpan = getSpan;
+/**
+ * Gets the span from the current context, if one exists.
+ */
+function getActiveSpan() {
+    return getSpan(context_2.ContextAPI.getInstance().active());
+}
+exports.getActiveSpan = getActiveSpan;
+/**
+ * Set the span on a context
+ *
+ * @param context context to use as parent
+ * @param span span to set active
+ */
+function setSpan(context, span) {
+    return context.setValue(SPAN_KEY, span);
+}
+exports.setSpan = setSpan;
+/**
+ * Remove current span stored in the context
+ *
+ * @param context context to delete span from
+ */
+function deleteSpan(context) {
+    return context.deleteValue(SPAN_KEY);
+}
+exports.deleteSpan = deleteSpan;
+/**
+ * Wrap span context in a NoopSpan and set as span in a new
+ * context
+ *
+ * @param context context to set active span on
+ * @param spanContext span context to be wrapped
+ */
+function setSpanContext(context, spanContext) {
+    return setSpan(context, new NonRecordingSpan_1.NonRecordingSpan(spanContext));
+}
+exports.setSpanContext = setSpanContext;
+/**
+ * Get the span context of the span if it exists.
+ *
+ * @param context context to get values from
+ */
+function getSpanContext(context) {
+    var _a;
+    return (_a = getSpan(context)) === null || _a === void 0 ? void 0 : _a.spanContext();
+}
+exports.getSpanContext = getSpanContext;
+//# sourceMappingURL=context-utils.js.map
+
+/***/ }),
+
+/***/ 175:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TraceStateImpl = void 0;
+const tracestate_validators_1 = __nccwpck_require__(490);
+const MAX_TRACE_STATE_ITEMS = 32;
+const MAX_TRACE_STATE_LEN = 512;
+const LIST_MEMBERS_SEPARATOR = ',';
+const LIST_MEMBER_KEY_VALUE_SPLITTER = '=';
+/**
+ * TraceState must be a class and not a simple object type because of the spec
+ * requirement (https://www.w3.org/TR/trace-context/#tracestate-field).
+ *
+ * Here is the list of allowed mutations:
+ * - New key-value pair should be added into the beginning of the list
+ * - The value of any key can be updated. Modified keys MUST be moved to the
+ * beginning of the list.
+ */
+class TraceStateImpl {
+    constructor(rawTraceState) {
+        this._internalState = new Map();
+        if (rawTraceState)
+            this._parse(rawTraceState);
+    }
+    set(key, value) {
+        // TODO: Benchmark the different approaches(map vs list) and
+        // use the faster one.
+        const traceState = this._clone();
+        if (traceState._internalState.has(key)) {
+            traceState._internalState.delete(key);
+        }
+        traceState._internalState.set(key, value);
+        return traceState;
+    }
+    unset(key) {
+        const traceState = this._clone();
+        traceState._internalState.delete(key);
+        return traceState;
+    }
+    get(key) {
+        return this._internalState.get(key);
+    }
+    serialize() {
+        return (Array.from(this._internalState.keys())
+            // Use reduceRight() because keys are stored in reverse insertion order.
+            .reduceRight((agg, key) => {
+            agg.push(key + LIST_MEMBER_KEY_VALUE_SPLITTER + this.get(key));
+            return agg;
+        }, [])
+            .join(LIST_MEMBERS_SEPARATOR));
+    }
+    _parse(rawTraceState) {
+        if (rawTraceState.length > MAX_TRACE_STATE_LEN)
+            return;
+        this._internalState = rawTraceState
+            .split(LIST_MEMBERS_SEPARATOR)
+            // Use reduceRight() so new keys (.set(...)) will be placed at the beginning
+            .reduceRight((agg, part) => {
+            const listMember = part.trim(); // Optional Whitespace (OWS) handling
+            const i = listMember.indexOf(LIST_MEMBER_KEY_VALUE_SPLITTER);
+            if (i !== -1) {
+                const key = listMember.slice(0, i);
+                const value = listMember.slice(i + 1, part.length);
+                if ((0, tracestate_validators_1.validateKey)(key) && (0, tracestate_validators_1.validateValue)(value)) {
+                    agg.set(key, value);
+                }
+                else {
+                    // TODO: Consider to add warning log
+                }
+            }
+            return agg;
+        }, new Map());
+        // Because of the reverse() requirement, trunc must be done after map is created
+        if (this._internalState.size > MAX_TRACE_STATE_ITEMS) {
+            this._internalState = new Map(Array.from(this._internalState.entries())
+                .reverse() // Use reverse same as original tracestate parse chain
+                .slice(0, MAX_TRACE_STATE_ITEMS));
+        }
+    }
+    // @ts-expect-error TS6133 Accessed in tests only.
+    _keys() {
+        return Array.from(this._internalState.keys()).reverse();
+    }
+    _clone() {
+        const traceState = new TraceStateImpl();
+        traceState._internalState = new Map(this._internalState);
+        return traceState;
+    }
+}
+exports.TraceStateImpl = TraceStateImpl;
+//# sourceMappingURL=tracestate-impl.js.map
+
+/***/ }),
+
+/***/ 490:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.validateValue = exports.validateKey = void 0;
+const VALID_KEY_CHAR_RANGE = '[_0-9a-z-*/]';
+const VALID_KEY = `[a-z]${VALID_KEY_CHAR_RANGE}{0,255}`;
+const VALID_VENDOR_KEY = `[a-z0-9]${VALID_KEY_CHAR_RANGE}{0,240}@[a-z]${VALID_KEY_CHAR_RANGE}{0,13}`;
+const VALID_KEY_REGEX = new RegExp(`^(?:${VALID_KEY}|${VALID_VENDOR_KEY})$`);
+const VALID_VALUE_BASE_REGEX = /^[ -~]{0,255}[!-~]$/;
+const INVALID_VALUE_COMMA_EQUAL_REGEX = /,|=/;
+/**
+ * Key is opaque string up to 256 characters printable. It MUST begin with a
+ * lowercase letter, and can only contain lowercase letters a-z, digits 0-9,
+ * underscores _, dashes -, asterisks *, and forward slashes /.
+ * For multi-tenant vendor scenarios, an at sign (@) can be used to prefix the
+ * vendor name. Vendors SHOULD set the tenant ID at the beginning of the key.
+ * see https://www.w3.org/TR/trace-context/#key
+ */
+function validateKey(key) {
+    return VALID_KEY_REGEX.test(key);
+}
+exports.validateKey = validateKey;
+/**
+ * Value is opaque string up to 256 characters printable ASCII RFC0020
+ * characters (i.e., the range 0x20 to 0x7E) except comma , and =.
+ */
+function validateValue(value) {
+    return (VALID_VALUE_BASE_REGEX.test(value) &&
+        !INVALID_VALUE_COMMA_EQUAL_REGEX.test(value));
+}
+exports.validateValue = validateValue;
+//# sourceMappingURL=tracestate-validators.js.map
+
+/***/ }),
+
+/***/ 657:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.createTraceState = void 0;
+const tracestate_impl_1 = __nccwpck_require__(175);
+/**
+ * @since 1.1.0
+ */
+function createTraceState(rawTraceState) {
+    return new tracestate_impl_1.TraceStateImpl(rawTraceState);
+}
+exports.createTraceState = createTraceState;
+//# sourceMappingURL=utils.js.map
+
+/***/ }),
+
+/***/ 568:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.INVALID_SPAN_CONTEXT = exports.INVALID_TRACEID = exports.INVALID_SPANID = void 0;
+const trace_flags_1 = __nccwpck_require__(893);
+/**
+ * @since 1.0.0
+ */
+exports.INVALID_SPANID = '0000000000000000';
+/**
+ * @since 1.0.0
+ */
+exports.INVALID_TRACEID = '00000000000000000000000000000000';
+/**
+ * @since 1.0.0
+ */
+exports.INVALID_SPAN_CONTEXT = {
+    traceId: exports.INVALID_TRACEID,
+    spanId: exports.INVALID_SPANID,
+    traceFlags: trace_flags_1.TraceFlags.NONE,
+};
+//# sourceMappingURL=invalid-span-constants.js.map
+
+/***/ }),
+
+/***/ 323:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SpanKind = void 0;
+/**
+ * @since 1.0.0
+ */
+var SpanKind;
+(function (SpanKind) {
+    /** Default value. Indicates that the span is used internally. */
+    SpanKind[SpanKind["INTERNAL"] = 0] = "INTERNAL";
+    /**
+     * Indicates that the span covers server-side handling of an RPC or other
+     * remote request.
+     */
+    SpanKind[SpanKind["SERVER"] = 1] = "SERVER";
+    /**
+     * Indicates that the span covers the client-side wrapper around an RPC or
+     * other remote request.
+     */
+    SpanKind[SpanKind["CLIENT"] = 2] = "CLIENT";
+    /**
+     * Indicates that the span describes producer sending a message to a
+     * broker. Unlike client and server, there is no direct critical path latency
+     * relationship between producer and consumer spans.
+     */
+    SpanKind[SpanKind["PRODUCER"] = 3] = "PRODUCER";
+    /**
+     * Indicates that the span describes consumer receiving a message from a
+     * broker. Unlike client and server, there is no direct critical path latency
+     * relationship between producer and consumer spans.
+     */
+    SpanKind[SpanKind["CONSUMER"] = 4] = "CONSUMER";
+})(SpanKind = exports.SpanKind || (exports.SpanKind = {}));
+//# sourceMappingURL=span_kind.js.map
+
+/***/ }),
+
+/***/ 775:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.wrapSpanContext = exports.isSpanContextValid = exports.isValidSpanId = exports.isValidTraceId = void 0;
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+const invalid_span_constants_1 = __nccwpck_require__(568);
+const NonRecordingSpan_1 = __nccwpck_require__(512);
+// Valid characters (0-9, a-f, A-F) are marked as 1.
+const isHex = new Uint8Array([
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1,
+]);
+function isValidHex(id, length) {
+    // As of 1.9.0 the id was allowed to be a non-string value,
+    // even though it was not possible in the types.
+    if (typeof id !== 'string' || id.length !== length)
+        return false;
+    let r = 0;
+    for (let i = 0; i < id.length; i += 4) {
+        r +=
+            (isHex[id.charCodeAt(i)] | 0) +
+                (isHex[id.charCodeAt(i + 1)] | 0) +
+                (isHex[id.charCodeAt(i + 2)] | 0) +
+                (isHex[id.charCodeAt(i + 3)] | 0);
+    }
+    return r === length;
+}
+/**
+ * @since 1.0.0
+ */
+function isValidTraceId(traceId) {
+    return isValidHex(traceId, 32) && traceId !== invalid_span_constants_1.INVALID_TRACEID;
+}
+exports.isValidTraceId = isValidTraceId;
+/**
+ * @since 1.0.0
+ */
+function isValidSpanId(spanId) {
+    return isValidHex(spanId, 16) && spanId !== invalid_span_constants_1.INVALID_SPANID;
+}
+exports.isValidSpanId = isValidSpanId;
+/**
+ * Returns true if this {@link SpanContext} is valid.
+ * @return true if this {@link SpanContext} is valid.
+ *
+ * @since 1.0.0
+ */
+function isSpanContextValid(spanContext) {
+    return (isValidTraceId(spanContext.traceId) && isValidSpanId(spanContext.spanId));
+}
+exports.isSpanContextValid = isSpanContextValid;
+/**
+ * Wrap the given {@link SpanContext} in a new non-recording {@link Span}
+ *
+ * @param spanContext span context to be wrapped
+ * @returns a new non-recording {@link Span} with the provided context
+ */
+function wrapSpanContext(spanContext) {
+    return new NonRecordingSpan_1.NonRecordingSpan(spanContext);
+}
+exports.wrapSpanContext = wrapSpanContext;
+//# sourceMappingURL=spancontext-utils.js.map
+
+/***/ }),
+
+/***/ 84:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.SpanStatusCode = void 0;
+/**
+ * An enumeration of status codes.
+ *
+ * @since 1.0.0
+ */
+var SpanStatusCode;
+(function (SpanStatusCode) {
+    /**
+     * The default status.
+     */
+    SpanStatusCode[SpanStatusCode["UNSET"] = 0] = "UNSET";
+    /**
+     * The operation has been validated by an Application developer or
+     * Operator to have completed successfully.
+     */
+    SpanStatusCode[SpanStatusCode["OK"] = 1] = "OK";
+    /**
+     * The operation contains an error.
+     */
+    SpanStatusCode[SpanStatusCode["ERROR"] = 2] = "ERROR";
+})(SpanStatusCode = exports.SpanStatusCode || (exports.SpanStatusCode = {}));
+//# sourceMappingURL=status.js.map
+
+/***/ }),
+
+/***/ 893:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.TraceFlags = void 0;
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/**
+ * @since 1.0.0
+ */
+var TraceFlags;
+(function (TraceFlags) {
+    /** Represents no flag set. */
+    TraceFlags[TraceFlags["NONE"] = 0] = "NONE";
+    /** Bit to represent whether trace is sampled in trace flags. */
+    TraceFlags[TraceFlags["SAMPLED"] = 1] = "SAMPLED";
+})(TraceFlags = exports.TraceFlags || (exports.TraceFlags = {}));
+//# sourceMappingURL=trace_flags.js.map
+
+/***/ }),
+
+/***/ 910:
+/***/ ((__unused_webpack_module, exports) => {
+
+
+/*
+ * Copyright The OpenTelemetry Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.VERSION = void 0;
+// this is autogenerated file, see scripts/version-update.js
+exports.VERSION = '1.9.1';
+//# sourceMappingURL=version.js.map
+
+/***/ })
+
+/******/ });
+/************************************************************************/
+/******/ // The module cache
+/******/ var __webpack_module_cache__ = {};
+/******/ 
+/******/ // The require function
+/******/ function __nccwpck_require__(moduleId) {
+/******/ 	// Check if module is in cache
+/******/ 	var cachedModule = __webpack_module_cache__[moduleId];
+/******/ 	if (cachedModule !== undefined) {
+/******/ 		return cachedModule.exports;
+/******/ 	}
+/******/ 	// Create a new module (and put it into the cache)
+/******/ 	var module = __webpack_module_cache__[moduleId] = {
+/******/ 		// no module.id needed
+/******/ 		// no module.loaded needed
+/******/ 		exports: {}
+/******/ 	};
+/******/ 
+/******/ 	// Execute the module function
+/******/ 	var threw = true;
+/******/ 	try {
+/******/ 		__webpack_modules__[moduleId](module, module.exports, __nccwpck_require__);
+/******/ 		threw = false;
+/******/ 	} finally {
+/******/ 		if(threw) delete __webpack_module_cache__[moduleId];
+/******/ 	}
+/******/ 
+/******/ 	// Return the exports of the module
+/******/ 	return module.exports;
+/******/ }
 /******/ 
 /************************************************************************/
+/******/ /* webpack/runtime/asset-relocator-loader */
+/******/ if (typeof __nccwpck_require__ !== 'undefined') __nccwpck_require__.ab = decodeURIComponent(new URL('.', import.meta.url).pathname).slice(import.meta.url.match(/^file:\/\/\/\w:/) ? 1 : 0, -1) + "/";
+/******/ 
 /******/ /* webpack/runtime/compat get default export */
 /******/ (() => {
 /******/ 	// getDefaultExport function for compatibility with non-harmony modules
@@ -45,7 +2333,7 @@ const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(impo
 var external_node_path_default = /*#__PURE__*/__nccwpck_require__.n(external_node_path_namespaceObject);
 ;// CONCATENATED MODULE: external "node:url"
 const external_node_url_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:url");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 //#region rolldown:runtime
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -88,7 +2376,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 //#endregion
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
 //#region ../core-internal/src/validators/dialects.ts
 /**
 * Canonical `$schema` URIs per supported dialect (http + https variants, trailing-`#` stripped).
@@ -9675,13 +11963,13 @@ function iso_duration(params) {
     return core._isoDuration(ZodISODuration, params);
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
 
 
 //#region src/constants.ts
 const LATEST_PROTOCOL_VERSION = "2025-11-25";
-const schemas_DscsoNZN_DEFAULT_NEGOTIATED_PROTOCOL_VERSION = "2025-03-26";
-const schemas_DscsoNZN_SUPPORTED_PROTOCOL_VERSIONS = [
+const DEFAULT_NEGOTIATED_PROTOCOL_VERSION = "2025-03-26";
+const SUPPORTED_PROTOCOL_VERSIONS = [
 	LATEST_PROTOCOL_VERSION,
 	"2025-06-18",
 	"2025-03-26",
@@ -9707,7 +11995,7 @@ const schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/prot
 * intended for display, logging, and debugging — servers should not rely on
 * it for behavior or security decisions.
 */
-const schemas_DscsoNZN_CLIENT_INFO_META_KEY = "io.modelcontextprotocol/clientInfo";
+const CLIENT_INFO_META_KEY = "io.modelcontextprotocol/clientInfo";
 /**
 * `_meta` key identifying the server software producing a response.
 *
@@ -9715,14 +12003,14 @@ const schemas_DscsoNZN_CLIENT_INFO_META_KEY = "io.modelcontextprotocol/clientInf
 * intended for display, logging, and debugging — clients should not rely on
 * it for behavior or security decisions.
 */
-const schemas_DscsoNZN_SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
+const SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
 /**
 * `_meta` key carrying the client's capabilities for a request.
 *
 * Capabilities are declared per request rather than once at initialization;
 * servers must not infer capabilities from prior requests.
 */
-const schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities";
+const CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/clientCapabilities";
 /**
 * `_meta` key carrying the JSON-RPC ID of the `subscriptions/listen` request
 * that opened the stream a notification was delivered on.
@@ -9734,7 +12022,7 @@ const schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY = "io.modelcontextprotocol/c
 * originating subscription. The value is the listen request's JSON-RPC ID
 * verbatim.
 */
-const schemas_DscsoNZN_SUBSCRIPTION_ID_META_KEY = "io.modelcontextprotocol/subscriptionId";
+const SUBSCRIPTION_ID_META_KEY = "io.modelcontextprotocol/subscriptionId";
 /**
 * `_meta` key carrying the desired log level for a request.
 *
@@ -9840,7 +12128,7 @@ const NotificationSchema = object({
 * and intended for display, logging, and debugging). The getter defers the
 * `ImplementationSchema` reference, which is declared later in this file.
 */
-const ResultMetaObjectSchema = looseObject({ get [schemas_DscsoNZN_SERVER_INFO_META_KEY]() {
+const ResultMetaObjectSchema = looseObject({ get [SERVER_INFO_META_KEY]() {
 	return ImplementationSchema.optional().catch(void 0);
 } });
 const ResultSchema = looseObject({ _meta: ResultMetaObjectSchema.optional() });
@@ -10231,7 +12519,7 @@ const SubscriptionsAcknowledgedNotificationSchema = NotificationSchema.extend({
 * {@linkcode ResultMetaObjectSchema}, so the optional serverInfo key is typed
 * here too.
 */
-const SubscriptionsListenResultMetaSchema = ResultMetaObjectSchema.extend({ [schemas_DscsoNZN_SUBSCRIPTION_ID_META_KEY]: RequestIdSchema });
+const SubscriptionsListenResultMetaSchema = ResultMetaObjectSchema.extend({ [SUBSCRIPTION_ID_META_KEY]: RequestIdSchema });
 /**
 * The response to a `subscriptions/listen` request, signalling that the
 * subscription has ended gracefully (for example, during server shutdown).
@@ -11204,7 +13492,7 @@ function coerce_date(params) {
     return core._coercedDate(schemas.ZodDate, params);
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
 
 
 //#region src/auth.ts
@@ -11414,12 +13702,10 @@ const OAuthTokenRevocationRequestSchema = object({
 //#endregion
 
 //# sourceMappingURL=auth-UMQCo-ad.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.4.0/node_modules/@modelcontextprotocol/core/dist/internal.mjs
+// EXTERNAL MODULE: ./node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/src/index.js
+var src = __nccwpck_require__(322);
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/src-DVkcFPAa.mjs
 
-
-
-
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/src-DdvbAHrR.mjs
 
 
 
@@ -11522,7 +13808,7 @@ function brandedHasInstance(cls, value) {
 * OAuth error codes as defined by {@link https://datatracker.ietf.org/doc/html/rfc6749#section-5.2 | RFC 6749}
 * and extensions.
 */
-let src_DdvbAHrR_OAuthErrorCode = /* @__PURE__ */ function(OAuthErrorCode$1) {
+let src_DVkcFPAa_OAuthErrorCode = /* @__PURE__ */ function(OAuthErrorCode$1) {
 	/**
 	* The request is missing a required parameter, includes an invalid parameter value,
 	* includes a parameter more than once, or is otherwise malformed.
@@ -11613,7 +13899,7 @@ let src_DdvbAHrR_OAuthErrorCode = /* @__PURE__ */ function(OAuthErrorCode$1) {
 /**
 * OAuth error class for all OAuth-related errors.
 */
-var src_DdvbAHrR_OAuthError = class OAuthError extends Error {
+var src_DVkcFPAa_OAuthError = class OAuthError extends Error {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.OAuthError" });
 	}
@@ -11669,7 +13955,7 @@ var src_DdvbAHrR_OAuthError = class OAuthError extends Error {
 * These errors are thrown locally by the SDK and are never serialized as
 * JSON-RPC error responses.
 */
-let src_DdvbAHrR_SdkErrorCode = /* @__PURE__ */ function(SdkErrorCode$1) {
+let SdkErrorCode = /* @__PURE__ */ function(SdkErrorCode$1) {
 	/** Transport is not connected */
 	SdkErrorCode$1["NotConnected"] = "NOT_CONNECTED";
 	/** Transport is already connected */
@@ -11771,7 +14057,7 @@ let src_DdvbAHrR_SdkErrorCode = /* @__PURE__ */ function(SdkErrorCode$1) {
 * }
 * ```
 */
-var src_DdvbAHrR_SdkError = class extends Error {
+var SdkError = class extends Error {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.SdkError" });
 	}
@@ -11825,7 +14111,7 @@ var src_DdvbAHrR_SdkError = class extends Error {
 * }
 * ```
 */
-var SdkHttpError = class extends src_DdvbAHrR_SdkError {
+var SdkHttpError = class extends SdkError {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.SdkHttpError" });
 	}
@@ -11899,7 +14185,7 @@ const REQUIRED_CLIENT_CAPABILITIES_BY_METHOD = {};
 * The client capabilities a request method structurally requires, or
 * `undefined` when the method has no static requirement.
 */
-function src_DdvbAHrR_requiredClientCapabilitiesForRequest(method) {
+function requiredClientCapabilitiesForRequest(method) {
 	return Object.hasOwn(REQUIRED_CLIENT_CAPABILITIES_BY_METHOD, method) ? REQUIRED_CLIENT_CAPABILITIES_BY_METHOD[method] : void 0;
 }
 function isPlainObject$7(value) {
@@ -11962,7 +14248,7 @@ function requiredClientCapabilitiesForInputRequest(entry) {
 * nothing is declared — every required capability is missing (the structural
 * clean-refusal posture for sessions with no per-request capability view).
 */
-function src_DdvbAHrR_missingClientCapabilities(required, declared) {
+function missingClientCapabilities(required, declared) {
 	const missing = {};
 	for (const [capability, requirement] of Object.entries(required)) {
 		if (requirement === void 0) continue;
@@ -11993,7 +14279,7 @@ const FIRST_MODERN_PROTOCOL_VERSION = "2026-07-28";
 * `initialize` list), so adding a revision here can never leak a modern version
 * string into a 2025-era handshake. Internal — not part of the public API surface.
 */
-const src_DdvbAHrR_SUPPORTED_MODERN_PROTOCOL_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION];
+const src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION];
 /** Whether the given protocol revision belongs to the modern (2026-07-28+) era. */
 function isModernProtocolVersion(version) {
 	return version >= FIRST_MODERN_PROTOCOL_VERSION;
@@ -12005,34 +14291,6 @@ function legacyProtocolVersions(versions) {
 /** The modern-era (2026-07-28+) subset of a supported-versions list, in the list's own preference order. */
 function modernProtocolVersions(versions) {
 	return versions.filter((version) => isModernProtocolVersion(version));
-}
-
-//#endregion
-//#region ../core-internal/src/wire/textFallback.ts
-/**
-* SEP-2106 §4.3 TextContent auto-append, era-agnostic, called from BOTH
-* codecs' {@link WireCodec.projectCallToolResult}: when `structuredContent`
-* is a non-object value (array/primitive/`null`) and the handler authored no
-* `type:'text'` block, append `{type:'text', text: JSON.stringify(value)}`.
-* Object-shaped (or absent) `structuredContent` returns the same reference.
-*
-* Leaf module: imported by both era codec modules, so it must NOT import from
-* `./codec.js` (which value-imports the rev codecs at top level — that would
-* make a runtime cycle and a TDZ hazard for entries that evaluate a rev codec
-* module first).
-*/
-function appendTextFallbackForNonObject(result) {
-	const sc = result.structuredContent;
-	if (sc === void 0) return result;
-	if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result;
-	if (result.content?.some((c) => c.type === "text") ?? false) return result;
-	return {
-		...result,
-		content: [...result.content ?? [], {
-			type: "text",
-			text: JSON.stringify(sc)
-		}]
-	};
 }
 
 //#endregion
@@ -13494,6 +15752,34 @@ function buildSchemas2025() {
 }
 
 //#endregion
+//#region ../core-internal/src/wire/textFallback.ts
+/**
+* SEP-2106 §4.3 TextContent auto-append, era-agnostic, called from BOTH
+* codecs' {@link WireCodec.projectCallToolResult}: when `structuredContent`
+* is a non-object value (array/primitive/`null`) and the handler authored no
+* `type:'text'` block, append `{type:'text', text: JSON.stringify(value)}`.
+* Object-shaped (or absent) `structuredContent` returns the same reference.
+*
+* Leaf module: imported by both era codec modules, so it must NOT import from
+* `./codec.js` (which value-imports the rev codecs at top level — that would
+* make a runtime cycle and a TDZ hazard for entries that evaluate a rev codec
+* module first).
+*/
+function appendTextFallbackForNonObject(result) {
+	const sc = result.structuredContent;
+	if (sc === void 0) return result;
+	if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result;
+	if (result.content?.some((c) => c.type === "text") ?? false) return result;
+	return {
+		...result,
+		content: [...result.content ?? [], {
+			type: "text",
+			text: JSON.stringify(sc)
+		}]
+	};
+}
+
+//#endregion
 //#region ../core-internal/src/wire/rev2025-11-25/legacyWrap.ts
 /**
 * SEP-2106 legacy `outputSchema` wrap helpers (2025-era projection only).
@@ -14307,8 +16593,8 @@ function build() {
 	const RequestMetaEnvelopeSchema = looseObject({
 		progressToken: ProgressTokenSchema$1.optional(),
 		[schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY]: schemas_string(),
-		[schemas_DscsoNZN_CLIENT_INFO_META_KEY]: ImplementationSchema$1.optional(),
-		[schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY]: ClientCapabilities2026Schema,
+		[CLIENT_INFO_META_KEY]: ImplementationSchema$1.optional(),
+		[CLIENT_CAPABILITIES_META_KEY]: ClientCapabilities2026Schema,
 		[LOG_LEVEL_META_KEY]: LoggingLevelSchema$1.optional()
 	});
 	/** 2026-era Tool: anchor-exact — no `execution` (deleted vocabulary). */
@@ -14354,7 +16640,7 @@ function build() {
 	* loose, with the serverInfo key typed when present; the outbound stamp
 	* is the encode contract's `stampServerInfoMeta` step.
 	*/
-	const ResultMetaSchema = looseObject({ [schemas_DscsoNZN_SERVER_INFO_META_KEY]: ImplementationSchema$1.optional().catch(void 0) });
+	const ResultMetaSchema = looseObject({ [SERVER_INFO_META_KEY]: ImplementationSchema$1.optional().catch(void 0) });
 	const wireMeta = ResultMetaSchema.optional();
 	function wireResult(shape) {
 		return looseObject({
@@ -14863,7 +17149,7 @@ function build() {
 		SubscriptionsListenResultResponseSchema: wireResultResponse(SubscriptionsListenResultSchema$1)
 	};
 }
-let src_DdvbAHrR_memo;
+let src_DVkcFPAa_memo;
 /**
 * Builds the era wire-schema set on first call and returns the same object
 * thereafter. Module evaluation stays construction-free so importing the
@@ -14873,7 +17159,7 @@ let src_DdvbAHrR_memo;
 * every consumer.
 */
 function buildSchemas2026() {
-	return src_DdvbAHrR_memo ??= build();
+	return src_DVkcFPAa_memo ??= build();
 }
 
 //#endregion
@@ -14950,9 +17236,9 @@ function isValidCacheScope(value) {
 * `RangeError` naming the offending field, so misconfiguration fails at
 * startup/registration rather than silently degrading at encode time.
 */
-function assertValidCacheHint(hint, context) {
-	if (hint.ttlMs !== void 0 && !isValidCacheTtlMs(hint.ttlMs)) throw new RangeError(`Invalid cache hint for ${context}: ttlMs must be a non-negative safe integer (got ${String(hint.ttlMs)})`);
-	if (hint.cacheScope !== void 0 && !isValidCacheScope(hint.cacheScope)) throw new RangeError(`Invalid cache hint for ${context}: cacheScope must be 'public' or 'private' (got ${String(hint.cacheScope)})`);
+function assertValidCacheHint(hint, context$1) {
+	if (hint.ttlMs !== void 0 && !isValidCacheTtlMs(hint.ttlMs)) throw new RangeError(`Invalid cache hint for ${context$1}: ttlMs must be a non-negative safe integer (got ${String(hint.ttlMs)})`);
+	if (hint.cacheScope !== void 0 && !isValidCacheScope(hint.cacheScope)) throw new RangeError(`Invalid cache hint for ${context$1}: cacheScope must be 'public' or 'private' (got ${String(hint.cacheScope)})`);
 }
 
 //#endregion
@@ -14961,7 +17247,7 @@ function assertValidCacheHint(hint, context) {
 * Error codes for protocol errors that cross the wire as JSON-RPC error responses.
 * These follow the JSON-RPC specification and MCP-specific extensions.
 */
-let src_DdvbAHrR_ProtocolErrorCode = /* @__PURE__ */ function(ProtocolErrorCode$1) {
+let src_DVkcFPAa_ProtocolErrorCode = /* @__PURE__ */ function(ProtocolErrorCode$1) {
 	ProtocolErrorCode$1[ProtocolErrorCode$1["ParseError"] = -32700] = "ParseError";
 	ProtocolErrorCode$1[ProtocolErrorCode$1["InvalidRequest"] = -32600] = "InvalidRequest";
 	ProtocolErrorCode$1[ProtocolErrorCode$1["MethodNotFound"] = -32601] = "MethodNotFound";
@@ -15035,24 +17321,24 @@ var ProtocolError = class ProtocolError extends Error {
 	* Factory method to create the appropriate error type based on the error code and data
 	*/
 	static fromError(code, message, data) {
-		if (code === src_DdvbAHrR_ProtocolErrorCode.UrlElicitationRequired && data) {
+		if (code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired && data) {
 			const errorData = data;
 			if (errorData.elicitations) return new UrlElicitationRequiredError(errorData.elicitations, message);
 		}
-		if (code === src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion && data) {
+		if (code === src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion && data) {
 			const errorData = data;
-			if (Array.isArray(errorData.supported) && typeof errorData.requested === "string") return new src_DdvbAHrR_UnsupportedProtocolVersionError({
+			if (Array.isArray(errorData.supported) && typeof errorData.requested === "string") return new src_DVkcFPAa_UnsupportedProtocolVersionError({
 				supported: errorData.supported,
 				requested: errorData.requested
 			}, message);
 		}
-		if (code === src_DdvbAHrR_ProtocolErrorCode.InvalidParams || code === src_DdvbAHrR_ProtocolErrorCode.ResourceNotFound) {
+		if (code === src_DVkcFPAa_ProtocolErrorCode.InvalidParams || code === src_DVkcFPAa_ProtocolErrorCode.ResourceNotFound) {
 			const errorData = data;
-			if (typeof errorData?.uri === "string" && (code === src_DdvbAHrR_ProtocolErrorCode.ResourceNotFound || Object.keys(errorData).length === 1)) return new ResourceNotFoundError(errorData.uri, message);
+			if (typeof errorData?.uri === "string" && (code === src_DVkcFPAa_ProtocolErrorCode.ResourceNotFound || Object.keys(errorData).length === 1)) return new ResourceNotFoundError(errorData.uri, message);
 		}
-		if (code === src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability && data) {
+		if (code === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability && data) {
 			const errorData = data;
-			if (errorData.requiredCapabilities !== null && typeof errorData.requiredCapabilities === "object" && !Array.isArray(errorData.requiredCapabilities)) return new src_DdvbAHrR_MissingRequiredClientCapabilityError({ requiredCapabilities: errorData.requiredCapabilities }, message);
+			if (errorData.requiredCapabilities !== null && typeof errorData.requiredCapabilities === "object" && !Array.isArray(errorData.requiredCapabilities)) return new MissingRequiredClientCapabilityError({ requiredCapabilities: errorData.requiredCapabilities }, message);
 		}
 		return new ProtocolError(code, message, data);
 	}
@@ -15078,7 +17364,7 @@ var ResourceNotFoundError = class extends ProtocolError {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.ResourceNotFoundError" });
 	}
 	constructor(uri, message = `Resource not found: ${uri}`) {
-		super(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, message, { uri });
+		super(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, message, { uri });
 	}
 	/** The URI that was requested and not found. */
 	get uri() {
@@ -15094,7 +17380,7 @@ var UrlElicitationRequiredError = class extends ProtocolError {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.UrlElicitationRequiredError" });
 	}
 	constructor(elicitations, message = `URL elicitation${elicitations.length > 1 ? "s" : ""} required`) {
-		super(src_DdvbAHrR_ProtocolErrorCode.UrlElicitationRequired, message, { elicitations });
+		super(src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired, message, { elicitations });
 	}
 	get elicitations() {
 		return this.data?.elicitations ?? [];
@@ -15109,12 +17395,12 @@ var UrlElicitationRequiredError = class extends ProtocolError {
 * so the sender can choose a mutually supported version and retry, and echoes the
 * version that was requested (`requested`).
 */
-var src_DdvbAHrR_UnsupportedProtocolVersionError = class extends ProtocolError {
+var src_DVkcFPAa_UnsupportedProtocolVersionError = class extends ProtocolError {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.UnsupportedProtocolVersionError" });
 	}
 	constructor(data, message = `Unsupported protocol version: ${data.requested}`) {
-		super(src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion, message, data);
+		super(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, message, data);
 	}
 	/**
 	* Protocol versions the receiver supports.
@@ -15143,12 +17429,12 @@ var src_DdvbAHrR_UnsupportedProtocolVersionError = class extends ProtocolError {
 * `instanceof` — checks are brand-matched and work across separately bundled
 * copies of the SDK.
 */
-var src_DdvbAHrR_MissingRequiredClientCapabilityError = class extends ProtocolError {
+var MissingRequiredClientCapabilityError = class extends ProtocolError {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.MissingRequiredClientCapabilityError" });
 	}
 	constructor(data, message = `Missing required client capabilities: ${Object.keys(data.requiredCapabilities).join(", ")}`) {
-		super(src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability, message, data);
+		super(src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability, message, data);
 	}
 	/**
 	* The capabilities the server requires from the client to process the
@@ -15201,7 +17487,7 @@ function stampResultType(method, result) {
 	};
 	if (provided === "complete") return result;
 	if (EXTENDED_RESULT_TYPE_METHODS.includes(method)) return result;
-	throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
+	throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
 }
 /**
 * Step 2 of the encode contract: fill the required `ttlMs`/`cacheScope` fields
@@ -15256,15 +17542,15 @@ function stampServerInfoMeta(result, serverInfo) {
 	const meta = result["_meta"];
 	if (meta === void 0) return {
 		...result,
-		_meta: { [schemas_DscsoNZN_SERVER_INFO_META_KEY]: serverInfo }
+		_meta: { [SERVER_INFO_META_KEY]: serverInfo }
 	};
 	if (!isPlainObject$5(meta)) return result;
-	if (meta[schemas_DscsoNZN_SERVER_INFO_META_KEY] !== void 0) return result;
+	if (meta[SERVER_INFO_META_KEY] !== void 0) return result;
 	return {
 		...result,
 		_meta: {
 			...meta,
-			[schemas_DscsoNZN_SERVER_INFO_META_KEY]: serverInfo
+			[SERVER_INFO_META_KEY]: serverInfo
 		}
 	};
 }
@@ -15432,7 +17718,7 @@ const NOT_IN_ERA = {
 * request without it is accepted (a present-but-malformed value still fails
 * the envelope schema parse below).
 */
-const REQUIRED_ENVELOPE_KEYS = [schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY, schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY];
+const REQUIRED_ENVELOPE_KEYS = [schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY, CLIENT_CAPABILITIES_META_KEY];
 /** Strip the known deleted-field set from an outbound result (Q1-SD3 iii). */
 function enforceDeletedFields(method, result) {
 	let next = result;
@@ -15473,8 +17759,8 @@ const rev2026Codec = {
 	outboundEnvelope(material) {
 		return {
 			[schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY]: material.protocolVersion,
-			[schemas_DscsoNZN_CLIENT_INFO_META_KEY]: material.clientInfo,
-			[schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY]: material.clientCapabilities,
+			[CLIENT_INFO_META_KEY]: material.clientInfo,
+			[CLIENT_CAPABILITIES_META_KEY]: material.clientCapabilities,
 			...material.logLevel !== void 0 && { [LOG_LEVEL_META_KEY]: material.logLevel }
 		};
 	},
@@ -15501,19 +17787,19 @@ const rev2026Codec = {
 	decodeResult(method, raw) {
 		if (!isPlainObject$4(raw)) return {
 			kind: "invalid",
-			error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${method}: not an object`, { method })
+			error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: not an object`, { method })
 		};
 		const rawResultType = raw["resultType"];
 		if (rawResultType === void 0) return {
 			kind: "invalid",
-			error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${method}: missing required resultType — servers implementing protocol revision 2026-07-28 MUST include it (the absent-means-complete bridge applies only to earlier-revision servers)`, {
+			error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: missing required resultType — servers implementing protocol revision 2026-07-28 MUST include it (the absent-means-complete bridge applies only to earlier-revision servers)`, {
 				method,
 				violation: "missing-resultType"
 			})
 		};
 		if (typeof rawResultType !== "string") return {
 			kind: "invalid",
-			error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${method}: non-string resultType`, {
+			error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: non-string resultType`, {
 				method,
 				resultType: rawResultType
 			})
@@ -15526,7 +17812,7 @@ const rev2026Codec = {
 			const meta = metaParse?.success ? metaParse.data : void 0;
 			if (Object.keys(inputRequests).length === 0 && typeof requestState !== "string") return {
 				kind: "invalid",
-				error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${method}: input_required carries neither inputRequests nor requestState (every input_required result must include at least one of the two)`, {
+				error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: input_required carries neither inputRequests nor requestState (every input_required result must include at least one of the two)`, {
 					method,
 					violation: "input-required-missing-both"
 				})
@@ -15540,7 +17826,7 @@ const rev2026Codec = {
 		}
 		if (rawResultType !== "complete") return {
 			kind: "invalid",
-			error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.UnsupportedResultType, `Unsupported result type '${rawResultType}' for ${method}`, {
+			error: new SdkError(SdkErrorCode.UnsupportedResultType, `Unsupported result type '${rawResultType}' for ${method}`, {
 				resultType: rawResultType,
 				method
 			})
@@ -15551,7 +17837,7 @@ const rev2026Codec = {
 			const parsed = wireSchema.safeParse(raw);
 			if (!parsed.success) return {
 				kind: "invalid",
-				error: new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${method}: ${parsed.error}`, { method })
+				error: new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${method}: ${parsed.error}`, { method })
 			};
 		}
 		const lifted = { ...raw };
@@ -15605,7 +17891,7 @@ function warmWireResultSchemas2026() {
 * constant (G-D2-4: no public modern-version constant ships before era-aware
 * list semantics exist).
 */
-const src_DdvbAHrR_MODERN_WIRE_REVISION = "2026-07-28";
+const MODERN_WIRE_REVISION = "2026-07-28";
 /**
 * Era resolution, many-to-one (Q1-SD1): every modern-era revision
 * (`>= 2026-07-28`) → the 2026-era codec; every legacy revision (the five
@@ -15615,7 +17901,7 @@ const src_DdvbAHrR_MODERN_WIRE_REVISION = "2026-07-28";
 * rest of the SDK uses ({@link isModernProtocolVersion}); a pinned modern
 * revision other than the literal '2026-07-28' must still resolve modern.
 */
-function src_DdvbAHrR_codecForVersion(version) {
+function codecForVersion(version) {
 	return version !== void 0 && isModernProtocolVersion(version) ? rev2026Codec : rev2025Codec;
 }
 /**
@@ -15627,7 +17913,7 @@ function src_DdvbAHrR_codecForVersion(version) {
 * exact `revision` wins over the coarse era flag when both are present.
 */
 function classifiedWireEra(classification) {
-	if (classification.revision !== void 0) return src_DdvbAHrR_codecForVersion(classification.revision).era;
+	if (classification.revision !== void 0) return codecForVersion(classification.revision).era;
 	return classification.era === "modern" ? rev2026Codec.era : rev2025Codec.era;
 }
 /**
@@ -15642,6 +17928,16 @@ function isSpecRequestMethod(method) {
 }
 function isSpecNotificationMethod(method) {
 	return ALL_CODECS.some((codec) => codec.hasNotificationMethod(method));
+}
+const methodsOf = (union) => union.options.map((option) => String(option.shape.method.value));
+let coreRequestsReceived;
+/** Whether `side` is ever sent the core request `method`, in any protocol version. */
+function isCoreRequestReceivedBy(side, method) {
+	coreRequestsReceived ??= {
+		server: new Set([...methodsOf(buildSchemas2025().ClientRequestSchema), ...rev2026RequestMethods]),
+		client: new Set(methodsOf(buildSchemas2025().ServerRequestSchema))
+	};
+	return coreRequestsReceived[side].has(method);
 }
 /** The names SEP-2663 re-defines for the Tasks extension on the era that removed them from core. */
 function isExtensionReusedRequestMethod(method) {
@@ -15676,7 +17972,7 @@ function isPlainObject$3(value) {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 /** The `_meta` object of a message's params, when present. */
-function src_DdvbAHrR_requestMetaOf(params) {
+function src_DVkcFPAa_requestMetaOf(params) {
 	if (!isPlainObject$3(params)) return void 0;
 	const meta = params["_meta"];
 	return isPlainObject$3(meta) ? meta : void 0;
@@ -15686,8 +17982,8 @@ function src_DdvbAHrR_requestMetaOf(params) {
 * reserved protocol-version `_meta` key is present (regardless of whether the
 * rest of the envelope is valid — validation is a separate, later step).
 */
-function src_DdvbAHrR_hasEnvelopeClaim(params) {
-	const meta = src_DdvbAHrR_requestMetaOf(params);
+function src_DVkcFPAa_hasEnvelopeClaim(params) {
+	const meta = src_DVkcFPAa_requestMetaOf(params);
 	return meta !== void 0 && PROTOCOL_VERSION_META_KEY in meta;
 }
 /**
@@ -15696,8 +17992,8 @@ function src_DdvbAHrR_hasEnvelopeClaim(params) {
 * still counts as a claim ({@linkcode hasEnvelopeClaim}); it surfaces as a
 * validation issue instead of a version.
 */
-function src_DdvbAHrR_envelopeClaimVersion(params) {
-	const value = src_DdvbAHrR_requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
+function src_DVkcFPAa_envelopeClaimVersion(params) {
+	const value = src_DVkcFPAa_requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
 	return typeof value === "string" ? value : void 0;
 }
 /**
@@ -15708,8 +18004,118 @@ function src_DdvbAHrR_envelopeClaimVersion(params) {
 * reported first (as `problem: 'missing'`), then schema violations inside
 * present keys, in a stable order.
 */
-function src_DdvbAHrR_validateEnvelopeMeta(meta) {
-	return src_DdvbAHrR_codecForVersion(src_DdvbAHrR_MODERN_WIRE_REVISION).validateEnvelopeMeta(meta);
+function src_DVkcFPAa_validateEnvelopeMeta(meta) {
+	return codecForVersion(MODERN_WIRE_REVISION).validateEnvelopeMeta(meta);
+}
+
+//#endregion
+//#region ../core-internal/src/shared/extensions.ts
+const states = /* @__PURE__ */ new WeakMap();
+/** The extension state of `protocol`, when it installed any extensions. */
+function extensionStateOf(protocol) {
+	return states.get(protocol);
+}
+/** Settles once every extension `setup` on `protocol` has finished; rejects if one failed. */
+async function src_DVkcFPAa_extensionsSettled(protocol) {
+	const ready = states.get(protocol)?.ready;
+	if (ready !== void 0) await ready;
+}
+/** Throws when `capabilities.extensions` sets an installed extension's entry from outside that extension. */
+function assertExtensionCapabilitiesUnowned(protocol, capabilities) {
+	const state = states.get(protocol);
+	if (state === void 0 || capabilities.extensions === void 0) return;
+	for (const id of Object.keys(capabilities.extensions)) if (state.owned.has(id) && state.writing !== id) throw new Error(`capabilities.extensions["${id}"] belongs to the installed "${id}" extension; set it from the extension with ctx.capability`);
+}
+/** Writes `settings` as the capability entry of extension `id`. */
+function writeExtensionCapability(protocol, id, settings, register) {
+	const state = states.get(protocol);
+	if (state !== void 0) state.writing = id;
+	try {
+		register({ extensions: { [id]: settings } });
+	} finally {
+		if (state !== void 0) state.writing = void 0;
+	}
+}
+/**
+* Throws a `TypeError` for a method `use()` and `ctx.use` could never wrap on
+* this side: a core notification, `subscriptions/listen` on a server (the HTTP
+* and stdio entries answer it), or a core request this side is never sent.
+*/
+function assertWrappable(side, method) {
+	if (side === "server" && method === "subscriptions/listen") throw new TypeError("use: subscriptions/listen is answered by the HTTP and stdio entries before middleware runs");
+	if (isSpecNotificationMethod(method)) throw new TypeError(`use: "${method}" is a notification; use() wraps requests this ${side} receives`);
+	if (isSpecRequestMethod(method) && !isCoreRequestReceivedBy(side, method)) throw new TypeError(`use: this ${side} never receives "${method}"; use() wraps requests this ${side} receives`);
+}
+/**
+* Installs `extensions` in order, checking ids, `setup` and capability entries
+* first; an async `setup` defers the ones after it, and `connect` waits for them.
+*/
+function installExtensions(protocol, extensions, existing, register, contextFor) {
+	const ids = uniqueExtensionIds(extensions);
+	for (const extension of extensions) if (typeof extension.setup !== "function") throw new TypeError(`Extension "${String(extension.id)}" has no setup`);
+	for (const id of ids) if (existing?.extensions !== void 0 && id in existing.extensions) throw new Error(`Extension "${id}" is also set in capabilities.extensions; drop that entry and set its settings from the extension with ctx.capability`);
+	if (ids.size === 0) return;
+	const state = { owned: ids };
+	states.set(protocol, state);
+	const setUp = (extension) => {
+		writeExtensionCapability(protocol, extension.id, {}, register);
+		return extension.setup(contextFor(extension.id, ids));
+	};
+	let pending;
+	for (const extension of extensions) {
+		if (pending !== void 0) {
+			pending = pending.then(() => setUp(extension));
+			continue;
+		}
+		const result = setUp(extension);
+		if (isThenable(result)) pending = Promise.resolve(result);
+	}
+	if (pending !== void 0) {
+		state.ready = pending;
+		pending.then(() => {
+			state.ready = void 0;
+		}, () => {});
+	}
+}
+function isThenable(value) {
+	return (typeof value === "object" || typeof value === "function") && value !== null && typeof value.then === "function";
+}
+/**
+* Returns the extensions' ids, or throws when two share one. Runs before any
+* extension is set up, so a duplicate leaves the server or client untouched,
+* and every `setup` can see the full list.
+*/
+function uniqueExtensionIds(extensions) {
+	const ids = /* @__PURE__ */ new Set();
+	for (const { id } of extensions) {
+		if (ids.has(id)) throw new Error(`Extension "${id}" is listed more than once; pass each extension once`);
+		ids.add(id);
+	}
+	return ids;
+}
+/**
+* Throws, naming both extensions, when `extension` requires an extension
+* that is not in `installed`. `installed` is the full list, known before any
+* `setup` runs, so the order extensions are listed in doesn't matter.
+*/
+function requireExtension(side, installed, extension, required) {
+	if (!installed.has(required)) throw new Error(`Extension "${extension}" requires the "${required}" extension, which this ${side} does not install`);
+}
+/**
+* `setRequestHandler` on the extension path. It refuses a core method name
+* of any protocol version, which an extension wraps with `use` instead (except
+* the names SEP-2663 reuses for the Tasks extension), and a method that
+* already has a handler, such as another extension's.
+*/
+function setExtensionRequestHandler(protocol, extension, name, schemas, handler) {
+	if (isSpecNotificationMethod(name)) throw new Error(`Extension "${extension}" cannot register "${name}": it is a core notification`);
+	if (isSpecRequestMethod(name) && !isExtensionReusedRequestMethod(name)) throw new Error(`Extension "${extension}" cannot register "${name}": it is a core method; wrap it with use() instead`);
+	try {
+		protocol.assertCanSetRequestHandler(name);
+	} catch {
+		throw new Error(`Extension "${extension}" cannot register "${name}": another handler already serves it`);
+	}
+	protocol.setRequestHandler(name, schemas, handler);
 }
 
 //#endregion
@@ -15898,22 +18304,22 @@ var schemas_exports = /* @__PURE__ */ __exportAll({
 function parseJSONRPCMessage(value) {
 	return JSONRPCMessageSchema.parse(value);
 }
-const src_DdvbAHrR_isJSONRPCRequest = (value) => JSONRPCRequestSchema.safeParse(value).success;
-const src_DdvbAHrR_isJSONRPCNotification = (value) => JSONRPCNotificationSchema.safeParse(value).success;
+const src_DVkcFPAa_isJSONRPCRequest = (value) => JSONRPCRequestSchema.safeParse(value).success;
+const src_DVkcFPAa_isJSONRPCNotification = (value) => JSONRPCNotificationSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCResultResponse}.
 * @param value - The value to check.
 *
 * @returns True if the value is a valid {@linkcode JSONRPCResultResponse}, false otherwise.
 */
-const src_DdvbAHrR_isJSONRPCResultResponse = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
+const src_DVkcFPAa_isJSONRPCResultResponse = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCErrorResponse}.
 * @param value - The value to check.
 *
 * @returns True if the value is a valid {@linkcode JSONRPCErrorResponse}, false otherwise.
 */
-const src_DdvbAHrR_isJSONRPCErrorResponse = (value) => JSONRPCErrorResponseSchema.safeParse(value).success;
+const src_DVkcFPAa_isJSONRPCErrorResponse = (value) => JSONRPCErrorResponseSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCResponse} (either a result or error response).
 * @param value - The value to check.
@@ -15960,7 +18366,7 @@ const isInputRequiredResult = (value) => typeof value === "object" && value !== 
 * runtime; kept importable for interoperability only.
 */
 const isTaskAugmentedRequestParams = (value) => TaskAugmentedRequestParamsSchema.safeParse(value).success;
-const src_DdvbAHrR_isInitializeRequest = (value) => InitializeRequestSchema.safeParse(value).success;
+const isInitializeRequest = (value) => InitializeRequestSchema.safeParse(value).success;
 const isInitializedNotification = (value) => InitializedNotificationSchema.safeParse(value).success;
 function assertCompleteRequestPrompt(request) {
 	if (request.params.ref.type !== "ref/prompt") throw new TypeError(`Expected CompleteRequestPrompt, but got ${request.params.ref.type}`);
@@ -16006,7 +18412,7 @@ const PERMITTED_X_MCP_HEADER_TYPES = new Set([
 * `x-mcp-header` found anywhere on that path invalidates the schema — "an
 * annotation anywhere else makes the tool definition invalid".
 */
-function src_DdvbAHrR_scanXMcpHeaderDeclarations(inputSchema) {
+function scanXMcpHeaderDeclarations(inputSchema) {
 	const declarations = [];
 	const seenLower = /* @__PURE__ */ new Map();
 	let numberFault;
@@ -16172,14 +18578,18 @@ function valueAtPath(root, path) {
 * standard-header cross-checks — `400 Bad Request` with the disagreeing pair
 * in `data.mismatch`.
 */
-function src_DdvbAHrR_validateMcpParamHeaders(declarations, args, headers) {
+function validateMcpParamHeaders(declarations, args, headers) {
 	for (const decl of declarations) {
 		const headerKey = `${MCP_PARAM_HEADER_PREFIX}${decl.headerName}`;
 		const headerValue = headers.get(headerKey);
 		const bodyRaw = valueAtPath(args, decl.path);
 		if (bodyRaw === void 0 || bodyRaw === null) continue;
+		if (typeof bodyRaw === "object") return headerValue === null ? paramHeaderMismatchRejection("param-header-missing", headerKey, `the body carries a non-primitive ${pathName(decl.path)} but the ${headerKey} header is absent`) : paramHeaderMismatchRejection("param-header-mismatch", headerKey, `the ${headerKey} header is present but the body carries a non-primitive ${pathName(decl.path)}`);
 		const bodyString = mcpParamPrimitiveToString(bodyRaw);
-		if (bodyString === void 0) continue;
+		if (bodyString === void 0) {
+			if (headerValue === null) continue;
+			return paramHeaderMismatchRejection("param-header-mismatch", headerKey, `the ${headerKey} header cannot be compared with ${pathName(decl.path)}=${JSON.stringify(bodyRaw)}, which has no header form`);
+		}
 		if (headerValue === null) return paramHeaderMismatchRejection("param-header-missing", headerKey, `the body carries ${pathName(decl.path)}=${JSON.stringify(bodyRaw)} but the ${headerKey} header is absent`);
 		const decoded = decodeMcpParamValue(headerValue);
 		if (decoded === void 0) return paramHeaderMismatchRejection("param-header-invalid-encoding", headerKey, `the ${headerKey} header carries an invalid Base64 sentinel value`);
@@ -16296,96 +18706,6 @@ function paramHeaderMismatchRejection(cell, header, body) {
 */
 const HEADER_MISMATCH_ERROR_CODE = -32020;
 /**
-* The inbound validation ladder, expressed as data rather than control flow.
-*
-* The edge rungs are evaluated by {@linkcode classifyInboundRequest}; the
-* dispatch rungs are evaluated by the protocol layer once the classified
-* message is injected into a per-request server instance (the era registry
-* gate, the envelope requiredness check, and per-method params validation).
-* The client-capability rung is evaluated by the HTTP entry itself,
-* pre-dispatch, on the validated envelope the classifier produced — see that
-* rung's rationale for the ordering caveat. The order is the precedence: a
-* request that fails several rungs is answered by the earliest one.
-*/
-const INBOUND_VALIDATION_LADDER = [
-	{
-		rung: "http-method",
-		order: 1,
-		evaluatedAt: "edge",
-		codes: [-32e3],
-		conformance: [],
-		rationale: "The modern era is POST-only; GET/DELETE are body-less 2025-era session operations and are method-routed to legacy serving (405 when legacy serving is not configured), before any body is read."
-	},
-	{
-		rung: "jsonrpc-shape",
-		order: 2,
-		evaluatedAt: "edge",
-		codes: [src_DdvbAHrR_ProtocolErrorCode.InvalidRequest],
-		conformance: ["server-stateless"],
-		rationale: "The body must be a JSON-RPC request or notification: posted responses and batch arrays containing a modern or invalid element are rejected before classification (element-wise batch rule); all-legacy arrays stay legacy traffic."
-	},
-	{
-		rung: "era-classification",
-		order: 3,
-		evaluatedAt: "edge",
-		codes: [HEADER_MISMATCH_ERROR_CODE, src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion],
-		conformance: [
-			"server-stateless",
-			"http-header-validation",
-			"http-custom-header-server-validation"
-		],
-		rationale: "Body-primary era classification with the protocol-version header as a cross-check; a header/body disagreement is rejected with -32020 (HeaderMismatch), and an envelope-less request on a modern-only endpoint is answered with the unsupported-protocol-version error naming the supported revisions."
-	},
-	{
-		rung: "envelope",
-		order: 4,
-		evaluatedAt: "edge",
-		codes: [src_DdvbAHrR_ProtocolErrorCode.InvalidParams],
-		conformance: ["server-stateless"],
-		rationale: "A present envelope claim with a malformed envelope — and a missing envelope on a request whose protocol-version header names a modern revision — is an invalid-params rejection naming the offending or missing key(s); never a silent fall back to legacy handling. This is the only place an invalid-params rejection maps to HTTP 400."
-	},
-	{
-		rung: "method-registry",
-		order: 5,
-		evaluatedAt: "dispatch",
-		codes: [src_DdvbAHrR_ProtocolErrorCode.MethodNotFound],
-		conformance: ["server-stateless"],
-		rationale: "Method existence outranks parameter validity: a method absent from the negotiated revision’s registry (or with no handler installed) answers method-not-found before params or capabilities are looked at."
-	},
-	{
-		rung: "request-params",
-		order: 6,
-		evaluatedAt: "dispatch",
-		codes: [src_DdvbAHrR_ProtocolErrorCode.InvalidParams],
-		conformance: [],
-		rationale: "Per-method params validation; emitted in-band by the dispatch layer (HTTP 200), never via the ladder status table."
-	},
-	{
-		rung: "standard-header-validation",
-		order: 7,
-		evaluatedAt: "pre-dispatch",
-		codes: [HEADER_MISMATCH_ERROR_CODE],
-		conformance: ["http-header-validation"],
-		rationale: "SEP-2243 standard `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers — presence, sentinel decoding, and `Mcp-Name` ↔ body cross-check — are validated by the HTTP entry on a modern-classified request after the supported-revision gate and before dispatch. The spec requires `MCP-Protocol-Version` and `Mcp-Method` on every modern *request* POST (`Mcp-Name` only for the methods that mirror `params.name` / `params.uri` / `params.taskId`, see `MCP_NAME_HEADER_SOURCE`) and names them in that order, so a request missing several is answered by the earliest. Notification POSTs are exempt: the presence half runs on requests only, so a modern-enveloped notification is dispatched even with no standard headers at all. The classifier’s own header-mismatch cells (protocol-version, `Mcp-Method` mismatch) stay on the edge `era-classification` rung; this rung carries the entry-layer presence/`Mcp-Name` half — including the missing `MCP-Protocol-Version` cell, which cannot live on the edge rung without breaking body-primary classification. Evaluated before the capability gate, the factory call, and the `Mcp-Param-*` rung so a request that fails several rungs is answered by the standard-header rung first. The documented order (after method-registry 5 and request-params 6) is NOT the observed precedence: serveModern evaluates this rung immediately after the supported-revision gate, so a request that also fails a dispatch rung is answered here before the dispatch rungs (5–6) are consulted."
-	},
-	{
-		rung: "client-capabilities",
-		order: 8,
-		evaluatedAt: "pre-dispatch",
-		codes: [src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability],
-		conformance: ["server-stateless"],
-		rationale: "The capability requirement is checked by the HTTP entry, pre-dispatch, against the validated envelope the classifier produced — pinning the spec-mandated HTTP 400 independently of how dispatch- and handler-produced errors are mapped. The documented order (after method resolution and params validation) is preserved observably only while the requirement table is empty: once a served method gains a requirement entry, a request that is missing the capability and would also fail a dispatch rung is answered by this gate first, so the entry must consult the method registry before the gate if the documented precedence is to stay observable."
-	},
-	{
-		rung: "param-header-validation",
-		order: 9,
-		evaluatedAt: "pre-dispatch",
-		codes: [HEADER_MISMATCH_ERROR_CODE],
-		conformance: ["http-custom-header-server-validation"],
-		rationale: "SEP-2243 `Mcp-Param-*` headers are validated against the named tool’s `x-mcp-header` declarations and the body `arguments` after the tool registry is known and before dispatch reaches the handler; a missing/disagreeing/malformed header is rejected 400 / -32020 with the same shape as the standard-header cross-checks. The documented order (after method resolution and params validation) is preserved observably only when the body `arguments` would otherwise validate: the check runs pre-dispatch, so a `tools/call` that fails BOTH this rung and a dispatch-time rung (e.g. order-6 `request-params`, -32602) is answered by this gate first with 400 / -32020, not by the earlier-ordered rung."
-	}
-];
-/**
 * HTTP status for ladder-originated JSON-RPC error codes.
 *
 * Keyed on origin, not on the bare code: this table only applies to errors
@@ -16402,11 +18722,11 @@ const INBOUND_VALIDATION_LADDER = [
 * handler-produced invalid-params error is always in-band.
 */
 const LADDER_ERROR_HTTP_STATUS = {
-	[src_DdvbAHrR_ProtocolErrorCode.ParseError]: 400,
-	[src_DdvbAHrR_ProtocolErrorCode.InvalidRequest]: 400,
-	[src_DdvbAHrR_ProtocolErrorCode.MethodNotFound]: 404,
-	[src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion]: 400,
-	[src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability]: 400,
+	[src_DVkcFPAa_ProtocolErrorCode.ParseError]: 400,
+	[src_DVkcFPAa_ProtocolErrorCode.InvalidRequest]: 400,
+	[src_DVkcFPAa_ProtocolErrorCode.MethodNotFound]: 404,
+	[src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion]: 400,
+	[src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability]: 400,
 	[HEADER_MISMATCH_ERROR_CODE]: 400
 };
 /**
@@ -16426,8 +18746,8 @@ const LADDER_ERROR_HTTP_STATUS = {
 * window `-32602` must stay in-band on 200). The transport indexes the table
 * directly; keep the two in agreement when editing either.
 */
-function src_DdvbAHrR_httpStatusForErrorCode(code, origin) {
-	if (origin === "in-band") return code === src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability ? 400 : 200;
+function httpStatusForErrorCode(code, origin) {
+	if (origin === "in-band") return code === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability ? 400 : 200;
 	return LADDER_ERROR_HTTP_STATUS[code] ?? 400;
 }
 function rejection(rung, cell, httpStatus, error, settled) {
@@ -16549,7 +18869,7 @@ function stripHttpOws(value) {
 * rule — classification still resolves from the body (a proxy stripping the
 * header must not change the era), and only this rung refuses to serve it.
 */
-function src_DdvbAHrR_validateStandardRequestHeaders(request, route) {
+function validateStandardRequestHeaders(request, route) {
 	if (route.messageKind !== "request") return;
 	const method = route.message.method;
 	if (request.protocolVersionHeader === void 0) {
@@ -16594,18 +18914,18 @@ function classificationForClaim(claimedVersion) {
 * applies the same precedence rule to a connection's opening message; not
 * public API.
 */
-function src_DdvbAHrR_carriesValidModernEnvelopeClaim(params) {
-	if (!src_DdvbAHrR_hasEnvelopeClaim(params)) return false;
-	const claimedVersion = src_DdvbAHrR_envelopeClaimVersion(params);
+function src_DVkcFPAa_carriesValidModernEnvelopeClaim(params) {
+	if (!src_DVkcFPAa_hasEnvelopeClaim(params)) return false;
+	const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
 	if (claimedVersion === void 0 || !isModernProtocolVersion(claimedVersion)) return false;
-	const meta = src_DdvbAHrR_requestMetaOf(params);
-	return meta !== void 0 && src_DdvbAHrR_validateEnvelopeMeta(meta).length === 0;
+	const meta = src_DVkcFPAa_requestMetaOf(params);
+	return meta !== void 0 && src_DVkcFPAa_validateEnvelopeMeta(meta).length === 0;
 }
 function classifyBatch(body) {
-	if (body.length === 0) return rejection("jsonrpc-shape", "empty-batch", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: empty JSON-RPC batch"), true);
+	if (body.length === 0) return rejection("jsonrpc-shape", "empty-batch", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: empty JSON-RPC batch"), true);
 	for (const element of body) {
-		if (src_DdvbAHrR_hasEnvelopeClaim(isPlainObject$2(element) ? element["params"] : void 0)) return rejection("jsonrpc-shape", "batch-with-modern-element", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches may not contain requests for protocol revision 2026-07-28 or later"), true);
-		if (!(src_DdvbAHrR_isJSONRPCRequest(element) || src_DdvbAHrR_isJSONRPCNotification(element) || src_DdvbAHrR_isJSONRPCResultResponse(element) || src_DdvbAHrR_isJSONRPCErrorResponse(element))) return rejection("jsonrpc-shape", "batch-with-invalid-element", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batch contains an invalid message"), true);
+		if (src_DVkcFPAa_hasEnvelopeClaim(isPlainObject$2(element) ? element["params"] : void 0)) return rejection("jsonrpc-shape", "batch-with-modern-element", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches may not contain requests for protocol revision 2026-07-28 or later"), true);
+		if (!(src_DVkcFPAa_isJSONRPCRequest(element) || src_DVkcFPAa_isJSONRPCNotification(element) || src_DVkcFPAa_isJSONRPCResultResponse(element) || src_DVkcFPAa_isJSONRPCErrorResponse(element))) return rejection("jsonrpc-shape", "batch-with-invalid-element", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batch contains an invalid message"), true);
 	}
 	return {
 		kind: "legacy",
@@ -16617,7 +18937,7 @@ function classifyRequestBody(request, body) {
 	const method = body.method;
 	const headerVersion = request.protocolVersionHeader;
 	const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-	if (method === "initialize" && !src_DdvbAHrR_carriesValidModernEnvelopeClaim(params)) {
+	if (method === "initialize" && !src_DVkcFPAa_carriesValidModernEnvelopeClaim(params)) {
 		if (headerNamesModern) return crossCheckMismatch("initialize-with-modern-header", headerVersion, "an initialize request (legacy handshake) was sent with a modern MCP-Protocol-Version header");
 		const requestedVersion = isPlainObject$2(params) && typeof params["protocolVersion"] === "string" ? params["protocolVersion"] : void 0;
 		return {
@@ -16626,11 +18946,11 @@ function classifyRequestBody(request, body) {
 			...requestedVersion !== void 0 && { requestedVersion }
 		};
 	}
-	if (src_DdvbAHrR_hasEnvelopeClaim(params)) {
-		const meta = src_DdvbAHrR_requestMetaOf(params);
-		const firstIssue = (meta === void 0 ? [] : src_DdvbAHrR_validateEnvelopeMeta(meta))[0];
-		if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
-		const claimedVersion = src_DdvbAHrR_envelopeClaimVersion(params);
+	if (src_DVkcFPAa_hasEnvelopeClaim(params)) {
+		const meta = src_DVkcFPAa_requestMetaOf(params);
+		const firstIssue = (meta === void 0 ? [] : src_DVkcFPAa_validateEnvelopeMeta(meta))[0];
+		if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
+		const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
 		if (headerVersion !== void 0 && claimedVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("header-body-version-mismatch", headerVersion, `the body envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
 		if (request.mcpMethodHeader !== void 0 && request.mcpMethodHeader !== method) return crossCheckMismatch("method-header-mismatch", request.mcpMethodHeader, `the body names method ${method} but the Mcp-Method header names ${request.mcpMethodHeader}`);
 		return {
@@ -16641,10 +18961,10 @@ function classifyRequestBody(request, body) {
 		};
 	}
 	if (headerNamesModern) {
-		const meta = src_DdvbAHrR_requestMetaOf(params);
-		const missingFromEnvelope = src_DdvbAHrR_validateEnvelopeMeta(meta ?? {}).filter((issue) => issue.problem === "missing").map((issue) => issue.key);
+		const meta = src_DVkcFPAa_requestMetaOf(params);
+		const missingFromEnvelope = src_DVkcFPAa_validateEnvelopeMeta(meta ?? {}).filter((issue) => issue.problem === "missing").map((issue) => issue.key);
 		const missing = meta === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [PROTOCOL_VERSION_META_KEY];
-		return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
+		return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
 	}
 	return {
 		kind: "legacy",
@@ -16657,15 +18977,15 @@ function classifyNotificationBody(request, body) {
 	const method = body.method;
 	const headerVersion = request.protocolVersionHeader;
 	const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-	if (src_DdvbAHrR_hasEnvelopeClaim(params)) {
-		const claimedVersion = src_DdvbAHrR_envelopeClaimVersion(params);
+	if (src_DVkcFPAa_hasEnvelopeClaim(params)) {
+		const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
 		if (claimedVersion === void 0) {
-			const meta = src_DdvbAHrR_requestMetaOf(params);
-			const claimIssue = (meta === void 0 ? [] : src_DdvbAHrR_validateEnvelopeMeta(meta)).find((issue) => issue.key === PROTOCOL_VERSION_META_KEY) ?? {
+			const meta = src_DVkcFPAa_requestMetaOf(params);
+			const claimIssue = (meta === void 0 ? [] : src_DVkcFPAa_validateEnvelopeMeta(meta)).find((issue) => issue.key === PROTOCOL_VERSION_META_KEY) ?? {
 				key: PROTOCOL_VERSION_META_KEY,
 				problem: "expected a protocol version string"
 			};
-			return rejection("envelope", "notification-envelope-invalid", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${claimIssue.key}: ${claimIssue.problem}`, { envelope: claimIssue }), true);
+			return rejection("envelope", "notification-envelope-invalid", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${claimIssue.key}: ${claimIssue.problem}`, { envelope: claimIssue }), true);
 		}
 		if (headerVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("notification-header-body-version-mismatch", headerVersion, `the notification envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
 		const classification = classificationForClaim(claimedVersion);
@@ -16702,7 +19022,7 @@ function classifyNotificationBody(request, body) {
 * module documentation for the rules. Returns a routing outcome (`legacy` or
 * `modern`) or a ladder rejection; it never throws.
 */
-function src_DdvbAHrR_classifyInboundRequest(request) {
+function classifyInboundRequest(request) {
 	request = {
 		...request,
 		...request.protocolVersionHeader !== void 0 && { protocolVersionHeader: stripHttpOws(request.protocolVersionHeader) },
@@ -16715,13 +19035,13 @@ function src_DdvbAHrR_classifyInboundRequest(request) {
 	};
 	const body = request.body;
 	if (Array.isArray(body)) return classifyBatch(body);
-	if (src_DdvbAHrR_isJSONRPCResultResponse(body) || src_DdvbAHrR_isJSONRPCErrorResponse(body)) return {
+	if (src_DVkcFPAa_isJSONRPCResultResponse(body) || src_DVkcFPAa_isJSONRPCErrorResponse(body)) return {
 		kind: "legacy",
 		reason: "response"
 	};
-	if (isPlainObject$2(body) && src_DdvbAHrR_isJSONRPCRequest(body)) return classifyRequestBody(request, body);
-	if (isPlainObject$2(body) && src_DdvbAHrR_isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
-	return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
+	if (isPlainObject$2(body) && src_DVkcFPAa_isJSONRPCRequest(body)) return classifyRequestBody(request, body);
+	if (isPlainObject$2(body) && src_DVkcFPAa_isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
+	return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
 }
 /**
 * The rejection a modern-only endpoint (no legacy serving configured)
@@ -16738,16 +19058,16 @@ function src_DdvbAHrR_classifyInboundRequest(request) {
 * - Legacy-classified notifications return `undefined`: the caller answers
 *   202 with no body and does not dispatch the notification (accept-and-drop).
 */
-function src_DdvbAHrR_modernOnlyStrictRejection(route, supportedVersions) {
+function src_DVkcFPAa_modernOnlyStrictRejection(route, supportedVersions) {
 	switch (route.reason) {
 		case "http-method": return rejection("http-method", "modern-only-method-not-allowed", 405, new ProtocolError(-32e3, "Method not allowed."), true);
-		case "batch": return rejection("jsonrpc-shape", "modern-only-batch-not-supported", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches are not supported by this endpoint"), true);
-		case "response": return rejection("jsonrpc-shape", "modern-only-response-post", 400, new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC responses cannot be posted to this endpoint"), true);
+		case "batch": return rejection("jsonrpc-shape", "modern-only-batch-not-supported", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches are not supported by this endpoint"), true);
+		case "response": return rejection("jsonrpc-shape", "modern-only-response-post", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC responses cannot be posted to this endpoint"), true);
 		case "notification": return;
 		case "initialize":
 		case "no-claim": {
 			const requested = route.requestedVersion;
-			return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new src_DdvbAHrR_UnsupportedProtocolVersionError({
+			return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new src_DVkcFPAa_UnsupportedProtocolVersionError({
 				supported: [...supportedVersions],
 				requested
 			}), true);
@@ -16803,7 +19123,7 @@ const JSON_SCHEMA_CONVERSION_TARGET = "draft-2020-12";
 * `io: 'output'` a non-object root is returned as-is; the `"object"` default is
 * applied only when the root is provably object-shaped.
 */
-function standardSchemaToJsonSchema(schema, io = "input") {
+function standardSchemaToJsonSchema(schema, io = "input", logger = console) {
 	const std = schema["~standard"];
 	let result;
 	if (std.jsonSchema) result = std.jsonSchema[io]({ target: JSON_SCHEMA_CONVERSION_TARGET });
@@ -16811,7 +19131,7 @@ function standardSchemaToJsonSchema(schema, io = "input") {
 		if (!("_zod" in schema)) throw new Error("Schema appears to be from zod 3, which the SDK cannot convert to JSON Schema. Upgrade to zod >=4.2.0, or wrap your JSON Schema with fromJsonSchema().");
 		if (!warnedZodFallback) {
 			warnedZodFallback = true;
-			console.warn("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
+			logger.warn?.("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
 		}
 		result = toJSONSchema(schema, {
 			target: JSON_SCHEMA_CONVERSION_TARGET,
@@ -16914,8 +19234,8 @@ function isLibraryFormatPattern(format, pattern, vendor) {
 	if (vendor !== "zod") return true;
 	return referencePatternsForFormat(format, pattern).has(pattern);
 }
-function promptArgumentsFromStandardSchema(schema) {
-	const jsonSchema = standardSchemaToJsonSchema(schema, "input");
+function promptArgumentsFromStandardSchema(schema, logger = console) {
+	const jsonSchema = standardSchemaToJsonSchema(schema, "input", logger);
 	const properties = jsonSchema.properties || {};
 	const required = jsonSchema.required || [];
 	return Object.entries(properties).map(([name, prop]) => ({
@@ -16935,7 +19255,7 @@ function convertStandardElicitationSchema(schema) {
 		return standardSchemaToJsonSchema(schema, "input");
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : String(error);
-		throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
+		throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
 	}
 }
 const ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = new Set([
@@ -16950,20 +19270,20 @@ const ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = new Set([
 function isAnnotationOnlyJsonSchemaKeyword(key) {
 	return ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS.has(key) || key.startsWith("x-");
 }
-const ROOT_KEYS = new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]);
+const ROOT_KEYS = /* @__PURE__ */ (() => new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]))();
 const PROPERTY_KEYS_BY_TYPE = {
-	string: shapeKeys([
+	string: /* @__PURE__ */ shapeKeys([
 		StringSchemaSchema,
 		UntitledSingleSelectEnumSchemaSchema,
 		TitledSingleSelectEnumSchemaSchema,
 		LegacyTitledEnumSchemaSchema
 	]),
-	number: shapeKeys([NumberSchemaSchema]),
-	integer: shapeKeys([NumberSchemaSchema]),
-	boolean: shapeKeys([BooleanSchemaSchema]),
-	array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
+	number: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+	integer: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
+	boolean: /* @__PURE__ */ shapeKeys([BooleanSchemaSchema]),
+	array: /* @__PURE__ */ shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
-const SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
+const SUPPORTED_STRING_FORMATS = /* @__PURE__ */ (() => new Set(StringSchemaSchema.shape.format.unwrap().options))();
 /** Walks one property node: keeps grammar keys, drops the library format pattern, rejects unknown constraints. */
 function walkProperty(node, path, vendor, unsupported) {
 	if (!isJsonObject(node)) return node;
@@ -16984,7 +19304,7 @@ function walkRequestedSchema(converted, vendor) {
 	for (const [key, value] of Object.entries(converted)) if (key === "properties" && isJsonObject(value)) pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node]) => [name, walkProperty(node, `properties.${name}`, vendor, unsupported)]));
 	else if (ROOT_KEYS.has(key)) pruned[key] = value;
 	else if (!isAnnotationOnlyJsonSchemaKeyword(key)) unsupported.push(key);
-	if (unsupported.length > 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
+	if (unsupported.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
 	return pruned;
 }
 /** Names the properties that fail value validation, instead of surfacing a raw union dump. */
@@ -17012,11 +19332,11 @@ function normalizeElicitInputParams(input) {
 	const vendor = input.requestedSchema["~standard"].vendor;
 	const pruned = walkRequestedSchema(convertStandardElicitationSchema(input.requestedSchema), vendor);
 	const parsed = parseSchema(ElicitRequestFormParamsSchema.shape.requestedSchema, pruned);
-	if (!parsed.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties(pruned, parsed.error.message)}`);
+	if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties(pruned, parsed.error.message)}`);
 	const droppedConstraints = findDroppedConstraintPaths(pruned, parsed.data);
-	if (droppedConstraints.length > 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
+	if (droppedConstraints.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
 	const danglingRequired = (parsed.data.required ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(parsed.data.properties, key));
-	if (danglingRequired.length > 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
+	if (danglingRequired.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
 	return {
 		...input,
 		mode: "form",
@@ -17080,7 +19400,7 @@ function buildInputRequired(spec) {
 * });
 * ```
 */
-const inputRequired = Object.assign(buildInputRequired, {
+const inputRequired = /* @__PURE__ */ Object.assign(buildInputRequired, {
 	elicit(params) {
 		try {
 			return {
@@ -17198,7 +19518,7 @@ function inputRequiredRoundsExceededMessage(method, maxRounds) {
 function sleep(ms, signal) {
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) {
-			reject(signal.reason instanceof src_DdvbAHrR_SdkError ? signal.reason : new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, String(signal.reason)));
+			reject(signal.reason instanceof SdkError ? signal.reason : new SdkError(SdkErrorCode.RequestTimeout, String(signal.reason)));
 			return;
 		}
 		const timer = setTimeout(() => {
@@ -17207,7 +19527,7 @@ function sleep(ms, signal) {
 		}, ms);
 		const onAbort = () => {
 			clearTimeout(timer);
-			reject(signal?.reason instanceof src_DdvbAHrR_SdkError ? signal.reason : new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, String(signal?.reason)));
+			reject(signal?.reason instanceof SdkError ? signal.reason : new SdkError(SdkErrorCode.RequestTimeout, String(signal?.reason)));
 		};
 		signal?.addEventListener("abort", onAbort, { once: true });
 	});
@@ -17246,7 +19566,7 @@ function linkedRoundAbort(outer) {
 * `SpecTypes['ResourceTemplate']` is structurally equal to `ResourceTemplateType` rather than to
 * a type literally named `ResourceTemplate`.
 */
-const SPEC_SCHEMA_KEYS = [
+const SPEC_SCHEMA_KEYS = (/* unused pure expression or super */ null && ([
 	"AnnotationsSchema",
 	"AudioContentSchema",
 	"BaseMetadataSchema",
@@ -17408,7 +19728,7 @@ const SPEC_SCHEMA_KEYS = [
 	"UnsubscribeRequestParamsSchema",
 	"UntitledMultiSelectEnumSchemaSchema",
 	"UntitledSingleSelectEnumSchemaSchema"
-];
+]));
 const authSchemas = {
 	IdJagTokenExchangeResponseSchema: IdJagTokenExchangeResponseSchema,
 	OAuthClientInformationFullSchema: OAuthClientInformationFullSchema,
@@ -17423,15 +19743,10 @@ const authSchemas = {
 	OpenIdProviderDiscoveryMetadataSchema: OpenIdProviderDiscoveryMetadataSchema,
 	OpenIdProviderMetadataSchema: OpenIdProviderMetadataSchema
 };
-const _specTypeSchemas = {};
-const _isSpecType = {};
-function register(key, schema) {
-	const name = key.slice(0, -6);
-	_specTypeSchemas[name] = schema;
-	_isSpecType[name] = (v) => schema.safeParse(v).success;
+function byTypeName(value) {
+	const entries = [...SPEC_SCHEMA_KEYS.map((key) => [key, schemas_exports[key]]), ...Object.entries(authSchemas)];
+	return Object.freeze(Object.fromEntries(entries.map(([key, schema]) => [key.slice(0, -6), value(schema)])));
 }
-for (const key of SPEC_SCHEMA_KEYS) register(key, schemas_exports[key]);
-for (const [key, schema] of Object.entries(authSchemas)) register(key, schema);
 /**
 * Runtime validators for every MCP spec type, keyed by type name.
 *
@@ -17450,7 +19765,7 @@ for (const [key, schema] of Object.entries(authSchemas)) register(key, schema);
 * }
 * ```
 */
-const specTypeSchemas = Object.freeze(_specTypeSchemas);
+const specTypeSchemas = /* @__PURE__ */ (/* unused pure expression or super */ null && (byTypeName((schema) => schema)));
 /**
 * Type predicates for every MCP spec type, keyed by type name.
 *
@@ -17471,17 +19786,116 @@ const specTypeSchemas = Object.freeze(_specTypeSchemas);
 * const blocks = mixed.filter(isSpecType.ContentBlock);
 * ```
 */
-const isSpecType = Object.freeze(_isSpecType);
+const isSpecType = /* @__PURE__ */ (/* unused pure expression or super */ null && (byTypeName((schema) => (v) => schema.safeParse(v).success)));
 
 //#endregion
 //#region ../core-internal/src/wire/bootstrap.ts
 function bootstrapOutboundCodec(method) {
 	switch (method) {
 		case "initialize":
-		case "notifications/initialized": return src_DdvbAHrR_codecForVersion(void 0);
-		case "server/discover": return src_DdvbAHrR_codecForVersion(src_DdvbAHrR_MODERN_WIRE_REVISION);
+		case "notifications/initialized": return codecForVersion(void 0);
+		case "server/discover": return codecForVersion(MODERN_WIRE_REVISION);
 		default: return;
 	}
+}
+
+//#endregion
+//#region ../core-internal/src/shared/instrumentation.ts
+const TRACE_CONTEXT_META_KEYS = [
+	TRACEPARENT_META_KEY,
+	TRACESTATE_META_KEY,
+	BAGGAGE_META_KEY
+];
+/** A carrier prefilled with the string trace-context keys found in `meta`. */
+function traceContextCarrier(meta) {
+	const carrier = {};
+	if (meta === null || typeof meta !== "object") return carrier;
+	for (const key of TRACE_CONTEXT_META_KEYS) {
+		const value = meta[key];
+		if (typeof value === "string") carrier[key] = value;
+	}
+	return carrier;
+}
+/** Calls `start` and guards the scope it returns; `report` receives anything the instrumentation throws. */
+function startScope(start, report) {
+	let scope;
+	try {
+		scope = start();
+	} catch (error) {
+		report(asInstrumentationError(error));
+		return;
+	}
+	return scope === void 0 ? void 0 : guardScope(scope, report);
+}
+/** Runs `fn` in `scope` when there is one. */
+function runInScope(scope, fn) {
+	return scope === void 0 ? fn() : scope.run(fn);
+}
+/** The outcome for an error that settled an outbound request. */
+function outcomeForError(error) {
+	if (error instanceof ProtocolError) return {
+		type: "error",
+		error: {
+			code: error.code,
+			message: error.message
+		},
+		cause: error
+	};
+	if (error instanceof SdkError) {
+		if (error.code === SdkErrorCode.ConnectionClosed) return { type: "closed" };
+		if (error.code === SdkErrorCode.RequestTimeout) return { type: "timeout" };
+	}
+	return {
+		type: "failed",
+		error
+	};
+}
+/** The outcome for an inbound request whose handler was aborted. */
+function outcomeForAbort(reason) {
+	return reason instanceof SdkError && reason.code === SdkErrorCode.ConnectionClosed ? { type: "closed" } : { type: "cancelled" };
+}
+function guardScope(scope, report) {
+	let settled = false;
+	return {
+		run(fn) {
+			let state = "pending";
+			let value;
+			let thrown;
+			let runError;
+			try {
+				scope.run(() => {
+					try {
+						value = fn();
+						state = "ok";
+						return value;
+					} catch (error) {
+						state = "threw";
+						thrown = error;
+						throw error;
+					}
+				});
+			} catch (error) {
+				if (state !== "threw") runError = error;
+			}
+			if (runError !== void 0) report(asInstrumentationError(runError));
+			if (state === "ok") return value;
+			if (state === "threw") throw thrown;
+			if (runError === void 0) report(/* @__PURE__ */ new Error("Instrumentation failed: scope.run() did not call fn"));
+			return fn();
+		},
+		end(outcome) {
+			if (settled) return;
+			settled = true;
+			try {
+				scope.end(outcome);
+			} catch (error) {
+				report(asInstrumentationError(error));
+			}
+		}
+	};
+}
+function asInstrumentationError(error) {
+	return new Error(`Instrumentation failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 }
 
 //#endregion
@@ -17498,8 +19912,8 @@ const DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 */
 const RESERVED_ENVELOPE_META_KEYS = [
 	schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY,
-	schemas_DscsoNZN_CLIENT_INFO_META_KEY,
-	schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY,
+	CLIENT_INFO_META_KEY,
+	CLIENT_CAPABILITIES_META_KEY,
 	LOG_LEVEL_META_KEY
 ];
 /**
@@ -17509,6 +19923,17 @@ const RESERVED_ENVELOPE_META_KEYS = [
 * (a vendor notification may legitimately use the same names).
 */
 const RETRY_PARAMS_KEYS = ["inputResponses", "requestState"];
+const noHandlerErrors = /* @__PURE__ */ new WeakSet();
+const noHandlerResponses = /* @__PURE__ */ new WeakSet();
+/** Whether `message` answers a method with no handler that middleware passed through; package-internal. */
+function isNoHandlerResponse(message) {
+	return noHandlerResponses.has(message);
+}
+let addExtensionMiddleware;
+/** `ctx.use`: middleware in the extension tier, outside middleware the application adds with `use()`; package-internal. */
+function useAsExtension(protocol, method, middleware) {
+	addExtensionMiddleware(protocol, method, middleware);
+}
 /**
 * Lift wire-only material out of an inbound message so handlers see exactly
 * the 2025-era shape, and surface it for the protocol layer (requests: via
@@ -17618,8 +20043,12 @@ let writeNegotiatedProtocolVersion;
 * instance modern at binding time. Exported on the core internal barrel
 * only — never public API.
 */
-function src_DdvbAHrR_setNegotiatedProtocolVersion(instance, version) {
+function src_DVkcFPAa_setNegotiatedProtocolVersion(instance, version) {
 	writeNegotiatedProtocolVersion(instance, version);
+}
+let writeInstrumentation;
+function setProtocolInstrumentation(instance, instrumentation) {
+	writeInstrumentation(instance, instrumentation);
 }
 /**
 * Implements MCP protocol framing on top of a pluggable transport, including
@@ -17634,6 +20063,12 @@ var Protocol = class {
 	_requestHandlers = /* @__PURE__ */ new Map();
 	/** Methods registered with an explicit schema; the era gate in `_onrequest` reads it for the Tasks extension names. */
 	_customSchemaRequestMethods = /* @__PURE__ */ new Set();
+	/** Middleware installed by `use`, in registration order across every method (see `_resolveRequestHandler`). */
+	_requestMiddleware = [];
+	/** Middleware installed by extensions with `ctx.use`; it runs outside `_requestMiddleware`. */
+	_extensionMiddleware = [];
+	/** Extension result kinds accepted per method (see `acceptResultType`). */
+	_acceptedResultTypes = /* @__PURE__ */ new Map();
 	_requestHandlerAbortControllers = /* @__PURE__ */ new Map();
 	_notificationHandlers = /* @__PURE__ */ new Map();
 	_responseHandlers = /* @__PURE__ */ new Map();
@@ -17651,7 +20086,11 @@ var Protocol = class {
 		writeNegotiatedProtocolVersion = (instance, version) => {
 			instance._negotiatedProtocolVersion = version;
 		};
+		writeInstrumentation = (instance, instrumentation) => {
+			instance._instrumentation = instrumentation;
+		};
 	}
+	_instrumentation;
 	_supportedProtocolVersions;
 	/**
 	* Callback for when the connection is closed for any reason.
@@ -17675,7 +20114,7 @@ var Protocol = class {
 	fallbackNotificationHandler;
 	constructor(_options) {
 		this._options = _options;
-		this._supportedProtocolVersions = _options?.supportedProtocolVersions ?? schemas_DscsoNZN_SUPPORTED_PROTOCOL_VERSIONS;
+		this._supportedProtocolVersions = _options?.supportedProtocolVersions ?? SUPPORTED_PROTOCOL_VERSIONS;
 		this.setNotificationHandler("notifications/cancelled", (notification) => {
 			this._oncancel(notification);
 		});
@@ -17753,7 +20192,7 @@ var Protocol = class {
 	* outbound legs and leave the base behavior in place.
 	*/
 	_resolveNonCompleteResult(decoded, flow) {
-		return Promise.reject(new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.UnsupportedResultType, `Unsupported result type '${decoded.kind}' for ${flow.request.method}`, {
+		return Promise.reject(new SdkError(SdkErrorCode.UnsupportedResultType, `Unsupported result type '${decoded.kind}' for ${flow.request.method}`, {
 			resultType: decoded.kind,
 			method: flow.request.method
 		}));
@@ -17765,7 +20204,8 @@ var Protocol = class {
 	* input request).
 	*/
 	_getRequestHandler(method) {
-		return this._requestHandlers.get(method);
+		const handler = this._requestHandlers.get(method);
+		return handler === void 0 ? void 0 : this._withMiddleware(method, handler);
 	}
 	async _oncancel(notification) {
 		if (notification.params.requestId === void 0) return;
@@ -17787,7 +20227,7 @@ var Protocol = class {
 		const totalElapsed = Date.now() - info.startTime;
 		if (info.maxTotalTimeout && totalElapsed >= info.maxTotalTimeout) {
 			this._timeoutInfo.delete(messageId);
-			throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, "Maximum total timeout exceeded", {
+			throw new SdkError(SdkErrorCode.RequestTimeout, "Maximum total timeout exceeded", {
 				maxTotalTimeout: info.maxTotalTimeout,
 				totalElapsed
 			});
@@ -17809,6 +20249,8 @@ var Protocol = class {
 	* The caller assumes ownership of the {@linkcode Transport}, replacing any callbacks that have already been set, and expects that it is the only user of the {@linkcode Transport} instance going forward.
 	*/
 	async connect(transport) {
+		const extensionsReady = extensionStateOf(this)?.ready;
+		if (extensionsReady !== void 0) await extensionsReady;
 		this._transport = transport;
 		const _onclose = this.transport?.onclose;
 		this._transport.onclose = () => {
@@ -17826,9 +20268,9 @@ var Protocol = class {
 		const _onmessage = this._transport?.onmessage;
 		this._transport.onmessage = (message, extra) => {
 			_onmessage?.(message, extra);
-			if (src_DdvbAHrR_isJSONRPCResultResponse(message) || src_DdvbAHrR_isJSONRPCErrorResponse(message)) this._onresponse(message);
-			else if (src_DdvbAHrR_isJSONRPCRequest(message)) this._onrequest(message, extra);
-			else if (src_DdvbAHrR_isJSONRPCNotification(message)) this._onnotification(message, extra);
+			if (src_DVkcFPAa_isJSONRPCResultResponse(message) || src_DVkcFPAa_isJSONRPCErrorResponse(message)) this._onresponse(message);
+			else if (src_DVkcFPAa_isJSONRPCRequest(message)) this._onrequest(message, extra);
+			else if (src_DVkcFPAa_isJSONRPCNotification(message)) this._onnotification(message, extra);
 			else this._onerror(/* @__PURE__ */ new Error(`Unknown message type: ${JSON.stringify(message)}`));
 		};
 		transport.setSupportedProtocolVersions?.(this._supportedProtocolVersions);
@@ -17848,7 +20290,7 @@ var Protocol = class {
 		this._timeoutInfo.clear();
 		const requestHandlerAbortControllers = this._requestHandlerAbortControllers;
 		this._requestHandlerAbortControllers = /* @__PURE__ */ new Map();
-		const error = new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.ConnectionClosed, "Connection closed");
+		const error = new SdkError(SdkErrorCode.ConnectionClosed, "Connection closed");
 		this._transport = void 0;
 		try {
 			this.onclose?.();
@@ -17881,7 +20323,14 @@ var Protocol = class {
 		const handler = this._notificationHandlers.get(notification.method);
 		const fallback = this.fallbackNotificationHandler;
 		if (handler === void 0 && fallback === void 0) return;
-		Promise.resolve().then(() => handler === void 0 ? fallback(notification) : handler(notification, codec)).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Uncaught error in notification handler: ${error}`)));
+		const scope = this._startInbound(rawNotification, this._notificationHandlers.has(notification.method) || isSpecNotificationMethod(notification.method), extra);
+		runInScope(scope, () => Promise.resolve().then(() => handler === void 0 ? fallback(notification) : handler(notification, codec))).then(() => scope?.end({ type: "delivered" }), (error) => {
+			scope?.end({
+				type: "failed",
+				error
+			});
+			this._onerror(/* @__PURE__ */ new Error(`Uncaught error in notification handler: ${error}`));
+		});
 	}
 	_onrequest(rawRequest, extra) {
 		const { message: request, lifted } = liftWireOnlyMaterial(rawRequest, "request");
@@ -17891,7 +20340,15 @@ var Protocol = class {
 			return;
 		}
 		const capturedTransport = this._transport;
+		const scope = this._startInbound(rawRequest, this._requestHandlers.has(request.method) || isSpecRequestMethod(request.method), extra);
 		const sendErrorResponse = (code, message, data) => {
+			scope?.end({
+				type: "error",
+				error: {
+					code,
+					message
+				}
+			});
 			const errorResponse = {
 				jsonrpc: "2.0",
 				id: request.id,
@@ -17908,7 +20365,7 @@ var Protocol = class {
 			if (classified !== codec.era) {
 				this._onerror(/* @__PURE__ */ new Error(`Era mismatch on inbound request '${request.method}': classified as ${classified} but this instance serves ${codec.era}`));
 				const requested = extra.classification.revision ?? classified;
-				sendErrorResponse(src_DdvbAHrR_ProtocolErrorCode.UnsupportedProtocolVersion, `Unsupported protocol version: ${requested}`, {
+				sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, `Unsupported protocol version: ${requested}`, {
 					supported: this._supportedProtocolVersions,
 					requested
 				});
@@ -17916,27 +20373,27 @@ var Protocol = class {
 			}
 		}
 		if (isSpecRequestMethod(request.method) && !codec.hasRequestMethod(request.method) && !(isExtensionReusedRequestMethod(request.method) && this._customSchemaRequestMethods.has(request.method))) {
-			sendErrorResponse(src_DdvbAHrR_ProtocolErrorCode.MethodNotFound, "Method not found");
+			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
 			return;
 		}
-		const handler = this._requestHandlers.get(request.method) ?? this.fallbackRequestHandler;
+		const handler = this._resolveRequestHandler(request.method);
 		if (handler === void 0) {
-			sendErrorResponse(src_DdvbAHrR_ProtocolErrorCode.MethodNotFound, "Method not found");
+			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
 			return;
 		}
 		const envelopeError = codec.checkInboundEnvelope(lifted);
 		if (envelopeError !== void 0) {
-			sendErrorResponse(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, envelopeError);
+			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, envelopeError);
 			return;
 		}
 		const sendNotification = (notification, options) => this._notificationViaCodec(this._resolveOutboundCodec(notification.method), notification, {
 			...options,
 			relatedRequestId: request.id
 		});
-		const sendRequest = (r, resultSchema, options) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
+		const sendRequest = (r, resultSchema, options, explicitSchema = false) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
 			...options,
 			relatedRequestId: request.id
-		});
+		}, explicitSchema);
 		const abortController = new AbortController();
 		this._requestHandlerAbortControllers.set(request.id, abortController);
 		const partitionedInputResponses = lifted.inputResponses === void 0 ? void 0 : partitionInputResponses(lifted.inputResponses);
@@ -17954,7 +20411,7 @@ var Protocol = class {
 				send: ((r, schemaOrOptions, maybeOptions) => {
 					const sendCodec = this._resolveOutboundCodec(r.method);
 					this._assertOutboundRequestInEra(sendCodec, r.method);
-					if (isStandardSchema(schemaOrOptions)) return sendRequest(r, schemaOrOptions, maybeOptions);
+					if (isStandardSchema(schemaOrOptions)) return sendRequest(r, schemaOrOptions, maybeOptions, true);
 					const validate = codecResultValidator(sendCodec, r.method);
 					if (validate === void 0) throw new TypeError(`'${r.method}' is not a spec method; pass a result schema as the second argument to ctx.mcpReq.send().`);
 					return sendRequest(r, validate, schemaOrOptions);
@@ -17964,16 +20421,21 @@ var Protocol = class {
 			http: extra?.authInfo ? { authInfo: extra.authInfo } : void 0
 		};
 		const ctx = this.buildContext(baseCtx, extra);
-		Promise.resolve().then(() => handler(request, ctx)).then(async (result) => {
+		if (scope !== void 0) abortController.signal.addEventListener("abort", () => scope.end(outcomeForAbort(abortController.signal.reason)), { once: true });
+		runInScope(scope, () => Promise.resolve().then(() => handler(request, ctx))).then(async (result) => {
 			if (abortController.signal.aborted) return;
 			let encoded;
 			try {
 				encoded = codec.encodeResult(request.method, result, this._outboundServerInfo());
 			} catch (error) {
 				this._onerror(/* @__PURE__ */ new Error(`Failed to encode result for ${request.method}: ${error}`));
-				sendErrorResponse(src_DdvbAHrR_ProtocolErrorCode.InternalError, "Internal error");
+				sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.InternalError, "Internal error");
 				return;
 			}
+			scope?.end({
+				type: "result",
+				result: encoded
+			});
 			const response = {
 				result: encoded,
 				jsonrpc: "2.0",
@@ -17982,7 +20444,7 @@ var Protocol = class {
 			await capturedTransport?.send(response);
 		}, async (error) => {
 			if (abortController.signal.aborted) return;
-			const thrownCode = Number.isSafeInteger(error["code"]) ? error["code"] : src_DdvbAHrR_ProtocolErrorCode.InternalError;
+			const thrownCode = Number.isSafeInteger(error["code"]) ? error["code"] : src_DVkcFPAa_ProtocolErrorCode.InternalError;
 			const errorResponse = {
 				jsonrpc: "2.0",
 				id: request.id,
@@ -17992,6 +20454,15 @@ var Protocol = class {
 					...error["data"] !== void 0 && { data: error["data"] }
 				}
 			};
+			if (noHandlerErrors.has(error)) noHandlerResponses.add(errorResponse);
+			scope?.end({
+				type: "error",
+				error: {
+					code: errorResponse.error.code,
+					message: errorResponse.error.message
+				},
+				cause: error
+			});
 			await capturedTransport?.send(errorResponse);
 		}).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Failed to send response: ${error}`))).finally(() => {
 			if (this._requestHandlerAbortControllers.get(request.id) === abortController) this._requestHandlerAbortControllers.delete(request.id);
@@ -18034,7 +20505,7 @@ var Protocol = class {
 		this._responseHandlers.delete(messageId);
 		this._cleanupTimeout(messageId);
 		this._progressHandlers.delete(messageId);
-		if (src_DdvbAHrR_isJSONRPCResultResponse(response)) handler(response);
+		if (src_DVkcFPAa_isJSONRPCResultResponse(response)) handler(response);
 		else handler(ProtocolError.fromError(response.error.code, response.error.message, response.error.data));
 	}
 	get transport() {
@@ -18050,7 +20521,7 @@ var Protocol = class {
 		const codec = this._resolveOutboundCodec(request.method);
 		if (isStandardSchema(schemaOrOptions)) {
 			if (!isExtensionReusedRequestMethod(request.method)) this._assertOutboundRequestInEra(codec, request.method);
-			return this._requestWithSchemaViaCodec(codec, request, schemaOrOptions, maybeOptions);
+			return this._requestWithSchemaViaCodec(codec, request, schemaOrOptions, maybeOptions, true);
 		}
 		this._assertOutboundRequestInEra(codec, request.method);
 		const validate = codecResultValidator(codec, request.method);
@@ -18063,7 +20534,7 @@ var Protocol = class {
 	* through it. Legacy until a version has been negotiated.
 	*/
 	_negotiatedWireCodec() {
-		return src_DdvbAHrR_codecForVersion(this._negotiatedProtocolVersion);
+		return codecForVersion(this._negotiatedProtocolVersion);
 	}
 	/**
 	* Protected accessor for the instance's negotiated wire codec, for role
@@ -18098,7 +20569,7 @@ var Protocol = class {
 	* and stay era-blind.
 	*/
 	_assertOutboundRequestInEra(codec, method) {
-		if (isSpecRequestMethod(method) && !codec.hasRequestMethod(method)) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.MethodNotSupportedByProtocolVersion, `Method '${method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
+		if (isSpecRequestMethod(method) && !codec.hasRequestMethod(method)) throw new SdkError(SdkErrorCode.MethodNotSupportedByProtocolVersion, `Method '${method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
 			method,
 			era: codec.era
 		});
@@ -18124,7 +20595,7 @@ var Protocol = class {
 	* owns result decoding (raw-first `resultType` discrimination — V-1 —
 	* and the era's lift posture) before the schema validation step.
 	*/
-	_requestWithSchemaViaCodec(codec, request, resultSchema, options) {
+	_requestWithSchemaViaCodec(codec, request, resultSchema, options, acceptExtensionResultTypes = false) {
 		const { relatedRequestId, resumptionToken, onresumptiontoken, headers } = options ?? {};
 		const flowStartedAt = Date.now();
 		let onAbort;
@@ -18145,9 +20616,9 @@ var Protocol = class {
 			}
 			if (options?.signal?.aborted) {
 				const reason = options.signal.reason;
-				throw reason instanceof src_DdvbAHrR_SdkError ? reason : new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, String(reason));
+				throw reason instanceof SdkError ? reason : new SdkError(SdkErrorCode.RequestTimeout, String(reason));
 			}
-			const requestAbort = codec.era === src_DdvbAHrR_MODERN_WIRE_REVISION && this._transport.hasPerRequestStream === true ? new AbortController() : void 0;
+			const requestAbort = codec.era === MODERN_WIRE_REVISION && this._transport.hasPerRequestStream === true ? new AbortController() : void 0;
 			const messageId = this._requestMessageId++;
 			cleanupMessageId = messageId;
 			const jsonrpcRequest = {
@@ -18165,13 +20636,14 @@ var Protocol = class {
 					}
 				};
 			}
-			const outbound = this._envelopeOutbound(jsonrpcRequest);
+			const { message: outbound, scope } = this._startOutbound(this._envelopeOutbound(jsonrpcRequest));
 			let responseReceived = false;
-			const cancel = (reason) => {
+			const cancel = (reason, outcome) => {
 				if (responseReceived) return;
 				this._progressHandlers.delete(messageId);
+				scope?.end({ type: outcome });
 				if (requestAbort === void 0) {
-					if (request.method !== "initialize") this._transport?.send(this._envelopeOutbound({
+					if (request.method !== "initialize") this._sendNotificationMessage(this._envelopeOutbound({
 						jsonrpc: "2.0",
 						method: "notifications/cancelled",
 						params: {
@@ -18184,20 +20656,53 @@ var Protocol = class {
 						onresumptiontoken
 					}).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Failed to send cancellation: ${error}`)));
 				} else requestAbort.abort();
-				reject(reason instanceof src_DdvbAHrR_SdkError ? reason : new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, String(reason)));
+				reject(reason instanceof SdkError ? reason : new SdkError(SdkErrorCode.RequestTimeout, String(reason)));
 			};
 			this._responseHandlers.set(messageId, (response) => {
 				if (options?.signal?.aborted) return;
 				responseReceived = true;
-				if (response instanceof Error) return reject(response);
+				if (response instanceof Error) {
+					scope?.end(outcomeForError(response));
+					return reject(response);
+				}
+				if (this._isAcceptedResultType(request.method, response.result)) {
+					if (!acceptExtensionResultTypes) {
+						const resultType = response.result.resultType;
+						reject(new SdkError(SdkErrorCode.UnsupportedResultType, `Unsupported result type '${resultType}' for ${request.method}: pass a result schema to request() to receive it`, {
+							resultType,
+							method: request.method
+						}));
+						return;
+					}
+					validateStandardSchema(resultSchema, response.result).then((parseResult) => {
+						if (parseResult.success) resolve(parseResult.data);
+						else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
+					}, reject);
+					return;
+				}
 				let decoded;
 				try {
 					decoded = codec.decodeResult(request.method, response.result);
 				} catch (error) {
-					return reject(error instanceof Error ? error : new Error(String(error)));
+					const decodeError = error instanceof Error ? error : new Error(String(error));
+					scope?.end({
+						type: "failed",
+						error: decodeError
+					});
+					return reject(decodeError);
 				}
-				if (decoded.kind === "invalid") return reject(decoded.error);
+				if (decoded.kind === "invalid") {
+					scope?.end({
+						type: "failed",
+						error: decoded.error
+					});
+					return reject(decoded.error);
+				}
 				if (decoded.kind === "input_required") {
+					scope?.end({
+						type: "result",
+						result: response.result
+					});
 					if (options?.allowInputRequired === true) return resolve(manualInputRequiredValue(decoded));
 					const flow = {
 						codec,
@@ -18208,29 +20713,53 @@ var Protocol = class {
 						retry: (params, legOptions) => this._requestWithSchemaViaCodec(codec, params === void 0 ? { method: request.method } : {
 							method: request.method,
 							params
-						}, resultSchema, legOptions)
+						}, resultSchema, legOptions, acceptExtensionResultTypes)
 					};
-					return resolve(this._resolveNonCompleteResult(decoded, flow));
+					const inputRequired$1 = decoded;
+					return resolve(runInScope(scope, () => this._resolveNonCompleteResult(inputRequired$1, flow)));
 				}
 				const result = decoded.result;
 				validateStandardSchema(resultSchema, result).then((parseResult) => {
-					if (parseResult.success) resolve(parseResult.data);
-					else reject(new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
-				}, reject);
+					if (parseResult.success) {
+						scope?.end({
+							type: "result",
+							result: response.result
+						});
+						resolve(parseResult.data);
+					} else {
+						const error = new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`);
+						scope?.end({
+							type: "failed",
+							error
+						});
+						reject(error);
+					}
+				}, (error) => {
+					scope?.end({
+						type: "failed",
+						error
+					});
+					reject(error);
+				});
 			});
-			onAbort = () => cancel(options?.signal?.reason);
+			onAbort = () => cancel(options?.signal?.reason, "cancelled");
 			options?.signal?.addEventListener("abort", onAbort, { once: true });
 			const timeout = options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC;
-			const timeoutHandler = () => cancel(new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.RequestTimeout, "Request timed out", { timeout }));
+			const timeoutHandler = () => cancel(new SdkError(SdkErrorCode.RequestTimeout, "Request timed out", { timeout }), "timeout");
 			this._setupTimeout(messageId, timeout, options?.maxTotalTimeout, timeoutHandler, options?.resetTimeoutOnProgress ?? false);
-			this._transport.send(outbound, {
+			const transport = this._transport;
+			runInScope(scope, () => transport.send(outbound, {
 				relatedRequestId,
 				resumptionToken,
 				onresumptiontoken,
 				headers,
 				requestSignal: requestAbort?.signal
-			}).catch((error) => {
+			})).catch((error) => {
 				this._progressHandlers.delete(messageId);
+				scope?.end({
+					type: "failed",
+					error
+				});
 				reject(error);
 			});
 		}).finally(() => {
@@ -18253,8 +20782,8 @@ var Protocol = class {
 	* resolve through the instance's negotiated era at send time.
 	*/
 	async _notificationViaCodec(codec, notification, options) {
-		if (!this._transport) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.NotConnected, "Not connected");
-		if (isSpecNotificationMethod(notification.method) && !codec.hasNotificationMethod(notification.method)) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.MethodNotSupportedByProtocolVersion, `Notification '${notification.method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
+		if (!this._transport) throw new SdkError(SdkErrorCode.NotConnected, "Not connected");
+		if (isSpecNotificationMethod(notification.method) && !codec.hasNotificationMethod(notification.method)) throw new SdkError(SdkErrorCode.MethodNotSupportedByProtocolVersion, `Notification '${notification.method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
 			method: notification.method,
 			era: codec.era
 		});
@@ -18269,11 +20798,86 @@ var Protocol = class {
 			Promise.resolve().then(() => {
 				this._pendingDebouncedNotifications.delete(notification.method);
 				if (!this._transport) return;
-				this._transport?.send(jsonrpcNotification, options).catch((error) => this._onerror(error));
+				this._sendNotificationMessage(jsonrpcNotification, options).catch((error) => this._onerror(error));
 			});
 			return;
 		}
-		await this._transport.send(jsonrpcNotification, options);
+		await this._sendNotificationMessage(jsonrpcNotification, options);
+	}
+	/** Writes an outbound notification to the transport, observed by the instrumentation when one is configured. */
+	async _sendNotificationMessage(message, options) {
+		const transport = this._transport;
+		if (!transport) return;
+		const { message: outbound, scope } = this._startOutbound(message);
+		if (scope === void 0) return transport.send(outbound, options);
+		try {
+			await scope.run(() => transport.send(outbound, options));
+		} catch (error) {
+			scope.end({
+				type: "failed",
+				error
+			});
+			throw error;
+		}
+		scope.end({ type: "delivered" });
+	}
+	/** Starts the instrumentation scope for an outbound message and merges its trace-context carrier into `params._meta`. */
+	_startOutbound(message) {
+		const instrumentation = this._instrumentation;
+		if (instrumentation?.send === void 0) return {
+			message,
+			scope: void 0
+		};
+		const params = message.params;
+		const carrier = traceContextCarrier(params?._meta);
+		const scope = startScope(() => instrumentation.send?.({
+			method: message.method,
+			..."id" in message && { id: message.id },
+			...params !== void 0 && { params },
+			...this._operationSession(),
+			carrier
+		}), (error) => this._onerror(error));
+		if (Object.keys(carrier).length === 0) return {
+			message,
+			scope
+		};
+		return {
+			message: {
+				...message,
+				params: {
+					...params,
+					_meta: {
+						...params?._meta,
+						...carrier
+					}
+				}
+			},
+			scope
+		};
+	}
+	/** Starts the instrumentation scope for an inbound request or notification. */
+	_startInbound(message, knownMethod, extra) {
+		const instrumentation = this._instrumentation;
+		if (instrumentation?.receive === void 0) return void 0;
+		const params = message.params;
+		const meta = params?._meta;
+		return startScope(() => instrumentation.receive?.({
+			method: message.method,
+			..."id" in message && { id: message.id },
+			...params !== void 0 && { params },
+			...isPlainObject$1(meta) && { meta },
+			...this._operationSession(),
+			knownMethod,
+			...extra?.request !== void 0 && { httpRequest: extra.request }
+		}), (error) => this._onerror(error));
+	}
+	_operationSession() {
+		const sessionId = this._transport?.sessionId;
+		const protocolVersion = this._negotiatedProtocolVersion;
+		return {
+			...sessionId !== void 0 && { sessionId },
+			...protocolVersion !== void 0 && { protocolVersion }
+		};
 	}
 	setRequestHandler(method, schemasOrHandler, maybeHandler) {
 		this.assertRequestHandlerCapability(method);
@@ -18285,20 +20889,141 @@ var Protocol = class {
 				let outcome = dispatchCodec.validateRequest(method, request);
 				if (!outcome.ok && outcome.reason === "not-in-era") outcome = dispatchCodec.validateInputRequest(method, request);
 				if (!outcome.ok) {
-					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
 					throw new Error(outcome.message);
 				}
 				return Promise.resolve(schemasOrHandler(outcome.value, ctx));
 			};
 		} else if (maybeHandler) stored = async (request, ctx) => {
 			const parsed = await validateStandardSchema(schemasOrHandler.params, { ...request.params });
-			if (!parsed.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${parsed.error}`);
+			if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${parsed.error}`);
 			return maybeHandler(parsed.data, ctx);
 		};
 		else throw new TypeError("setRequestHandler: handler is required");
 		if (typeof schemasOrHandler === "function") this._customSchemaRequestMethods.delete(method);
 		else this._customSchemaRequestMethods.add(method);
 		this._requestHandlers.set(method, this._wrapHandler(method, stored));
+	}
+	/**
+	* Installs middleware on the request handler for `method`. The middleware
+	* receives the JSON-RPC request, the context, and `next` —
+	* the handler it wraps — and may answer itself, transform what `next`
+	* returns, or throw a `ProtocolError` that becomes the JSON-RPC error
+	* response. `setRequestHandler` is the route handler; this is the
+	* middleware around it, Koa-shaped: `await next(request, ctx)` yields the
+	* result and the middleware returns what goes on the wire.
+	*
+	* It wraps requests this side receives. A core notification,
+	* `subscriptions/listen` on a server (the HTTP and stdio entries answer
+	* it before any middleware) and a core request this side is never sent
+	* throw a `TypeError`.
+	*
+	* Middleware sits at the JSON-RPC level, before the handler's own
+	* steps: wire-only material (the reserved `_meta` envelope keys,
+	* `inputResponses`, `requestState`) is already lifted onto `ctx.mcpReq`,
+	* params are not validated yet, `ctx.mcpReq.requestState()` is
+	* the raw wire value (the server's `requestState.verify` hook has not run),
+	* and a result the middleware returns without calling `next` skips the
+	* handler's result validation.
+	*
+	* Middleware composes at dispatch time, so middleware installed before
+	* the underlying handler exists (e.g. `tools/call`, which `McpServer`
+	* registers on the first tool registration) still applies. With no
+	* underlying handler and no fallback, `next` throws `MethodNotFound`;
+	* passed through, it is answered as an unknown method (HTTP 404 on a
+	* per-request HTTP exchange), as a web framework answers 404 through route
+	* middleware. Middleware runs in registration order, the first installed
+	* outermost, and all of it inside middleware extensions add with
+	* `ctx.use`. Method names are exact — there is no wildcard; what an
+	* extension needs every peer to know belongs in its advertised
+	* capability, not in per-request middleware.
+	*
+	* Experimental: may change in a minor release while the extensions SEPs settle.
+	*
+	* @returns A function that removes the middleware.
+	* @experimental
+	*/
+	use(method, middleware) {
+		if (typeof middleware !== "function") throw new TypeError("use: middleware is required");
+		this.assertMiddlewareMethod(method);
+		const entry = {
+			method,
+			middleware
+		};
+		this._requestMiddleware.push(entry);
+		return () => {
+			const index = this._requestMiddleware.indexOf(entry);
+			if (index !== -1) this._requestMiddleware.splice(index, 1);
+		};
+	}
+	/**
+	* Declares that results of `method` may carry `resultType` — a kind an
+	* extension defines beyond the spec's `complete` / `input_required`
+	* vocabulary (the Tasks extension answers `tools/call` with
+	* `resultType: "task"`). A raw response with that discriminator skips the
+	* era codec's decode and is validated against the caller's explicit
+	* result schema as-is, discriminator included, on the explicit-schema
+	* `request(request, resultSchema)` path. Typed spec calls such as
+	* `callTool` reject it with `UnsupportedResultType` on either protocol
+	* version. Client extensions reach this through
+	* `ctx.acceptResultType` in their `setup`.
+	*
+	* Experimental: may change in a minor release while the extensions SEPs settle.
+	*
+	* @returns A function that withdraws the declaration.
+	* @experimental
+	*/
+	acceptResultType(method, resultType) {
+		const accepted = this._acceptedResultTypes.get(method) ?? /* @__PURE__ */ new Set();
+		accepted.add(resultType);
+		this._acceptedResultTypes.set(method, accepted);
+		return () => {
+			const current = this._acceptedResultTypes.get(method);
+			current?.delete(resultType);
+			if (current?.size === 0) this._acceptedResultTypes.delete(method);
+		};
+	}
+	_isAcceptedResultType(method, raw) {
+		const accepted = this._acceptedResultTypes.get(method);
+		if (accepted === void 0 || !isPlainObject$1(raw)) return false;
+		const resultType = raw["resultType"];
+		return typeof resultType === "string" && accepted.has(resultType);
+	}
+	/** The handler `_onrequest` dispatches `method` to, middleware included; `undefined` when there is none. */
+	_resolveRequestHandler(method) {
+		const base = this._requestHandlers.get(method) ?? this.fallbackRequestHandler;
+		if (this._middlewareFor(method).length === 0) return base;
+		return this._withMiddleware(method, base ?? (async () => {
+			const error = new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
+			noHandlerErrors.add(error);
+			throw error;
+		}));
+	}
+	static {
+		addExtensionMiddleware = (protocol, method, middleware) => {
+			if (typeof middleware !== "function") throw new TypeError("use: middleware is required");
+			protocol.assertMiddlewareMethod(method);
+			protocol._extensionMiddleware.push({
+				method,
+				middleware
+			});
+		};
+	}
+	/** Throws when middleware on `method` could never run on this side; `Client` and `Server` check. */
+	assertMiddlewareMethod(_method) {}
+	/** The middleware for `method`, outermost first: extension middleware (`ctx.use`), then `use()`. */
+	_middlewareFor(method) {
+		return [...this._extensionMiddleware, ...this._requestMiddleware].filter((entry) => entry.method === method).map((entry) => entry.middleware);
+	}
+	/** `handler` with the middleware for `method` composed around it, outermost first. */
+	_withMiddleware(method, handler) {
+		const stack = this._middlewareFor(method);
+		let composed = handler;
+		for (const middleware of stack.toReversed()) {
+			const next = composed;
+			composed = async (request, ctx) => middleware(request, ctx, next);
+		}
+		return composed;
 	}
 	/**
 	* Hook for subclasses to wrap a registered request handler with role-specific
@@ -18340,7 +21065,7 @@ var Protocol = class {
 			this._notificationHandlers.set(method, (notification, codec) => {
 				const outcome = codec.validateNotification(method, notification);
 				if (!outcome.ok) {
-					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
 					throw new Error(outcome.message);
 				}
 				return Promise.resolve(schemasOrHandler(outcome.value));
@@ -18350,7 +21075,7 @@ var Protocol = class {
 		if (!maybeHandler) throw new TypeError("setNotificationHandler: handler is required");
 		this._notificationHandlers.set(method, async (notification) => {
 			const parsed = await validateStandardSchema(schemasOrHandler.params, { ...notification.params });
-			if (!parsed.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid params for notification ${method}: ${parsed.error}`);
+			if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params for notification ${method}: ${parsed.error}`);
 			await maybeHandler(parsed.data, notification);
 		});
 	}
@@ -18381,7 +21106,7 @@ function mergeCapabilities(base, additional) {
 
 //#endregion
 //#region ../core-internal/src/shared/inputRequiredEngine.ts
-function src_DdvbAHrR_isPlainObject(value) {
+function src_DVkcFPAa_isPlainObject(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /**
@@ -18395,12 +21120,12 @@ function src_DdvbAHrR_isPlainObject(value) {
 function partitionInputResponses(inputResponses) {
 	const accepted = {};
 	const droppedKeys = [];
-	if (!src_DdvbAHrR_isPlainObject(inputResponses)) return {
+	if (!src_DVkcFPAa_isPlainObject(inputResponses)) return {
 		accepted,
 		droppedKeys
 	};
 	for (const [key, entry] of Object.entries(inputResponses)) {
-		if (!src_DdvbAHrR_isPlainObject(entry) || "method" in entry || "result" in entry) {
+		if (!src_DVkcFPAa_isPlainObject(entry) || "method" in entry || "result" in entry) {
 			droppedKeys.push(key);
 			continue;
 		}
@@ -18423,6 +21148,38 @@ function manualInputRequiredValue(decoded) {
 		...decoded.requestState !== void 0 && { requestState: decoded.requestState },
 		...decoded._meta !== void 0 && { _meta: decoded._meta }
 	};
+}
+
+//#endregion
+//#region ../core-internal/src/shared/logger.ts
+function guardLogger(logger) {
+	if (logger === null || logger === void 0) return {
+		debug: (...args) => console.debug(...args),
+		warn: (...args) => console.warn(...args)
+	};
+	const target = logger;
+	return {
+		debug: (...args) => {
+			try {
+				target.debug?.(...args);
+			} catch {}
+		},
+		warn: (...args) => {
+			try {
+				target.warn?.(...args);
+			} catch {}
+		}
+	};
+}
+const LOGGER = Symbol("sdkLogger");
+function setInstanceLogger(instance, logger) {
+	Object.defineProperty(instance, LOGGER, {
+		value: guardLogger(logger),
+		configurable: true
+	});
+}
+function instanceLogger(instance) {
+	return instance[LOGGER] ?? guardLogger(void 0);
 }
 
 //#endregion
@@ -18549,7 +21306,7 @@ var import_content_type = /* @__PURE__ */ __toESM(require_content_type(), 1);
 * behavior, so a header whose media type is unambiguous is not rejected for
 * a sloppy parameter section.
 */
-function src_DdvbAHrR_mediaTypeEssence(header) {
+function mediaTypeEssence(header) {
 	if (!header) return;
 	try {
 		return import_content_type.parse(header).type;
@@ -18565,9 +21322,9 @@ function src_DdvbAHrR_mediaTypeEssence(header) {
 * parameter sections do not reject a header whose media type is unambiguously
 * `application/json` (see `mediaTypeEssence` for the exact grammar).
 */
-function src_DdvbAHrR_isJsonContentType(header) {
+function isJsonContentType(header) {
 	if (header === "application/json") return true;
-	return src_DdvbAHrR_mediaTypeEssence(header) === "application/json";
+	return mediaTypeEssence(header) === "application/json";
 }
 
 //#endregion
@@ -18585,6 +21342,249 @@ function getDisplayName(metadata) {
 	if (metadata.title !== void 0 && metadata.title !== "") return metadata.title;
 	if ("annotations" in metadata && metadata.annotations?.title) return metadata.annotations.title;
 	return metadata.name;
+}
+
+//#endregion
+//#region ../core-internal/src/shared/openTelemetry.ts
+/** Bucket boundaries the MCP semantic conventions specify for every MCP duration histogram. */
+const DURATION_BUCKETS = [
+	.01,
+	.02,
+	.05,
+	.1,
+	.2,
+	.5,
+	1,
+	2,
+	5,
+	10,
+	30,
+	60,
+	120,
+	300
+];
+/** Codes the conventions say a receiver should not treat as errors: the caller sent something it could not serve. */
+const NOT_RECEIVER_ERRORS = new Set([
+	-32700,
+	-32600,
+	-32601,
+	-32602,
+	-32002
+]);
+const src_DVkcFPAa_INVALID_PARAMS = -32602;
+const RESOURCE_URI_METHODS = new Set([
+	"resources/read",
+	"resources/subscribe",
+	"resources/unsubscribe",
+	"notifications/resources/updated"
+]);
+/** Log notifications are deprecated (SEP-2577) and belong in logs, not spans. */
+const SKIPPED_METHODS = new Set(["notifications/message"]);
+/** Protocol versions a receiver may record before negotiation; anything else a client sends is unbounded. */
+const KNOWN_PROTOCOL_VERSIONS = new Set([...SUPPORTED_PROTOCOL_VERSIONS, ...src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS]);
+const STANDARD_ERROR_NAMES = new Set([
+	"Error",
+	"TypeError",
+	"RangeError",
+	"SyntaxError",
+	"AbortError",
+	"TimeoutError"
+]);
+/** Attributes that may go on metrics; everything else is span-only. */
+const METRIC_ATTRIBUTES = [
+	"mcp.method.name",
+	"mcp.protocol.version",
+	"gen_ai.operation.name",
+	"gen_ai.tool.name",
+	"gen_ai.prompt.name",
+	"network.transport",
+	"network.protocol.name"
+];
+const metaGetter = {
+	keys: (carrier) => Object.keys(carrier),
+	get: (carrier, key) => {
+		const value = carrier[key];
+		return typeof value === "string" ? value : void 0;
+	}
+};
+function openTelemetryInstrumentation(scopeName) {
+	const tracer = () => src/* trace */.uP.getTracer(scopeName);
+	let durations;
+	let durationsProvider;
+	const duration = (side) => {
+		const provider = src/* metrics */.qd.getMeterProvider();
+		if (durations === void 0 || durationsProvider !== provider) {
+			durationsProvider = provider;
+			const meter = provider.getMeter(scopeName);
+			const histogram = (name, description) => meter.createHistogram(name, {
+				unit: "s",
+				description,
+				advice: { explicitBucketBoundaries: DURATION_BUCKETS }
+			});
+			durations = {
+				client: histogram("mcp.client.operation.duration", "The duration of the MCP request or notification as observed on the sender from the time it was sent until the response or ack is received."),
+				server: histogram("mcp.server.operation.duration", "MCP request or notification duration as observed on the receiver from the time it was received until the result or ack is sent.")
+			};
+		}
+		return durations[side];
+	};
+	const extract = (ctx, carrier) => src/* propagation */.$f.extract(ctx, carrier, metaGetter);
+	const finish = (span, side, method, target, metricAttributes, outcome, started) => {
+		let errorType;
+		switch (outcome.type) {
+			case "result":
+				if (method === "tools/call" && outcome.result.isError === true) {
+					errorType = "tool_error";
+					span.setStatus({ code: src/* SpanStatusCode */.sY.ERROR });
+				}
+				break;
+			case "error": {
+				const { code, message } = outcome.error;
+				span.setAttribute("rpc.response.status_code", String(code));
+				const metricCode = side === "client" && !isReservedErrorCode(code) ? "_OTHER" : String(code);
+				metricAttributes["rpc.response.status_code"] = metricCode;
+				if (side === "client" || !NOT_RECEIVER_ERRORS.has(code)) {
+					errorType = String(code);
+					metricAttributes["error.type"] = metricCode;
+					span.setStatus({
+						code: src/* SpanStatusCode */.sY.ERROR,
+						message
+					});
+					if (side === "server" && isUnexpectedException(outcome.cause)) span.recordException(outcome.cause);
+				}
+				break;
+			}
+			case "timeout":
+			case "cancelled":
+				errorType = outcome.type;
+				span.setStatus({ code: src/* SpanStatusCode */.sY.ERROR });
+				break;
+			case "closed":
+				errorType = "connection_closed";
+				span.setStatus({ code: src/* SpanStatusCode */.sY.ERROR });
+				break;
+			case "failed":
+				errorType = errorTypeOf(outcome.error);
+				span.setStatus({
+					code: src/* SpanStatusCode */.sY.ERROR,
+					...outcome.error instanceof Error && { message: outcome.error.message }
+				});
+				break;
+			case "delivered": break;
+		}
+		if (errorType !== void 0) {
+			span.setAttribute("error.type", errorType);
+			metricAttributes["error.type"] ??= errorType;
+		}
+		if (side === "server" && target !== void 0 && !recognisedTarget(outcome)) {
+			span.updateName(method);
+			delete metricAttributes["gen_ai.tool.name"];
+			delete metricAttributes["gen_ai.prompt.name"];
+		}
+		span.end();
+		duration(side).record((performance.now() - started) / 1e3, metricAttributes);
+	};
+	return {
+		send(operation) {
+			if (SKIPPED_METHODS.has(operation.method)) return;
+			const target = targetOf(operation);
+			const attributes = startAttributes(operation, operation.method, target, "client");
+			const parent = extract(src/* context */._O.active(), operation.carrier);
+			const span = tracer().startSpan(spanName(operation.method, target), {
+				kind: src/* SpanKind */.v8.CLIENT,
+				attributes
+			}, parent);
+			const spanContext = src/* trace */.uP.setSpan(parent, span);
+			const injected = {};
+			src/* context */._O.with(spanContext, () => src/* propagation */.$f.inject(spanContext, injected, src/* defaultTextMapSetter */.U));
+			Object.assign(operation.carrier, injected);
+			const metricAttributes = pickMetricAttributes(attributes);
+			const started = performance.now();
+			return {
+				run: (fn) => src/* context */._O.with(spanContext, fn),
+				end: (outcome) => finish(span, "client", operation.method, target, metricAttributes, outcome, started)
+			};
+		},
+		receive(operation) {
+			if (SKIPPED_METHODS.has(operation.method)) return;
+			const method = operation.knownMethod ? operation.method : "_OTHER";
+			const target = operation.knownMethod ? targetOf(operation) : void 0;
+			const attributes = startAttributes(operation, method, target, "server");
+			if (operation.httpRequest !== void 0) {
+				attributes["network.protocol.name"] = "http";
+				attributes["network.transport"] = "tcp";
+			}
+			const active = src/* context */._O.active();
+			const parent = operation.meta === void 0 ? active : extract(active, operation.meta);
+			const ambient = src/* trace */.uP.getSpanContext(active);
+			const remote = src/* trace */.uP.getSpanContext(parent);
+			const links = remote !== void 0 && remote !== ambient && (0,src/* isSpanContextValid */.YA)(remote) && ambient !== void 0 && (0,src/* isSpanContextValid */.YA)(ambient) ? [{ context: ambient }] : [];
+			const span = tracer().startSpan(spanName(method, target), {
+				kind: src/* SpanKind */.v8.SERVER,
+				attributes,
+				links
+			}, parent);
+			const spanContext = src/* trace */.uP.setSpan(parent, span);
+			const metricAttributes = pickMetricAttributes(attributes);
+			const started = performance.now();
+			return {
+				run: (fn) => src/* context */._O.with(spanContext, fn),
+				end: (outcome) => finish(span, "server", method, target, metricAttributes, outcome, started)
+			};
+		}
+	};
+}
+/** The low-cardinality span-name target: the tool or prompt name. */
+function targetOf(operation) {
+	if (operation.method !== "tools/call" && operation.method !== "prompts/get") return void 0;
+	const name = operation.params?.name;
+	return typeof name === "string" ? name : void 0;
+}
+function spanName(method, target) {
+	return target === void 0 ? method : `${method} ${target}`;
+}
+function startAttributes(operation, method, target, side) {
+	const attributes = { "mcp.method.name": method };
+	if (operation.id !== void 0) attributes["jsonrpc.request.id"] = String(operation.id);
+	const requested = operation.method === "initialize" ? operation.params?.protocolVersion : void 0;
+	const requestedVersion = typeof requested === "string" && (side === "client" || KNOWN_PROTOCOL_VERSIONS.has(requested)) ? requested : void 0;
+	const protocolVersion = operation.protocolVersion ?? requestedVersion;
+	if (protocolVersion !== void 0) attributes["mcp.protocol.version"] = protocolVersion;
+	if (operation.sessionId !== void 0) attributes["mcp.session.id"] = operation.sessionId;
+	if (method === "tools/call") {
+		attributes["gen_ai.operation.name"] = "execute_tool";
+		if (target !== void 0) attributes["gen_ai.tool.name"] = target;
+	}
+	if (method === "prompts/get" && target !== void 0) attributes["gen_ai.prompt.name"] = target;
+	if (RESOURCE_URI_METHODS.has(method)) {
+		const uri = operation.params?.uri;
+		if (typeof uri === "string") attributes["mcp.resource.uri"] = uri;
+	}
+	return attributes;
+}
+function pickMetricAttributes(attributes) {
+	const picked = {};
+	for (const key of METRIC_ATTRIBUTES) if (attributes[key] !== void 0) picked[key] = attributes[key];
+	return picked;
+}
+/** Whether a handler answered and recognised the tool or prompt: errors sent before dispatch carry no cause, and unknown names answer -32602. */
+function recognisedTarget(outcome) {
+	return outcome.type === "result" || outcome.type === "error" && outcome.cause !== void 0 && outcome.error.code !== src_DVkcFPAa_INVALID_PARAMS;
+}
+/** JSON-RPC reserves -32768 to -32000; codes outside it are application-defined and unbounded. */
+function isReservedErrorCode(code) {
+	return Number.isInteger(code) && code >= -32768 && code <= -32e3;
+}
+/** A thrown value that is not a protocol error (those carry a numeric `code`) and is worth an exception event. */
+function isUnexpectedException(cause) {
+	return cause instanceof Error && typeof cause.code !== "number";
+}
+/** A low-cardinality `error.type` for a local failure: an SDK or system error code, a standard error name, or `_OTHER`. */
+function errorTypeOf(error) {
+	if (!(error instanceof Error)) return "_OTHER";
+	const code = error.code;
+	if (typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)) return code;
+	return STANDARD_ERROR_NAMES.has(error.name) ? error.name : "_OTHER";
 }
 
 //#endregion
@@ -18635,17 +21635,6 @@ function serializeMessage(message) {
 //#endregion
 //#region ../core-internal/src/shared/toolNameValidation.ts
 /**
-* Tool name validation utilities according to SEP: Specify Format for Tool Names
-*
-* Tool names SHOULD be between 1 and 128 characters in length (inclusive).
-* Tool names are case-sensitive.
-* Allowed characters: uppercase and lowercase ASCII letters (`A-Z`, `a-z`), digits
-* (`0-9`), underscore (`_`), dash (`-`), and dot (`.`).
-* Tool names SHOULD NOT contain spaces, commas, or other special characters.
-*
-* @see {@link https://github.com/modelcontextprotocol/modelcontextprotocol/issues/986 | SEP-986: Specify Format for Tool Names}
-*/
-/**
 * Regular expression for valid tool names according to SEP-986 specification
 */
 const TOOL_NAME_REGEX = /^[A-Za-z0-9._-]{1,128}$/;
@@ -18685,24 +21674,26 @@ function validateToolName(name) {
 * Issues warnings for non-conforming tool names
 * @param name - The tool name that triggered the warnings
 * @param warnings - Array of warning messages
+* @param logger - Logger to emit warnings through
 */
-function issueToolNameWarning(name, warnings) {
+function issueToolNameWarning(name, warnings, logger = console) {
 	if (warnings.length > 0) {
-		console.warn(`Tool name validation warning for "${name}":`);
-		for (const warning of warnings) console.warn(`  - ${warning}`);
-		console.warn("Tool registration will proceed, but this may cause compatibility issues.");
-		console.warn("Consider updating the tool name to conform to the MCP tool naming standard.");
-		console.warn("See SEP: Specify Format for Tool Names (https://github.com/modelcontextprotocol/modelcontextprotocol/issues/986) for more details.");
+		logger.warn?.(`Tool name validation warning for "${name}":`);
+		for (const warning of warnings) logger.warn?.(`  - ${warning}`);
+		logger.warn?.("Tool registration will proceed, but this may cause compatibility issues.");
+		logger.warn?.("Consider updating the tool name to conform to the MCP tool naming standard.");
+		logger.warn?.("See SEP: Specify Format for Tool Names (https://github.com/modelcontextprotocol/modelcontextprotocol/issues/986) for more details.");
 	}
 }
 /**
 * Validates a tool name and issues warnings for non-conforming names
 * @param name - The tool name to validate
+* @param logger - Logger to emit warnings through
 * @returns `true` if the name is valid, `false` otherwise
 */
-function validateAndWarnToolName(name) {
+function validateAndWarnToolName(name, logger) {
 	const result = validateToolName(name);
-	issueToolNameWarning(name, result.warnings);
+	issueToolNameWarning(name, result.warnings, logger);
 	return result.isValid;
 }
 
@@ -18746,7 +21737,7 @@ const MAX_TEMPLATE_LENGTH = 1e6;
 const MAX_VARIABLE_LENGTH = 1e6;
 const MAX_TEMPLATE_EXPRESSIONS = 1e4;
 const MAX_REGEX_LENGTH = 1e6;
-var src_DdvbAHrR_UriTemplate = class UriTemplate {
+var src_DVkcFPAa_UriTemplate = class UriTemplate {
 	/**
 	* Returns true if the given string contains any URI template expressions.
 	* A template expression is a sequence of characters enclosed in curly braces,
@@ -18755,8 +21746,8 @@ var src_DdvbAHrR_UriTemplate = class UriTemplate {
 	static isTemplate(str) {
 		return /\{[^}\s]+\}/.test(str);
 	}
-	static validateLength(str, max, context) {
-		if (str.length > max) throw new Error(`${context} exceeds maximum length of ${max} characters (got ${str.length})`);
+	static validateLength(str, max, context$1) {
+		if (str.length > max) throw new Error(`${context$1} exceeds maximum length of ${max} characters (got ${str.length})`);
 	}
 	template;
 	parts;
@@ -18986,7 +21977,7 @@ var InMemoryTransport = class InMemoryTransport {
 	* This is useful for testing authentication scenarios.
 	*/
 	async send(message, options) {
-		if (!this._otherTransport) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.NotConnected, "Not connected");
+		if (!this._otherTransport) throw new SdkError(SdkErrorCode.NotConnected, "Not connected");
 		if (this._otherTransport.onmessage) this._otherTransport.onmessage(message, { authInfo: options?.authInfo });
 		else this._otherTransport._messageQueue.push({
 			message,
@@ -19132,8 +22123,642 @@ function fromJsonSchema(schema, validator) {
 
 //#endregion
 
-//# sourceMappingURL=src-DdvbAHrR.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-DyjnscPj.mjs
+//# sourceMappingURL=src-DVkcFPAa.mjs.map
+;// CONCATENATED MODULE: external "node:process"
+const external_node_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:process");
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
+
+
+
+
+
+//#region src/server/stdio.ts
+/**
+* Marks a stdout `'error'` listener that a closed transport left attached purely to
+* swallow late write failures (see {@link StdioServerTransport.close}). A fresh
+* transport taking over the same stream removes listeners carrying this tag in
+* `start()`, so repeated create→close cycles on the process-global `process.stdout`
+* don't accumulate listeners.
+*/
+const swallowsErrorsAfterClose = Symbol("swallowsErrorsAfterClose");
+/**
+* Server transport for stdio: this communicates with an MCP client by reading from the current process' `stdin` and writing to `stdout`.
+*
+* This transport is only available in Node.js environments.
+*
+* When the client closes its end of the pipe (stdin reaches end-of-file), the transport
+* closes itself and fires `onclose`, per the MCP stdio binding's guidance that servers
+* should exit promptly when their standard input is closed. A server that holds no other
+* keep-alive handles will then exit naturally. Requests still in flight when stdin ends are
+* aborted and not answered; a client that expects responses keeps stdin open until it has
+* read them.
+*
+* @example
+* ```ts source="./stdio.examples.ts#StdioServerTransport_basicUsage"
+* const server = new McpServer({ name: 'my-server', version: '1.0.0' });
+* const transport = new StdioServerTransport();
+* await server.connect(transport);
+* ```
+*/
+var StdioServerTransport = class {
+	_readBuffer;
+	_started = false;
+	_closed = false;
+	constructor(_stdin = external_node_process_namespaceObject.stdin, _stdout = external_node_process_namespaceObject.stdout, options) {
+		this._stdin = _stdin;
+		this._stdout = _stdout;
+		this._readBuffer = new ReadBuffer({ maxBufferSize: options?.maxBufferSize });
+	}
+	onclose;
+	onerror;
+	onmessage;
+	_ondata = (chunk) => {
+		try {
+			this._readBuffer.append(chunk);
+			this.processReadBuffer();
+		} catch (error) {
+			this.onerror?.(error);
+			this.close().catch(() => {});
+		}
+	};
+	_onerror = (error) => {
+		this.onerror?.(error);
+	};
+	_onstdouterror = (error) => {
+		if (this._closed) return;
+		this.onerror?.(error);
+		this.close().catch(() => {});
+	};
+	_onstdinclose = () => {
+		this.close().catch(() => {});
+	};
+	/**
+	* Starts listening for messages on `stdin`.
+	*/
+	async start() {
+		if (this._started) throw new Error("StdioServerTransport already started! If using Server class, note that connect() calls start() automatically.");
+		this._started = true;
+		for (const listener of this._stdout.listeners("error")) if (listener[swallowsErrorsAfterClose]) this._stdout.off("error", listener);
+		if (this._stdin.readableEnded || this._stdin.destroyed) setImmediate(this._onstdinclose);
+		this._stdin.on("data", this._ondata);
+		this._stdin.on("error", this._onerror);
+		this._stdin.on("end", this._onstdinclose);
+		this._stdin.on("close", this._onstdinclose);
+		this._stdout.on("error", this._onstdouterror);
+	}
+	processReadBuffer() {
+		while (true) try {
+			const message = this._readBuffer.readMessage();
+			if (message === null) break;
+			this.onmessage?.(message);
+		} catch (error) {
+			this.onerror?.(error);
+		}
+	}
+	async close() {
+		if (this._closed) return;
+		this._closed = true;
+		this._stdin.off("data", this._ondata);
+		this._stdin.off("error", this._onerror);
+		this._stdin.off("end", this._onstdinclose);
+		this._stdin.off("close", this._onstdinclose);
+		this._onstdouterror[swallowsErrorsAfterClose] = true;
+		if (this._stdin.listenerCount("data") === 0) this._stdin.pause();
+		this._readBuffer.clear();
+		this.onclose?.();
+	}
+	send(message) {
+		if (this._closed) return Promise.reject(/* @__PURE__ */ new Error("StdioServerTransport is closed"));
+		return new Promise((resolve, reject) => {
+			const json = serializeMessage(message);
+			let settled = false;
+			const onError = (error) => {
+				if (settled) return;
+				settled = true;
+				this._stdout.off("error", onError);
+				this._stdout.off("drain", onDrain);
+				reject(error);
+			};
+			const onDrain = () => {
+				if (settled) return;
+				settled = true;
+				this._stdout.off("error", onError);
+				this._stdout.off("drain", onDrain);
+				resolve();
+			};
+			this._stdout.once("error", onError);
+			if (this._stdout.write(json)) {
+				if (settled) return;
+				settled = true;
+				this._stdout.off("error", onError);
+				resolve();
+			} else if (!settled) this._stdout.once("drain", onDrain);
+		});
+	}
+};
+
+//#endregion
+//#region src/server/serveStdio.ts
+/**
+* How long the probe-discard path waits for the probe instance to answer the
+* requests it was delivered before closing it. The wait normally settles as
+* soon as the DiscoverResult is handed to the wire (or immediately, when a
+* delivered cancellation already settled the probe); the bound is a backstop
+* so no edge can ever hold the connection's inbound pump indefinitely behind
+* the discard.
+*/
+const DISCARD_ANSWER_TIMEOUT_MS = 3e3;
+/**
+* The transport a pinned instance is connected to: a thin channel that writes
+* through to the entry-owned wire transport and receives the messages the
+* entry forwards. The wire transport itself is never handed to an instance —
+* that is what lets the entry discard an optimistic probe instance (close the
+* channel) without tearing down the connection.
+*/
+var StdioConnectionChannel = class {
+	onclose;
+	onerror;
+	onmessage;
+	_closed = false;
+	/** Request ids the entry delivered to the instance that the instance has not yet answered. */
+	_pendingRequests = /* @__PURE__ */ new Set();
+	_drainWaiters = [];
+	constructor(_wire, _onInstanceClose, _outboundIntercept) {
+		this._wire = _wire;
+		this._onInstanceClose = _onInstanceClose;
+		this._outboundIntercept = _outboundIntercept;
+	}
+	async start() {}
+	async send(message, options) {
+		if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
+			const { id } = message;
+			if (id !== void 0) this._settle(id);
+		}
+		if (this._closed) return;
+		if (this._outboundIntercept?.(message) === "handled") return;
+		return this._wire.send(message, options);
+	}
+	setProtocolVersion = (version) => {
+		this._wire.setProtocolVersion?.(version);
+	};
+	/** Forwards one inbound message to the connected instance. */
+	deliver(message, extra) {
+		if (this._closed) return;
+		if (isJSONRPCRequest(message)) this._pendingRequests.add(message.id);
+		else if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+			const cancelledId = message.params?.requestId;
+			if (cancelledId !== void 0) this._settle(cancelledId);
+		}
+		this.onmessage?.(message, extra);
+	}
+	/**
+	* Resolves once every request delivered to the instance has been answered
+	* through {@linkcode send}, settled by a delivered cancellation, or the
+	* channel has been closed and nothing further can be answered. The wait is
+	* bounded by `timeoutMs` as a backstop so no edge can hold the caller
+	* indefinitely; resolves `false` only when the bound elapsed with requests
+	* still unanswered. Used by the probe-discard path so a probe request the
+	* entry accepted is never silently dropped.
+	*/
+	async whenRequestsAnswered(timeoutMs) {
+		if (this._closed || this._pendingRequests.size === 0) return true;
+		return await new Promise((resolve) => {
+			const waiter = () => {
+				clearTimeout(timer);
+				resolve(true);
+			};
+			const timer = setTimeout(() => {
+				this._drainWaiters = this._drainWaiters.filter((pending) => pending !== waiter);
+				resolve(false);
+			}, timeoutMs);
+			this._drainWaiters.push(waiter);
+		});
+	}
+	async close() {
+		if (this._closed) return;
+		this._closed = true;
+		this._pendingRequests.clear();
+		this._releaseDrainWaiters();
+		try {
+			this._onInstanceClose();
+		} finally {
+			this.onclose?.();
+		}
+	}
+	_settle(id) {
+		this._pendingRequests.delete(id);
+		if (this._pendingRequests.size === 0) this._releaseDrainWaiters();
+	}
+	_releaseDrainWaiters() {
+		const waiters = this._drainWaiters;
+		this._drainWaiters = [];
+		for (const waiter of waiters) waiter();
+	}
+};
+/**
+* Classifies one message of the opening exchange with the same body-primary
+* rules the HTTP entry applies per request: `initialize` is the legacy
+* handshake unless it carries a valid modern envelope claim; a present claim
+* is validated (never silently ignored); a claim-less message is 2025-era
+* traffic. There is no header layer on stdio, so the body is the only signal.
+*/
+function classifyOpeningMessage(message) {
+	const params = message.params;
+	if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
+		const requestedVersion = params !== null && typeof params === "object" && typeof params.protocolVersion === "string" ? params.protocolVersion : void 0;
+		return {
+			kind: "legacy",
+			reason: "initialize",
+			...requestedVersion !== void 0 && { requestedVersion }
+		};
+	}
+	if (!hasEnvelopeClaim(params)) return {
+		kind: "legacy",
+		reason: "no-claim"
+	};
+	const meta = requestMetaOf(params);
+	const firstIssue = (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0];
+	if (firstIssue !== void 0) return {
+		kind: "invalid-envelope",
+		issue: firstIssue
+	};
+	const claimedVersion = envelopeClaimVersion(params);
+	if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
+		kind: "unsupported-revision",
+		requested: claimedVersion ?? "unknown"
+	};
+	return {
+		kind: "modern",
+		revision: claimedVersion,
+		classification: {
+			era: "modern",
+			revision: claimedVersion
+		}
+	};
+}
+/**
+* Serves MCP over stdio from a server factory, owning the era decision for
+* the connection: the opening exchange selects the era, ONE instance from the
+* factory is pinned for the connection lifetime, and everything after passes
+* straight through to it. See the module documentation for the opening rules.
+*
+* ```ts
+* import { serveStdio } from '@modelcontextprotocol/server/stdio';
+*
+* serveStdio(() => {
+*     const server = new McpServer({ name: 'my-server', version: '1.0.0' }, { capabilities: { tools: {} } });
+*     // register tools/resources/prompts once — the same factory serves both eras
+*     return server;
+* });
+* ```
+*/
+function serveStdio(factory, options = {}) {
+	const legacyMode = options.legacy ?? "serve";
+	const wire = options.transport ?? new StdioServerTransport();
+	let state = { phase: "opening" };
+	/** Channel currently being discarded (its close must not tear the connection down). */
+	let discarding;
+	let closing = false;
+	/**
+	* Whether the connection has been torn down (`handle.close()` or the wire
+	* closing). The opening arms re-check this after every await: a close can
+	* race factory construction, and the continuation must neither resurrect
+	* the connection state nor keep a late-resolved instance around.
+	*/
+	const isTornDown = () => closing || state.phase === "closed";
+	const reportError = (error) => {
+		try {
+			options.onerror?.(error);
+		} catch {}
+	};
+	const writeErrorResponse = (id, code, message, data) => wire.send({
+		jsonrpc: "2.0",
+		id,
+		error: {
+			code,
+			message,
+			...data !== void 0 && { data }
+		}
+	}).catch((error) => reportError(toError(error)));
+	/**
+	* Entry-handled `subscriptions/listen` for this connection: holds the
+	* active subscriptions, serves inbound listen / cancelled-of-listen
+	* before the pinned instance is consulted, and rewrites the instance's
+	* outbound change notifications onto the active subscriptions. Only
+	* consulted on a modern-pinned connection — on a legacy connection
+	* change notifications pass straight through (the 2025 unsolicited
+	* delivery model is unchanged).
+	*/
+	const listenRouter = new StdioListenRouter(options.maxSubscriptions ?? DEFAULT_MAX_SUBSCRIPTIONS);
+	/** Outbound intercept installed on a modern instance's channel. */
+	const modernOutboundIntercept = (message) => {
+		if (!isJSONRPCNotification(message)) return void 0;
+		const routed = listenRouter.routeOutbound(message);
+		if (routed === "passthrough") return void 0;
+		for (const stamped of routed) wire.send({
+			jsonrpc: "2.0",
+			...stamped
+		}).catch((error) => reportError(toError(error)));
+		return "handled";
+	};
+	/**
+	* Entry-handled inbound listen routing for a modern-pinned connection.
+	* Returns `true` when the message was served at the entry and must NOT
+	* be delivered to the pinned instance.
+	*/
+	const tryServeListen = async (message) => {
+		if (isJSONRPCRequest(message) && message.method === "subscriptions/listen") {
+			const meta = requestMetaOf(message.params);
+			const issue = hasEnvelopeClaim(message.params) ? (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0] : {
+				key: "_meta",
+				problem: "the per-request envelope is required on protocol revision 2026-07-28"
+			};
+			const claimedVersion = envelopeClaimVersion(message.params);
+			let reply;
+			if (issue !== void 0) reply = {
+				jsonrpc: "2.0",
+				id: message.id,
+				error: {
+					code: -32602,
+					message: `Invalid _meta envelope: ${issue.key}: ${issue.problem}`
+				}
+			};
+			else if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) {
+				const error = new UnsupportedProtocolVersionError({
+					supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+					requested: claimedVersion ?? "unknown"
+				});
+				reply = {
+					jsonrpc: "2.0",
+					id: message.id,
+					error: {
+						code: error.code,
+						message: error.message,
+						data: error.data
+					}
+				};
+			} else reply = listenRouter.serve(message);
+			await wire.send("error" in reply ? reply : {
+				jsonrpc: "2.0",
+				method: reply.method,
+				params: reply.params
+			}).catch((error) => reportError(toError(error)));
+			return true;
+		}
+		if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+			const cancelledId = message.params?.requestId;
+			if (cancelledId !== void 0 && listenRouter.cancel(cancelledId)) return true;
+		}
+		return false;
+	};
+	/** Answers a 2025-era request the entry will not serve (the modern-only rejection cells). */
+	const answerLegacyRejection = (request, reason, requestedVersion) => {
+		const rejection = modernOnlyStrictRejection({
+			kind: "legacy",
+			reason,
+			...requestedVersion !== void 0 && { requestedVersion }
+		}, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+		if (rejection === void 0) return Promise.resolve();
+		reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only stdio connection (${rejection.cell}): ${rejection.message}`));
+		return writeErrorResponse(request.id, rejection.code, rejection.message, rejection.data);
+	};
+	const onInstanceClosed = (channel) => {
+		if (closing || channel === discarding) return;
+		closeAll();
+	};
+	const connectInstance = async (era, revision) => {
+		const product = await factory({ era });
+		const server = product instanceof McpServer ? product.server : product;
+		await extensionsSettled(server);
+		if (era === "modern") {
+			setNegotiatedProtocolVersion(server, revision);
+			installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+			listenRouter.setServerCapabilities(server.getCapabilities(), serverIdentityOf(server));
+		}
+		const channel = new StdioConnectionChannel(wire, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
+		await product.connect(channel);
+		return {
+			product,
+			channel
+		};
+	};
+	/** Closes an instance whose factory resolved only after the connection was torn down. */
+	const disposeLateInstance = (instance) => instance.product.close().catch((error) => reportError(toError(error)));
+	const discardProbeInstance = async (instance) => {
+		discarding = instance.channel;
+		try {
+			if (!await instance.channel.whenRequestsAnswered(DISCARD_ANSWER_TIMEOUT_MS)) reportError(/* @__PURE__ */ new Error(`Discarded the probe instance with requests still unanswered after ${DISCARD_ANSWER_TIMEOUT_MS}ms; continuing with the fallback`));
+			await instance.product.close();
+		} catch (error) {
+			reportError(toError(error));
+		} finally {
+			discarding = void 0;
+		}
+	};
+	const processMessage = async (message) => {
+		if (state.phase === "closed") return;
+		if (state.phase === "pinned") {
+			if (state.era === "modern" && isJSONRPCRequest(message) && message.method === "initialize" && !carriesValidModernEnvelopeClaim(message.params)) {
+				await answerLegacyRejection(message, "initialize", message.params !== null && typeof message.params === "object" && typeof message.params.protocolVersion === "string" ? message.params.protocolVersion : void 0);
+				return;
+			}
+			if (state.era === "modern" && await tryServeListen(message)) return;
+			if (isTornDown()) return;
+			state.instance.channel.deliver(message);
+			return;
+		}
+		if (!isJSONRPCRequest(message) && !isJSONRPCNotification(message)) {
+			reportError(/* @__PURE__ */ new Error("Discarded a JSON-RPC response received before the connection negotiated an era"));
+			return;
+		}
+		const opening = classifyOpeningMessage(message);
+		switch (opening.kind) {
+			case "invalid-envelope": {
+				const detail = `Invalid _meta envelope for protocol revision 2026-07-28: ${opening.issue.key}: ${opening.issue.problem}`;
+				if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InvalidParams, detail, { envelope: opening.issue });
+				else reportError(/* @__PURE__ */ new Error(`Discarded a notification with a malformed envelope: ${detail}`));
+				return;
+			}
+			case "unsupported-revision":
+				if (isJSONRPCRequest(message)) {
+					const error = new UnsupportedProtocolVersionError({
+						supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+						requested: opening.requested
+					});
+					reportError(error);
+					await writeErrorResponse(message.id, error.code, error.message, error.data);
+				} else reportError(/* @__PURE__ */ new Error(`Discarded a notification claiming unsupported protocol revision ${opening.requested}`));
+				return;
+			case "modern":
+				if (isJSONRPCRequest(message) && message.method === "server/discover") {
+					if (state.phase === "probe") {
+						state.instance.channel.deliver(message, { classification: opening.classification });
+						return;
+					}
+					const instance = await connectInstance("modern", opening.revision);
+					if (isTornDown()) {
+						await disposeLateInstance(instance);
+						return;
+					}
+					state = {
+						phase: "probe",
+						instance
+					};
+					instance.channel.deliver(message, { classification: opening.classification });
+					return;
+				}
+				if (state.phase === "probe") {
+					if (isJSONRPCNotification(message)) {
+						state.instance.channel.deliver(message, { classification: opening.classification });
+						return;
+					}
+					state = {
+						phase: "pinned",
+						era: "modern",
+						instance: state.instance
+					};
+				} else {
+					const instance = await connectInstance("modern", opening.revision);
+					if (isTornDown()) {
+						await disposeLateInstance(instance);
+						return;
+					}
+					state = {
+						phase: "pinned",
+						era: "modern",
+						instance
+					};
+				}
+				if (await tryServeListen(message)) return;
+				if (isTornDown()) return;
+				state.instance.channel.deliver(message, { classification: opening.classification });
+				return;
+			case "legacy": {
+				if (legacyMode === "reject") {
+					if (isJSONRPCRequest(message)) await answerLegacyRejection(message, opening.reason, opening.requestedVersion);
+					return;
+				}
+				if (state.phase === "probe") {
+					await discardProbeInstance(state.instance);
+					if (isTornDown()) return;
+					state = { phase: "opening" };
+				}
+				const instance = await connectInstance("legacy");
+				if (isTornDown()) {
+					await disposeLateInstance(instance);
+					return;
+				}
+				state = {
+					phase: "pinned",
+					era: "legacy",
+					instance
+				};
+				state.instance.channel.deliver(message);
+				return;
+			}
+		}
+	};
+	const queue = [];
+	let pumping = false;
+	const pump = async () => {
+		if (pumping) return;
+		pumping = true;
+		try {
+			while (queue.length > 0) {
+				const message = queue.shift();
+				try {
+					await processMessage(message);
+				} catch (error) {
+					if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InternalError, "Internal server error");
+					reportError(toError(error));
+				}
+			}
+		} finally {
+			pumping = false;
+		}
+	};
+	const closeAll = async () => {
+		if (closing || state.phase === "closed") return;
+		closing = true;
+		const current = state;
+		state = { phase: "closed" };
+		for (const result of listenRouter.teardownAll()) await wire.send(result).catch((error) => reportError(toError(error)));
+		if (current.phase === "probe" || current.phase === "pinned") await current.instance.product.close().catch((error) => reportError(toError(error)));
+		await wire.close().catch((error) => reportError(toError(error)));
+	};
+	wire.onmessage = (message) => {
+		queue.push(message);
+		pump();
+	};
+	wire.onerror = (error) => {
+		reportError(error);
+		if (state.phase === "probe" || state.phase === "pinned") state.instance.channel.onerror?.(error);
+	};
+	wire.onclose = () => {
+		if (closing || state.phase === "closed") return;
+		closing = true;
+		const current = state;
+		state = { phase: "closed" };
+		if (current.phase === "probe" || current.phase === "pinned") current.instance.product.close().catch((error) => reportError(toError(error)));
+	};
+	const started = wire.start().catch((error) => {
+		reportError(toError(error));
+		throw error;
+	});
+	started.catch(() => {});
+	return { close: async () => {
+		await started.catch(() => {});
+		await closeAll();
+	} };
+}
+function toError(value) {
+	return value instanceof Error ? value : new Error(String(value));
+}
+
+//#endregion
+
+//# sourceMappingURL=stdio.mjs.map
+;// CONCATENATED MODULE: ./integrations/src/runtime/errors.ts
+class AuditRuntimeError extends Error {
+    code;
+    constructor(code, message) {
+        super(message);
+        this.code = code;
+        this.name = 'AuditRuntimeError';
+    }
+    toJSON() {
+        return { code: this.code, message: this.message };
+    }
+}
+/** A structured error for any thrown value, without its stack. */
+function toAuditError(error, fallback = 'ENGINE_FAILED') {
+    if (error instanceof AuditRuntimeError)
+        return error.toJSON();
+    const message = error instanceof Error ? error.message : String(error);
+    return { code: fallback, message };
+}
+
+;// CONCATENATED MODULE: ./integrations/src/runtime/nodeVersion.ts
+const MIN_NODE = [22, 12];
+/** The engines need Node.js 22.12 or later; say so instead of failing obscurely. */
+function unsupportedNode(version = process.versions.node) {
+    const [major, minor] = version.split('.').map(Number);
+    if (major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]))
+        return undefined;
+    return `agent-readiness needs Node.js ${MIN_NODE.join('.')} or later; this is Node.js ${version}.`;
+}
+
+;// CONCATENATED MODULE: ./integrations/src/runtime/version.ts
+/** Version of the integrations runtime (CLI, skill script, MCP server). */
+const TOOL_VERSION = '0.1.2';
+
+;// CONCATENATED MODULE: external "node:util"
+const external_node_util_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:util");
+;// CONCATENATED MODULE: external "node:fs/promises"
+const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs/promises");
+;// CONCATENATED MODULE: external "node:os"
+const external_node_os_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:os");
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-_BPY-P_q.mjs
 
 
 
@@ -21876,7 +25501,7 @@ var require_data = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 
 //#endregion
-//#region ../../node_modules/.pnpm/fast-uri@3.1.8/node_modules/fast-uri/lib/utils.js
+//#region ../../node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/utils.js
 var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** @type {(value: string) => boolean} */
 	const isUUID = RegExp.prototype.test.bind(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu);
@@ -22167,6 +25792,36 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 		}
 		return output.join("");
+	}
+	/**
+	* Removes dot segments from the path of a relative reference (a path that does
+	* not start with "/") without changing what it resolves to against any base.
+	* Unlike `removeDotSegments`, leading ".." segments that cannot be collapsed
+	* are kept, the result never becomes root-relative, and a result that would be
+	* empty or start with an empty segment is prefixed with "." (an empty path
+	* means "same document" and a leading "//" would introduce an authority).
+	*
+	* @param {string} path
+	* @returns {string}
+	*/
+	function removeDotSegmentsRelative(path) {
+		if (path === "" || path[0] === "/") return removeDotSegments(path);
+		const segments = path.split("/");
+		const last = segments.length - 1;
+		/** @type {string[]} */
+		const output = [];
+		let trailingDirectory = false;
+		for (let i = 0; i <= last; i++) {
+			const segment = segments[i];
+			if (segment === "." || segment === "..") {
+				if (segment === "..") if (output.length !== 0 && output[output.length - 1] !== "..") output.pop();
+				else output.push("..");
+				trailingDirectory = i === last;
+			} else output.push(segment);
+		}
+		if (trailingDirectory && output[output.length - 1] !== "..") output.push("");
+		if (output.length === 0 || output[0] === "" || output[0].includes(":")) output.unshift(".");
+		return output.join("/");
 	}
 	/**
 	* Re-escape RFC 3986 gen-delims that must not appear literally in the host.
@@ -22472,6 +26127,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		encodeFragment,
 		escapePreservingEscapes,
 		removeDotSegments,
+		removeDotSegmentsRelative,
 		isIPv4,
 		isUUID,
 		normalizeIPv6,
@@ -22480,7 +26136,7 @@ var require_utils = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 
 //#endregion
-//#region ../../node_modules/.pnpm/fast-uri@3.1.8/node_modules/fast-uri/lib/schemes.js
+//#region ../../node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/lib/schemes.js
 var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	const { isUUID } = require_utils();
 	const URN_REG = /^([\da-z][\d\-a-z]{0,31}):((?:[\w!$'()*+,\-./:;=@]|%[\da-f]{2})+)$/iu;
@@ -22668,20 +26324,26 @@ var require_schemes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 }));
 
 //#endregion
-//#region ../../node_modules/.pnpm/fast-uri@3.1.8/node_modules/fast-uri/index.js
+//#region ../../node_modules/.pnpm/fast-uri@3.1.9/node_modules/fast-uri/index.js
 var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	const { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
+	const { normalizeIPv6, removeDotSegments, removeDotSegmentsRelative, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
 	const { SCHEMES, getSchemeHandler } = require_schemes();
 	const VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
 	const MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
+	const MALFORMED_HOST_ERROR = "URI host is malformed.";
+	const FORBIDDEN_DOMAIN_HOST_CHARACTER = /[\0-\x20"#/:<>?@[\\\]^`{|}\x7F]/u;
 	/**
+	* RFC 3986 section 3.1 does not allow percent-encoding in a scheme, so the
+	* scheme is validated as-is and never decoded. Decoding would let inert input
+	* such as `%6Aavascript:` become a live `javascript:` scheme.
+	*
 	* @param {string} scheme
 	* @returns {string}
 	*/
-	function decodeValidScheme(scheme) {
-		const decodedScheme = unescape(String(scheme));
-		if (!VALID_SCHEME.test(decodedScheme)) throw new TypeError(MALFORMED_SCHEME_ERROR);
-		return decodedScheme;
+	function validateScheme(scheme) {
+		const stringScheme = String(scheme);
+		if (!VALID_SCHEME.test(stringScheme)) throw new TypeError(MALFORMED_SCHEME_ERROR);
+		return stringScheme;
 	}
 	/**
 	* @template {import('./types/index').URIComponent|string} T
@@ -22709,6 +26371,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
 		const resolvedHost = resolved.host;
 		const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv4(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+		if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) throw new Error(MALFORMED_HOST_ERROR);
 		canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
 		const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !/\P{ASCII}/u.test(resolvedHost);
 		if (resolved.error && !encodedASCIIHost) throw new Error(resolved.error);
@@ -22752,10 +26415,11 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				} else {
 					if (relative.path[0] === "/") target.path = removeDotSegments(relative.path);
 					else {
-						if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) target.path = "/" + relative.path;
+						const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
+						if (baseHasAuthority && !base.path) target.path = "/" + relative.path;
 						else if (!base.path) target.path = relative.path;
 						else target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative.path;
-						target.path = removeDotSegments(target.path);
+						target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
 					}
 					target.query = relative.query;
 				}
@@ -22803,15 +26467,16 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		};
 		const options = Object.assign({}, opts);
 		const uriTokens = [];
-		if (component.scheme) component.scheme = decodeValidScheme(component.scheme);
+		if (component.scheme) component.scheme = validateScheme(component.scheme);
 		const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
 		if (schemeHandler && schemeHandler.serialize) schemeHandler.serialize(component, options);
 		const hasAuthority = component.userinfo !== void 0 || component.host !== void 0 || component.port !== void 0;
-		const pathNoScheme = !options.skipEscape && component.scheme === void 0 && !hasAuthority;
+		const schemelessReference = (component.scheme === void 0 || options.reference === "suffix") && !hasAuthority;
+		const pathNoScheme = !options.skipEscape && schemelessReference;
 		if (component.path !== void 0) if (!options.skipEscape) component.path = serializePathEncoding(component.path, pathNoScheme);
 		else component.path = normalizePercentEncoding(component.path);
 		if (options.reference !== "suffix" && component.scheme) {
-			component.scheme = decodeValidScheme(component.scheme);
+			component.scheme = validateScheme(component.scheme);
 			uriTokens.push(component.scheme, ":");
 		}
 		const authority = recomposeAuthority(component);
@@ -22822,8 +26487,8 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		if (component.path !== void 0) {
 			let s = component.path;
-			if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) s = removeDotSegments(s);
-			if (pathNoScheme) s = serializePathEncoding(s, true);
+			if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath)) s = schemelessReference && s[0] !== "/" ? removeDotSegmentsRelative(s) : removeDotSegments(s);
+			if (schemelessReference) s = serializePathEncoding(s, true);
 			if (authority === void 0 && s[0] === "/" && s[1] === "/") s = "/%2F" + s.slice(2);
 			uriTokens.push(s);
 		}
@@ -22887,13 +26552,48 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {boolean} whether host conversion failed
 	*/
 	function canonicalizeHost(parsed, options, schemeHandler, isIP) {
-		if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) try {
-			parsed.host = new URL("http://" + parsed.host).hostname;
-		} catch (e) {
-			parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
+		if (hasForbiddenDomainHost(parsed, options, schemeHandler, isIP)) {
+			parsed.error = parsed.error || MALFORMED_HOST_ERROR;
 			return true;
 		}
+		if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host)) {
+			let url;
+			try {
+				url = new URL("http://" + parsed.host);
+			} catch (e) {
+				parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
+				return true;
+			}
+			if (!isHostOnlyURL(url)) {
+				parsed.error = parsed.error || MALFORMED_HOST_ERROR;
+				return true;
+			}
+			parsed.host = url.hostname;
+		}
 		return false;
+	}
+	/**
+	* Whether a domain host contains an ASCII character that RFC 3986 does not
+	* allow in a reg-name (unreserved, sub-delims, or pct-encoded). Such a host is
+	* rejected instead of being handed to the WHATWG URL parser, which would treat
+	* "@" as a userinfo delimiter (silently dropping the data before it) and strip
+	* TAB, LF, and CR. Non-ASCII characters remain allowed for IDNs.
+	*
+	* @param {import('./types/index').URIComponent} parsed
+	* @param {import('./types/index').Options} options
+	* @param {{ domainHost?: boolean }|undefined} schemeHandler
+	* @param {boolean} isIP
+	* @returns {boolean}
+	*/
+	function hasForbiddenDomainHost(parsed, options, schemeHandler, isIP) {
+		return Boolean(parsed.host && isIP === false && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && FORBIDDEN_DOMAIN_HOST_CHARACTER.test(parsed.host));
+	}
+	/**
+	* @param {URL} url
+	* @returns {boolean}
+	*/
+	function isHostOnlyURL(url) {
+		return url.username === "" && url.password === "" && url.port === "" && url.pathname === "/" && url.search === "" && url.hash === "" && url.hostname !== "";
 	}
 	/**
 	* @param {string} uri
@@ -22949,13 +26649,10 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			parsed.path = matches[6] || "";
 			parsed.query = matches[7];
 			parsed.fragment = matches[8];
-			if (parsed.scheme !== void 0) {
-				const decodedScheme = unescape(parsed.scheme);
-				if (VALID_SCHEME.test(decodedScheme)) parsed.scheme = decodedScheme.toLowerCase();
-				else {
-					parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
-					malformedScheme = true;
-				}
+			if (parsed.scheme !== void 0) if (VALID_SCHEME.test(parsed.scheme)) parsed.scheme = parsed.scheme.toLowerCase();
+			else {
+				parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
+				malformedScheme = true;
 			}
 			malformedPercentEncoding = hasMalformedComponentPercentEncoding(matches);
 			if (malformedPercentEncoding) parsed.error = parsed.error || "URI contains malformed percent-encoding.";
@@ -22973,7 +26670,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 				malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
 				parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
 				if (malformedIPLiteral) {
-					parsed.error = parsed.error || "URI host is malformed.";
+					parsed.error = parsed.error || MALFORMED_HOST_ERROR;
 					malformedAuthorityOrPort = true;
 				}
 			} else isIP = true;
@@ -22987,7 +26684,7 @@ var require_fast_uri = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			if (uri.indexOf("%") !== -1 && parsed.host !== void 0 && !malformedIPLiteral) {
 				let host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true);
 				if (!isIP) host = normalizePercentEncoding(host.toLowerCase());
-				parsed.host = reescapeHostDelimiters(host, isIP);
+				parsed.host = isIP || options.scheme !== "null" ? reescapeHostDelimiters(host, isIP) : host;
 			}
 			if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
 				if (parsed.path) parsed.path = normalizePathEncoding(parsed.path);
@@ -27143,15 +30840,8 @@ const Ajv = import_ajv.Ajv;
 
 //#endregion
 
-//# sourceMappingURL=ajvProvider-DyjnscPj.mjs.map
-;// CONCATENATED MODULE: external "node:process"
-const external_node_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:process");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/shimsNode.mjs
-
-
-
-
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/mcp-oHn3ureC.mjs
+//# sourceMappingURL=ajvProvider-_BPY-P_q.mjs.map
+;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/mcp-CmoAeoeF.mjs
 
 
 
@@ -27213,10 +30903,10 @@ function getCompleter(schema) {
 //#endregion
 //#region src/server/sseKeepAlive.ts
 /** Default interval between SSE keep-alive comment frames. */
-const mcp_oHn3ureC_DEFAULT_SSE_KEEP_ALIVE_MS = 15e3;
+const DEFAULT_SSE_KEEP_ALIVE_MS = 15e3;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 /** Arms an unref'd timer, or disables keep-alive for invalid delays. */
-function mcp_oHn3ureC_armSseKeepAlive(intervalMs, onTick) {
+function armSseKeepAlive(intervalMs, onTick) {
 	if (!Number.isFinite(intervalMs) || intervalMs < 1) return;
 	const timer = setInterval(onTick, Math.min(intervalMs, MAX_TIMER_DELAY_MS));
 	timer.unref?.();
@@ -27234,7 +30924,7 @@ let readClassification;
 * Connecting a `Server` binds the instance to the classified modern revision
 * when its `supportedProtocolVersions` lists it and the SDK implements it.
 */
-var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
+var PerRequestHTTPServerTransport = class {
 	static {
 		readClassification = (transport) => transport._classification;
 	}
@@ -27265,7 +30955,7 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 	constructor(options) {
 		this._classification = options.classification;
 		this._responseMode = options.responseMode ?? "auto";
-		this._keepAliveMs = options.keepAliveMs ?? mcp_oHn3ureC_DEFAULT_SSE_KEEP_ALIVE_MS;
+		this._keepAliveMs = options.keepAliveMs ?? DEFAULT_SSE_KEEP_ALIVE_MS;
 	}
 	async start() {
 		if (this._started) throw new Error("PerRequestHTTPServerTransport is already started");
@@ -27289,14 +30979,14 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 		const signal = extra?.request?.signal;
 		if (signal?.aborted) {
 			await this.close();
-			throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.ConnectionClosed, "The request was aborted before it could be handled");
+			throw new SdkError(SdkErrorCode.ConnectionClosed, "The request was aborted before it could be handled");
 		}
 		const messageExtra = {
 			classification: this._classification,
 			...extra?.request !== void 0 && { request: extra.request },
 			...extra?.authInfo !== void 0 && { authInfo: extra.authInfo }
 		};
-		if (src_DdvbAHrR_isJSONRPCRequest(message)) {
+		if (src_DVkcFPAa_isJSONRPCRequest(message)) {
 			this._requestId = message.id;
 			let resolve;
 			let reject;
@@ -27329,7 +31019,7 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 	}
 	async send(message, options) {
 		if (this._closed) return;
-		const isResponse = src_DdvbAHrR_isJSONRPCResultResponse(message) || src_DdvbAHrR_isJSONRPCErrorResponse(message);
+		const isResponse = src_DVkcFPAa_isJSONRPCResultResponse(message) || src_DVkcFPAa_isJSONRPCErrorResponse(message);
 		const relatedId = isResponse ? message.id : options?.relatedRequestId;
 		if (this._requestId === void 0 || relatedId === void 0 || relatedId !== this._requestId) {
 			if (isResponse) this.onerror?.(/* @__PURE__ */ new Error(`Received a response for an unknown request id: ${String(message.id)}`));
@@ -27338,8 +31028,8 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 		if (isResponse) {
 			if (this._terminalDelivered) return;
 			this._terminalDelivered = true;
-			const errorCode = src_DdvbAHrR_isJSONRPCErrorResponse(message) ? message.error.code : void 0;
-			const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === src_DdvbAHrR_ProtocolErrorCode.MissingRequiredClientCapability) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
+			const errorCode = src_DVkcFPAa_isJSONRPCErrorResponse(message) ? message.error.code : void 0;
+			const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability || isNoHandlerResponse(message)) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
 			if (ladderStatus !== void 0 && this._sse === void 0) {
 				this.settleResponse(Response.json(message, {
 					status: ladderStatus,
@@ -27388,7 +31078,7 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 		}
 		if (this._deferredResponse !== void 0 && !this._deferredResponse.settled) {
 			this._deferredResponse.settled = true;
-			this._deferredResponse.reject(new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.ConnectionClosed, "Connection closed before a response was produced"));
+			this._deferredResponse.reject(new SdkError(SdkErrorCode.ConnectionClosed, "Connection closed before a response was produced"));
 		}
 		this.onclose?.();
 	}
@@ -27412,7 +31102,7 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 			encoder: new TextEncoder(),
 			closed: false
 		};
-		this._sse.keepAliveTimer = mcp_oHn3ureC_armSseKeepAlive(this._keepAliveMs, () => this.writeCommentFrame("keepalive"));
+		this._sse.keepAliveTimer = armSseKeepAlive(this._keepAliveMs, () => this.writeCommentFrame("keepalive"));
 		this.settleResponse(new Response(readable, {
 			status: 200,
 			headers: {
@@ -27447,7 +31137,34 @@ var mcp_oHn3ureC_PerRequestHTTPServerTransport = class {
 };
 /** Package-internal: the classification a per-request transport serves; `undefined` for any other transport. Not public API. */
 function perRequestClassificationOf(transport) {
-	return transport instanceof mcp_oHn3ureC_PerRequestHTTPServerTransport ? readClassification(transport) : void 0;
+	return transport instanceof PerRequestHTTPServerTransport ? readClassification(transport) : void 0;
+}
+
+//#endregion
+//#region src/server/extension.ts
+/** Package-internal: sets `extensions` up for the constructor (see `installExtensions`). */
+function installServerExtensions(mcp, extensions) {
+	const server = mcp.server;
+	installExtensions(server, extensions, server.getCapabilities(), (capabilities) => server.registerCapabilities(capabilities), (id, installed) => contextFor(mcp, id, installed));
+}
+/** The context one extension's `setup` receives; everything it registers is attributed to `id`. */
+function contextFor(mcp, id, installed) {
+	const server = mcp.server;
+	return {
+		mcp,
+		capability(settings) {
+			writeExtensionCapability(server, id, settings, (capabilities) => server.registerCapabilities(capabilities));
+		},
+		require(extensionId) {
+			requireExtension("server", installed, id, extensionId);
+		},
+		use(method, middleware) {
+			useAsExtension(server, method, middleware);
+		},
+		setRequestHandler(name, schemas, handler) {
+			setExtensionRequestHandler(server, id, name, schemas, handler);
+		}
+	};
 }
 
 //#endregion
@@ -27734,7 +31451,7 @@ function requireScopes(...scopes) {
 	};
 }
 /** @internal */
-async function mcp_oHn3ureC_findScopeChallenge(requests, authInfo, resolve) {
+async function findScopeChallenge(requests, authInfo, resolve) {
 	for (const request of requests) {
 		const challenge = await resolve({
 			request,
@@ -27754,12 +31471,12 @@ async function mcp_oHn3ureC_findScopeChallenge(requests, authInfo, resolve) {
 *
 * @internal
 */
-function mcp_oHn3ureC_scopeChallengeResourceMetadataUrl(authInfo) {
+function scopeChallengeResourceMetadataUrl(authInfo) {
 	if (authInfo?.resourceMetadataUrl !== void 0) return authInfo.resourceMetadataUrl;
 	if (authInfo?.resource?.protocol === "https:" || authInfo?.resource?.protocol === "http:") return getOAuthProtectedResourceMetadataUrl(authInfo.resource);
 }
 /** @internal */
-function mcp_oHn3ureC_createScopeChallengeResponse(challenge, resourceMetadataUrl) {
+function createScopeChallengeResponse(challenge, resourceMetadataUrl) {
 	return bearerAuthChallengeResponse(new OAuthError(OAuthErrorCode.InsufficientScope, challenge.errorDescription ?? "Insufficient scope"), {
 		requiredScopes: [...challenge.scopes],
 		resourceMetadataUrl
@@ -27791,10 +31508,10 @@ function resolveLegacyShimOptions(options) {
 * check and the shim's gate.
 */
 function coerceEmbeddedInputRequest(method, key, entry) {
-	if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
+	if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
 	const embedded = entry;
 	const required = requiredClientCapabilitiesForInputRequest(embedded);
-	if (required === void 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
+	if (required === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
 	return {
 		embedded,
 		required
@@ -27824,7 +31541,7 @@ function legacyShimFailure(method, message) {
 		}],
 		isError: true
 	};
-	throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, message);
+	throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, message);
 }
 /** The fulfilment loop — see the module doc for the contract. */
 var LegacyInputRequiredShim = class {
@@ -27842,15 +31559,15 @@ var LegacyInputRequiredShim = class {
 			const inputRequests = current.inputRequests;
 			const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
 			const requestState = typeof current.requestState === "string" ? current.requestState : void 0;
-			if (!hasInputRequests && requestState === void 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
+			if (!hasInputRequests && requestState === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
 			let responses;
 			if (hasInputRequests) {
 				const declared = this._host.resolvedClientCapabilities(ctx);
 				const coerced = [];
 				for (const [key, entry] of Object.entries(inputRequests)) {
 					const { embedded, required } = coerceEmbeddedInputRequest(method, key, entry);
-					if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}' without params`);
-					if (src_DdvbAHrR_missingClientCapabilities(required, declared) !== void 0) return legacyShimFailure(method, `Cannot request input '${key}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared === void 0 ? " (no client capabilities are available on this connection — per-request legacy serving cannot receive server-to-client requests)" : ""}`);
+					if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}' without params`);
+					if (missingClientCapabilities(required, declared) !== void 0) return legacyShimFailure(method, `Cannot request input '${key}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared === void 0 ? " (no client capabilities are available on this connection — per-request legacy serving cannot receive server-to-client requests)" : ""}`);
 					coerced.push([key, embedded]);
 				}
 				const roundAbort = linkedRoundAbort(outerSignal);
@@ -27914,6 +31631,14 @@ var LegacyInputRequiredShim = class {
 };
 
 //#endregion
+//#region src/server/openTelemetry.ts
+let shared;
+/** OpenTelemetry instrumentation a `Server` attaches when `openTelemetry` is `true`; created on first use and shared. */
+function defaultInstrumentation() {
+	return shared ??= openTelemetryInstrumentation("@modelcontextprotocol/server");
+}
+
+//#endregion
 //#region src/server/server.ts
 /**
 * The request methods whose 2026-07-28 result vocabulary includes
@@ -27935,7 +31660,7 @@ let readServerIdentity;
 * accessors keep answering on instances that never see an `initialize` handshake.
 * Not public API.
 */
-function mcp_oHn3ureC_seedClientIdentityFromEnvelope(server, identity) {
+function seedClientIdentityFromEnvelope(server, identity) {
 	writeClientIdentity(server, identity);
 }
 /**
@@ -27947,7 +31672,7 @@ function mcp_oHn3ureC_seedClientIdentityFromEnvelope(server, identity) {
 * answering `-32601` unless their own supported-versions list opts into a modern
 * revision. Not public API.
 */
-function mcp_oHn3ureC_installModernOnlyHandlers(server, servedModernVersions) {
+function mcp_CmoAeoeF_installModernOnlyHandlers(server, servedModernVersions) {
 	installDiscoverHandler(server, servedModernVersions);
 }
 /**
@@ -27957,7 +31682,7 @@ function mcp_oHn3ureC_installModernOnlyHandlers(server, servedModernVersions) {
 * `SubscriptionsListenResultMetaObject` extends `ResultMetaObject`, so it carries
 * the serverInfo SHOULD like every other result). Not public API.
 */
-function mcp_oHn3ureC_serverIdentityOf(server) {
+function mcp_CmoAeoeF_serverIdentityOf(server) {
 	return readServerIdentity(server);
 }
 /**
@@ -28012,6 +31737,7 @@ var Server = class extends Protocol {
 	constructor(_serverInfo, options) {
 		super(options);
 		this._serverInfo = _serverInfo;
+		if (options?.openTelemetry === true) setProtocolInstrumentation(this, defaultInstrumentation());
 		this._capabilities = options?.capabilities ? { ...options.capabilities } : {};
 		this._instructions = options?.instructions;
 		this._jsonSchemaValidator = options?.jsonSchemaValidator ?? new AjvJsonSchemaValidator();
@@ -28028,13 +31754,15 @@ var Server = class extends Protocol {
 	}
 	/** Attaches to the given transport; rejects while this instance is connected to another one. */
 	async connect(transport) {
-		if (this.transport !== void 0) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.AlreadyConnected, "Use a separate Server instance per connection: this instance is already connected to a transport. To connect it to a new transport, call close() first.");
+		const extensionsReady = extensionStateOf(this)?.ready;
+		if (extensionsReady !== void 0) await extensionsReady;
+		if (this.transport !== void 0) throw new SdkError(SdkErrorCode.AlreadyConnected, "Use a separate Server instance per connection: this instance is already connected to a transport. To connect it to a new transport, call close() first.");
 		if (this._boundFromTransport) {
 			this._boundFromTransport = false;
 			this._negotiatedProtocolVersion = void 0;
 		}
 		const revision = perRequestClassificationOf(transport)?.revision;
-		if (revision !== void 0 && !this._servedModernEra() && src_DdvbAHrR_SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(revision) && modernProtocolVersions(this._supportedProtocolVersions).includes(revision)) {
+		if (revision !== void 0 && !this._servedModernEra() && src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(revision) && modernProtocolVersions(this._supportedProtocolVersions).includes(revision)) {
 			this._negotiatedProtocolVersion = revision;
 			this._boundFromTransport = true;
 		}
@@ -28102,7 +31830,8 @@ var Server = class extends Protocol {
 	* The new capabilities will be merged with any existing capabilities previously given (e.g., at initialization).
 	*/
 	registerCapabilities(capabilities) {
-		if (this.transport) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.AlreadyConnected, "Cannot register capabilities after connecting to transport");
+		if (this.transport) throw new SdkError(SdkErrorCode.AlreadyConnected, "Cannot register capabilities after connecting to transport");
+		assertExtensionCapabilitiesUnowned(this, capabilities);
 		const hadLogging = !!this._capabilities.logging;
 		this._capabilities = mergeCapabilities(this._capabilities, capabilities);
 		if (!hadLogging && this._capabilities.logging) this._registerLoggingHandler();
@@ -28126,27 +31855,27 @@ var Server = class extends Protocol {
 			const isInputRequiredCapable = INPUT_REQUIRED_CAPABLE_METHODS.has(method);
 			if (cacheHint === void 0 && !isInputRequiredCapable) return async (request, ctx) => {
 				const result = await handler(request, ctx);
-				if (isInputRequiredResult(result)) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
+				if (isInputRequiredResult(result)) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
 				return result;
 			};
 			return async (request, ctx) => {
 				const result = isInputRequiredCapable ? await this._invokeInputRequiredCapableHandler(method, handler, request, ctx) : await handler(request, ctx);
 				if (isInputRequiredResult(result)) {
-					if (!isInputRequiredCapable) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
+					if (!isInputRequiredCapable) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
 					return result;
 				}
 				return cacheHint === void 0 ? result : attachCacheHintFallback(result, cacheHint);
 			};
 		}
 		return async (request, ctx) => {
-			const codec = src_DdvbAHrR_codecForVersion(this._negotiatedProtocolVersion);
+			const codec = codecForVersion(this._negotiatedProtocolVersion);
 			const validatedRequest = codec.validateRequest("tools/call", request);
-			if (!validatedRequest.ok) throw new ProtocolError(validatedRequest.reason === "not-in-era" ? src_DdvbAHrR_ProtocolErrorCode.InternalError : src_DdvbAHrR_ProtocolErrorCode.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call request: ${validatedRequest.message}`);
+			if (!validatedRequest.ok) throw new ProtocolError(validatedRequest.reason === "not-in-era" ? src_DVkcFPAa_ProtocolErrorCode.InternalError : src_DVkcFPAa_ProtocolErrorCode.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call request: ${validatedRequest.message}`);
 			const result = await this._invokeInputRequiredCapableHandler("tools/call", handler, request, ctx);
 			if (isInputRequiredResult(result)) return result;
 			const normalizedResult = normalizeContentlessToolResult(result);
 			const validationResult = codec.validateResult("tools/call", normalizedResult);
-			if (!validationResult.ok) throw new ProtocolError(validationResult.reason === "not-in-era" ? src_DdvbAHrR_ProtocolErrorCode.InternalError : src_DdvbAHrR_ProtocolErrorCode.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call result: ${validationResult.message}`);
+			if (!validationResult.ok) throw new ProtocolError(validationResult.reason === "not-in-era" ? src_DVkcFPAa_ProtocolErrorCode.InternalError : src_DVkcFPAa_ProtocolErrorCode.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call result: ${validationResult.message}`);
 			return validationResult.value;
 		};
 	}
@@ -28183,7 +31912,7 @@ var Server = class extends Protocol {
 	async _invokeInputRequiredCapableHandler(method, handler, request, ctx) {
 		const servedModern = this._servedModernEra();
 		const rawRequestState = ctx.mcpReq.requestState();
-		if (rawRequestState !== void 0 && typeof rawRequestState !== "string") throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
+		if (rawRequestState !== void 0 && typeof rawRequestState !== "string") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
 		let ctxForHandler = ctx;
 		if (typeof rawRequestState === "string") {
 			const decoded = await this._verifyRequestState(rawRequestState, ctx, method);
@@ -28193,27 +31922,27 @@ var Server = class extends Protocol {
 		try {
 			result = await handler(request, ctxForHandler);
 		} catch (error) {
-			if (error instanceof ProtocolError && error.code === src_DdvbAHrR_ProtocolErrorCode.UrlElicitationRequired) {
+			if (error instanceof ProtocolError && error.code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired) {
 				if (!servedModern) throw error;
-				throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `URL elicitation cannot be signalled by throwing UrlElicitationRequiredError on protocol revision ${this._negotiatedProtocolVersion}: return inputRequired({ inputRequests: { …: inputRequired.elicitUrl(...) } }) from the handler instead. The urlElicitationRequired error (-32042) of earlier revisions is not available on this revision.`);
+				throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `URL elicitation cannot be signalled by throwing UrlElicitationRequiredError on protocol revision ${this._negotiatedProtocolVersion}: return inputRequired({ inputRequests: { …: inputRequired.elicitUrl(...) } }) from the handler instead. The urlElicitationRequired error (-32042) of earlier revisions is not available on this revision.`);
 			}
 			throw error;
 		}
 		if (!isInputRequiredResult(result)) return result;
 		if (!servedModern) {
-			if (!this._inputRequiredServing.legacyShim) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but this request is served on protocol revision ${this._negotiatedProtocolVersion ?? LATEST_PROTOCOL_VERSION}, which has no input_required vocabulary`);
+			if (!this._inputRequiredServing.legacyShim) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but this request is served on protocol revision ${this._negotiatedProtocolVersion ?? LATEST_PROTOCOL_VERSION}, which has no input_required vocabulary`);
 			return await this._legacyInputRequiredShim().fulfill(method, handler, request, ctxForHandler, result);
 		}
 		const inputRequests = result.inputRequests;
 		const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
 		const hasRequestState = typeof result.requestState === "string";
-		if (!hasInputRequests && !hasRequestState) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
+		if (!hasInputRequests && !hasRequestState) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
 		if (hasInputRequests) {
 			const declared = this._inputRequestCapabilityView(ctx);
 			for (const [key, entry] of Object.entries(inputRequests)) {
 				const { embedded, required } = coerceEmbeddedInputRequest(method, key, entry);
-				const missing = src_DdvbAHrR_missingClientCapabilities(required, declared);
-				if (missing !== void 0) throw new src_DdvbAHrR_MissingRequiredClientCapabilityError({ requiredCapabilities: missing }, `Cannot request input '${key}' (${embedded.method}): the request's client capabilities do not declare the required capability`);
+				const missing = missingClientCapabilities(required, declared);
+				if (missing !== void 0) throw new MissingRequiredClientCapabilityError({ requiredCapabilities: missing }, `Cannot request input '${key}' (${embedded.method}): the request's client capabilities do not declare the required capability`);
 			}
 		}
 		return result;
@@ -28230,7 +31959,7 @@ var Server = class extends Protocol {
 			return await this._requestStateVerify(state, ctx);
 		} catch (error) {
 			this.onerror?.(/* @__PURE__ */ new Error(`requestState verification rejected ${method}: ${error instanceof Error ? error.message : String(error)}`));
-			throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
+			throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
 		}
 	}
 	/**
@@ -28240,7 +31969,7 @@ var Server = class extends Protocol {
 	* initialize (stateless legacy) hold nothing, so gates refuse there.
 	*/
 	_inputRequestCapabilityView(ctx) {
-		return this._servedModernEra() ? ctx.mcpReq.envelope?.[schemas_DscsoNZN_CLIENT_CAPABILITIES_META_KEY] : this._clientCapabilities;
+		return this._servedModernEra() ? ctx.mcpReq.envelope?.[CLIENT_CAPABILITIES_META_KEY] : this._clientCapabilities;
 	}
 	/**
 	* Guard for the push-style server→client request APIs ({@linkcode createMessage},
@@ -28251,7 +31980,7 @@ var Server = class extends Protocol {
 	* also reject it; this guard runs first to carry the steer.
 	*/
 	_assertPushApiInServedEra(method) {
-		if (this._servedModernEra()) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.MethodNotSupportedByProtocolVersion, `Server-to-client requests are not available on protocol revision ${this._negotiatedProtocolVersion}: '${method}' cannot be sent while serving a request on that revision. Return inputRequired({ ... }) from the handler instead — the client fulfils the embedded requests and retries the original request (multi round-trip requests).`, {
+		if (this._servedModernEra()) throw new SdkError(SdkErrorCode.MethodNotSupportedByProtocolVersion, `Server-to-client requests are not available on protocol revision ${this._negotiatedProtocolVersion}: '${method}' cannot be sent while serving a request on that revision. Return inputRequired({ ... }) from the handler instead — the client fulfils the embedded requests and retries the original request (multi round-trip requests).`, {
 			method,
 			era: "2026-07-28"
 		});
@@ -28259,13 +31988,13 @@ var Server = class extends Protocol {
 	assertCapabilityForMethod(method) {
 		switch (method) {
 			case "sampling/createMessage":
-				if (!this._clientCapabilities?.sampling) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Client does not support sampling (required for ${method})`);
+				if (!this._clientCapabilities?.sampling) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Client does not support sampling (required for ${method})`);
 				break;
 			case "elicitation/create":
-				if (!this._clientCapabilities?.elicitation) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Client does not support elicitation (required for ${method})`);
+				if (!this._clientCapabilities?.elicitation) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Client does not support elicitation (required for ${method})`);
 				break;
 			case "roots/list":
-				if (!this._clientCapabilities?.roots) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Client does not support listing roots (required for ${method})`);
+				if (!this._clientCapabilities?.roots) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Client does not support listing roots (required for ${method})`);
 				break;
 			case "ping": break;
 		}
@@ -28273,45 +32002,48 @@ var Server = class extends Protocol {
 	assertNotificationCapability(method) {
 		switch (method) {
 			case "notifications/message":
-				if (!this._capabilities.logging) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support logging (required for ${method})`);
+				if (!this._capabilities.logging) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support logging (required for ${method})`);
 				break;
 			case "notifications/resources/updated":
 			case "notifications/resources/list_changed":
-				if (!this._capabilities.resources) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support notifying about resources (required for ${method})`);
+				if (!this._capabilities.resources) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support notifying about resources (required for ${method})`);
 				break;
 			case "notifications/tools/list_changed":
-				if (!this._capabilities.tools) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support notifying of tool list changes (required for ${method})`);
+				if (!this._capabilities.tools) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support notifying of tool list changes (required for ${method})`);
 				break;
 			case "notifications/prompts/list_changed":
-				if (!this._capabilities.prompts) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support notifying of prompt list changes (required for ${method})`);
+				if (!this._capabilities.prompts) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support notifying of prompt list changes (required for ${method})`);
 				break;
 			case "notifications/elicitation/complete":
-				if (!this._clientCapabilities?.elicitation?.url) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Client does not support URL elicitation (required for ${method})`);
+				if (!this._clientCapabilities?.elicitation?.url) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Client does not support URL elicitation (required for ${method})`);
 				break;
 			case "notifications/cancelled": break;
 			case "notifications/progress": break;
 		}
 	}
+	assertMiddlewareMethod(method) {
+		assertWrappable("server", method);
+	}
 	assertRequestHandlerCapability(method) {
 		switch (method) {
 			case "completion/complete":
-				if (!this._capabilities.completions) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support completions (required for ${method})`);
+				if (!this._capabilities.completions) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support completions (required for ${method})`);
 				break;
 			case "logging/setLevel":
-				if (!this._capabilities.logging) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support logging (required for ${method})`);
+				if (!this._capabilities.logging) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support logging (required for ${method})`);
 				break;
 			case "prompts/get":
 			case "prompts/list":
-				if (!this._capabilities.prompts) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support prompts (required for ${method})`);
+				if (!this._capabilities.prompts) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support prompts (required for ${method})`);
 				break;
 			case "resources/list":
 			case "resources/templates/list":
 			case "resources/read":
-				if (!this._capabilities.resources) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support resources (required for ${method})`);
+				if (!this._capabilities.resources) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support resources (required for ${method})`);
 				break;
 			case "tools/call":
 			case "tools/list":
-				if (!this._capabilities.tools) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, `Server does not support tools (required for ${method})`);
+				if (!this._capabilities.tools) throw new SdkError(SdkErrorCode.CapabilityNotSupported, `Server does not support tools (required for ${method})`);
 				break;
 			case "ping":
 			case "initialize": break;
@@ -28427,7 +32159,7 @@ var Server = class extends Protocol {
 	}
 	async createMessage(params, options) {
 		this._assertPushApiInServedEra("sampling/createMessage");
-		if ((params.tools || params.toolChoice) && !this._clientCapabilities?.sampling?.tools) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, "Client does not support sampling tools capability.");
+		if ((params.tools || params.toolChoice) && !this._clientCapabilities?.sampling?.tools) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support sampling tools capability.");
 		if (params.messages.length > 0) {
 			const lastMessage = params.messages.at(-1);
 			const lastContent = Array.isArray(lastMessage.content) ? lastMessage.content : [lastMessage.content];
@@ -28436,13 +32168,13 @@ var Server = class extends Protocol {
 			const previousContent = previousMessage ? Array.isArray(previousMessage.content) ? previousMessage.content : [previousMessage.content] : [];
 			const hasPreviousToolUse = previousContent.some((c) => c.type === "tool_use");
 			if (hasToolResults) {
-				if (lastContent.some((c) => c.type !== "tool_result")) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, "The last message must contain only tool_result content if any is present");
-				if (!hasPreviousToolUse) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, "tool_result blocks are not matching any tool_use from the previous message");
+				if (lastContent.some((c) => c.type !== "tool_result")) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "The last message must contain only tool_result content if any is present");
+				if (!hasPreviousToolUse) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "tool_result blocks are not matching any tool_use from the previous message");
 			}
 			if (hasPreviousToolUse) {
 				const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
 				const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-				if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
+				if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
 			}
 		}
 		const hasTools = Boolean(params.tools || params.toolChoice);
@@ -28451,7 +32183,7 @@ var Server = class extends Protocol {
 			params
 		}, options);
 		const outcome = this._wireCodec().samplingResultVariant(hasTools, wide);
-		if (!outcome.ok) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.InvalidResult, `Invalid sampling/createMessage result: ${outcome.reason === "invalid" ? outcome.message : outcome.reason}`);
+		if (!outcome.ok) throw new SdkError(SdkErrorCode.InvalidResult, `Invalid sampling/createMessage result: ${outcome.reason === "invalid" ? outcome.message : outcome.reason}`);
 		return outcome.value;
 	}
 	/**
@@ -28470,10 +32202,10 @@ var Server = class extends Protocol {
 		this._assertPushApiInServedEra("elicitation/create");
 		switch (params.mode ?? "form") {
 			case "url":
-				if (!this._clientCapabilities?.elicitation?.url) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, "Client does not support url elicitation.");
+				if (!this._clientCapabilities?.elicitation?.url) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support url elicitation.");
 				break;
 			case "form":
-				if (!this._clientCapabilities?.elicitation?.form) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, "Client does not support form elicitation.");
+				if (!this._clientCapabilities?.elicitation?.form) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support form elicitation.");
 				break;
 		}
 		return this._sendElicitationLeg(params, options);
@@ -28508,10 +32240,10 @@ var Server = class extends Protocol {
 				}, options);
 				if (validateAcceptedContent && result.action === "accept" && result.content && formParams.requestedSchema) try {
 					const validationResult = this._jsonSchemaValidator.getValidator(formParams.requestedSchema)(result.content);
-					if (!validationResult.valid) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Elicitation response content does not match requested schema: ${validationResult.errorMessage}`);
+					if (!validationResult.valid) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation response content does not match requested schema: ${validationResult.errorMessage}`);
 				} catch (error) {
 					if (error instanceof ProtocolError) throw error;
-					throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InternalError, `Error validating elicitation response: ${error instanceof Error ? error.message : String(error)}`);
+					throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Error validating elicitation response: ${error instanceof Error ? error.message : String(error)}`);
 				}
 				return result;
 			}
@@ -28531,7 +32263,7 @@ var Server = class extends Protocol {
 	* @returns A function that emits the completion notification when awaited.
 	*/
 	createElicitationCompletionNotifier(elicitationId, options) {
-		if (!this._clientCapabilities?.elicitation?.url) throw new src_DdvbAHrR_SdkError(src_DdvbAHrR_SdkErrorCode.CapabilityNotSupported, "Client does not support URL elicitation (required for notifications/elicitation/complete)");
+		if (!this._clientCapabilities?.elicitation?.url) throw new SdkError(SdkErrorCode.CapabilityNotSupported, "Client does not support URL elicitation (required for notifications/elicitation/complete)");
 		return () => this.notification({
 			method: "notifications/elicitation/complete",
 			params: { elicitationId }
@@ -28638,7 +32370,7 @@ function resolveMaxToolInputElements(value) {
 * });
 * ```
 */
-var mcp_oHn3ureC_McpServer = class {
+var mcp_CmoAeoeF_McpServer = class {
 	/**
 	* The underlying {@linkcode Server} instance, useful for advanced operations like sending notifications.
 	*/
@@ -28664,7 +32396,7 @@ var mcp_oHn3ureC_McpServer = class {
 		if (Object.hasOwn(this._toolInputSchemaJson, name)) return this._toolInputSchemaJson[name];
 		if (tool.inputSchema === void 0) return EMPTY_OBJECT_JSON_SCHEMA;
 		try {
-			const json = standardSchemaToJsonSchema(tool.inputSchema, "input");
+			const json = standardSchemaToJsonSchema(tool.inputSchema, "input", instanceLogger(this));
 			this._toolInputSchemaJson[name] = json;
 			return json;
 		} catch {
@@ -28672,11 +32404,13 @@ var mcp_oHn3ureC_McpServer = class {
 		}
 	}
 	constructor(serverInfo, options) {
+		setInstanceLogger(this, options?.logger);
 		this.server = new Server(serverInfo, options);
 		this._maxToolInputElements = resolveMaxToolInputElements(options?.maxToolInputElements);
 		if (options?.capabilities?.tools) this.setToolRequestHandlers();
 		if (options?.capabilities?.resources) this.setResourceRequestHandlers();
 		if (options?.capabilities?.prompts) this.setPromptRequestHandlers();
+		installServerExtensions(this, options?.extensions ?? []);
 	}
 	/**
 	* Attaches to the given transport, starts it, and starts listening for messages.
@@ -28745,27 +32479,28 @@ var mcp_oHn3ureC_McpServer = class {
 				name,
 				title: tool.title,
 				description: tool.description,
-				inputSchema: tool.inputSchema ? convertListedInputSchema(name, tool.inputSchema) : EMPTY_OBJECT_JSON_SCHEMA,
+				inputSchema: tool.inputSchema ? convertListedInputSchema(name, tool.inputSchema, instanceLogger(this)) : EMPTY_OBJECT_JSON_SCHEMA,
 				annotations: tool.annotations,
 				icons: tool.icons,
 				execution: tool.execution,
 				_meta: tool._meta
 			};
-			if (tool.outputSchema) toolDefinition.outputSchema = standardSchemaToJsonSchema(tool.outputSchema, "output");
+			if (tool.outputSchema) toolDefinition.outputSchema = standardSchemaToJsonSchema(tool.outputSchema, "output", instanceLogger(this));
 			return toolDefinition;
 		}) }));
 		this.server.setRequestHandler("tools/call", async (request, ctx) => {
 			const tool = this._registeredTools[request.params.name];
-			if (!tool) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} not found`);
-			if (!tool.enabled) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} disabled`);
+			if (!tool) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} not found`);
+			if (!tool.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} disabled`);
 			try {
 				const args = await this.validateToolInput(tool, request.params.arguments, request.params.name);
 				const result = await this.executeToolHandler(tool, args, ctx);
 				await this.validateToolOutput(tool, result, request.params.name);
 				if (isInputRequiredResult(result)) return result;
-				return this.server.projectCallToolResult(result, tool.outputSchemaJson);
+				const completed = withStructuredContentText(result);
+				return this.server.projectCallToolResult(completed, tool.outputSchemaJson);
 			} catch (error) {
-				if (error instanceof ProtocolError && error.code === src_DdvbAHrR_ProtocolErrorCode.UrlElicitationRequired) throw error;
+				if (error instanceof ProtocolError && error.code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired) throw error;
 				return this.createToolError(error instanceof Error ? error.message : String(error));
 			}
 		});
@@ -28790,10 +32525,10 @@ var mcp_oHn3ureC_McpServer = class {
 	* Validates tool input arguments against the tool's input schema.
 	*/
 	async validateToolInput(tool, args, toolName) {
-		if (this._maxToolInputElements !== void 0 && toolInputElementCount(args, this._maxToolInputElements) > this._maxToolInputElements) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid arguments for tool ${toolName}: arguments contain more than the maximum of ${this._maxToolInputElements} elements`);
+		if (this._maxToolInputElements !== void 0 && toolInputElementCount(args, this._maxToolInputElements) > this._maxToolInputElements) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid arguments for tool ${toolName}: arguments contain more than the maximum of ${this._maxToolInputElements} elements`);
 		if (!tool.inputSchema) return;
 		const parseResult = await validateStandardSchema(tool.inputSchema, args ?? {});
-		if (!parseResult.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${parseResult.error}`);
+		if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${parseResult.error}`);
 		return parseResult.data;
 	}
 	/**
@@ -28803,9 +32538,9 @@ var mcp_oHn3ureC_McpServer = class {
 		if (!tool.outputSchema) return;
 		if (isInputRequiredResult(result)) return;
 		if (result.isError) return;
-		if (result.structuredContent === void 0) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Output validation error: Tool ${toolName} has an output schema but no structured content was provided`);
+		if (result.structuredContent === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Output validation error: Tool ${toolName} has an output schema but no structured content was provided`);
 		const parseResult = await validateStandardSchema(tool.outputSchema, result.structuredContent);
-		if (!parseResult.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${parseResult.error}`);
+		if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${parseResult.error}`);
 	}
 	/**
 	* Executes a tool handler.
@@ -28826,15 +32561,15 @@ var mcp_oHn3ureC_McpServer = class {
 				case "ref/resource":
 					assertCompleteRequestResourceTemplate(request);
 					return this.handleResourceCompletion(request, request.params.ref);
-				default: throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid completion reference: ${request.params.ref}`);
+				default: throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid completion reference: ${request.params.ref}`);
 			}
 		});
 		this._completionHandlerInitialized = true;
 	}
 	async handlePromptCompletion(request, ref) {
 		const prompt = this._registeredPrompts[ref.name];
-		if (!prompt) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} not found`);
-		if (!prompt.enabled) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} disabled`);
+		if (!prompt) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} not found`);
+		if (!prompt.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} disabled`);
 		if (!prompt.argsSchema) return EMPTY_COMPLETION_RESULT;
 		const field = unwrapOptionalSchema(getSchemaShape(prompt.argsSchema)?.[request.params.argument.name]);
 		if (!isCompletable(field)) return EMPTY_COMPLETION_RESULT;
@@ -28846,7 +32581,7 @@ var mcp_oHn3ureC_McpServer = class {
 		const template = Object.values(this._registeredResourceTemplates).find((t) => t.resourceTemplate.uriTemplate.toString() === ref.uri);
 		if (!template) {
 			if (this._registeredResources[ref.uri]) return EMPTY_COMPLETION_RESULT;
-			throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Resource template ${request.params.ref.uri} not found`);
+			throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource template ${request.params.ref.uri} not found`);
 		}
 		const completer = template.resourceTemplate.completeCallback(request.params.argument.name);
 		if (!completer) return EMPTY_COMPLETION_RESULT;
@@ -28888,20 +32623,20 @@ var mcp_oHn3ureC_McpServer = class {
 			try {
 				uri = new URL(request.params.uri);
 			} catch {
-				throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Resource URI ${request.params.uri} is invalid`, {
+				throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource URI ${request.params.uri} is invalid`, {
 					uri: request.params.uri,
 					reason: "invalid_uri"
 				});
 			}
 			const resource = this._registeredResources[uri.toString()];
 			if (resource) {
-				if (!resource.enabled) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Resource ${uri} disabled`);
+				if (!resource.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource ${uri} disabled`);
 				return attachCacheHintFallback(await resource.readCallback(uri, ctx), resource.cacheHint);
 			}
 			for (const template of Object.values(this._registeredResourceTemplates)) {
 				const variables = template.resourceTemplate.uriTemplate.match(uri.toString());
 				if (variables) {
-					if (!template.enabled) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Resource template ${template.resourceTemplate.uriTemplate} disabled`);
+					if (!template.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource template ${template.resourceTemplate.uriTemplate} disabled`);
 					return attachCacheHintFallback(await template.readCallback(uri, variables, ctx), template.cacheHint);
 				}
 			}
@@ -28920,15 +32655,15 @@ var mcp_oHn3ureC_McpServer = class {
 				name,
 				title: prompt.title,
 				description: prompt.description,
-				arguments: prompt.argsSchema ? promptArgumentsFromStandardSchema(prompt.argsSchema) : void 0,
+				arguments: prompt.argsSchema ? promptArgumentsFromStandardSchema(prompt.argsSchema, instanceLogger(this)) : void 0,
 				icons: prompt.icons,
 				_meta: prompt._meta
 			};
 		}) }));
 		this.server.setRequestHandler("prompts/get", async (request, ctx) => {
 			const prompt = this._registeredPrompts[request.params.name];
-			if (!prompt) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} not found`);
-			if (!prompt.enabled) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} disabled`);
+			if (!prompt) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} not found`);
+			if (!prompt.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} disabled`);
 			return prompt.handler(request.params.arguments, ctx);
 		});
 		this._promptHandlersInitialized = true;
@@ -29075,16 +32810,17 @@ var mcp_oHn3ureC_McpServer = class {
 		return registeredPrompt;
 	}
 	_createRegisteredTool(name, title, description, inputSchema, outputSchema, annotations, icons, execution, scopeChallenge, _meta, handler) {
-		validateAndWarnToolName(name);
+		validateAndWarnToolName(name, instanceLogger(this));
 		let currentHandler = handler;
 		let outputSchemaJson;
+		const logger = instanceLogger(this);
 		const registeredTool = {
 			title,
 			description,
 			inputSchema,
 			outputSchema,
 			get outputSchemaJson() {
-				return outputSchemaJson ??= convertOutputSchemaJson(registeredTool.outputSchema);
+				return outputSchemaJson ??= convertOutputSchemaJson(registeredTool.outputSchema, logger);
 			},
 			set outputSchemaJson(value) {
 				outputSchemaJson = value;
@@ -29102,7 +32838,7 @@ var mcp_oHn3ureC_McpServer = class {
 			remove: () => registeredTool.update({ name: null }),
 			update: (updates) => {
 				if (updates.name !== void 0 && updates.name !== name) {
-					if (typeof updates.name === "string") validateAndWarnToolName(updates.name);
+					if (typeof updates.name === "string") validateAndWarnToolName(updates.name, instanceLogger(this));
 					delete this._registeredTools[name];
 					delete this._toolInputSchemaJson[name];
 					if (updates.name) {
@@ -29120,14 +32856,14 @@ var mcp_oHn3ureC_McpServer = class {
 					needsExecutorRegen = true;
 				}
 				if (updates.callback !== void 0) {
-					registeredTool.handler = updates.callback;
 					currentHandler = updates.callback;
+					registeredTool.handler = currentHandler;
 					needsExecutorRegen = true;
 				}
 				if (needsExecutorRegen) registeredTool.executor = createToolExecutor(registeredTool.inputSchema, currentHandler);
 				if (updates.outputSchema !== void 0) {
 					registeredTool.outputSchema = updates.outputSchema;
-					registeredTool.outputSchemaJson = convertOutputSchemaJson(updates.outputSchema);
+					registeredTool.outputSchemaJson = convertOutputSchemaJson(updates.outputSchema, instanceLogger(this));
 				}
 				if (updates.annotations !== void 0) registeredTool.annotations = updates.annotations;
 				if (updates.icons !== void 0) registeredTool.icons = updates.icons;
@@ -29232,6 +32968,16 @@ var ResourceTemplate = class {
 		return this._callbacks.complete?.[variable];
 	}
 };
+function withStructuredContentText(result) {
+	if (result.content !== void 0 || result.structuredContent === void 0 || TOOL_RESULT_FOREIGN_FAMILY_KEYS.some((key) => key in result)) return result;
+	return {
+		...result,
+		content: [{
+			type: "text",
+			text: JSON.stringify(result.structuredContent)
+		}]
+	};
+}
 /**
 * Creates an executor that invokes the handler with the appropriate arguments.
 * When `inputSchema` is defined, the handler is called with `(args, ctx)`.
@@ -29250,10 +32996,10 @@ const EMPTY_OBJECT_JSON_SCHEMA = {
 	properties: {}
 };
 /** Converts a tool's `inputSchema` for `tools/list` and warns on an invalid SEP-2243 `x-mcp-header` declaration. */
-function convertListedInputSchema(name, inputSchema) {
-	const json = standardSchemaToJsonSchema(inputSchema, "input");
-	const scan = src_DdvbAHrR_scanXMcpHeaderDeclarations(json);
-	if (!scan.valid) console.warn(`[mcp-sdk] tool '${name}' carries an invalid x-mcp-header declaration and will be excluded by conforming Streamable HTTP clients: ${scan.reason}`);
+function convertListedInputSchema(name, inputSchema, logger) {
+	const json = standardSchemaToJsonSchema(inputSchema, "input", logger);
+	const scan = scanXMcpHeaderDeclarations(json);
+	if (!scan.valid) logger.warn?.(`[mcp-sdk] tool '${name}' carries an invalid x-mcp-header declaration and will be excluded by conforming Streamable HTTP clients: ${scan.reason}`);
 	return json;
 }
 /**
@@ -29262,10 +33008,10 @@ function convertListedInputSchema(name, inputSchema) {
 * `tools/list` emits (and that the 2025 codec's `encodeResult('tools/list', …)` may wrap). A conversion
 * failure yields `undefined` so the failure surfaces where it always has (`tools/list`).
 */
-function convertOutputSchemaJson(outputSchema) {
+function convertOutputSchemaJson(outputSchema, logger) {
 	if (outputSchema === void 0) return void 0;
 	try {
-		return standardSchemaToJsonSchema(outputSchema, "output");
+		return standardSchemaToJsonSchema(outputSchema, "output", logger);
 	} catch {
 		return;
 	}
@@ -29279,7 +33025,7 @@ function createPromptHandler(name, argsSchema, callback) {
 		const typedCallback = callback;
 		return async (args, ctx) => {
 			const parseResult = await validateStandardSchema(argsSchema, args ?? {});
-			if (!parseResult.success) throw new ProtocolError(src_DdvbAHrR_ProtocolErrorCode.InvalidParams, `Invalid arguments for prompt ${name}: ${parseResult.error}`);
+			if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid arguments for prompt ${name}: ${parseResult.error}`);
 			return typedCallback(parseResult.data, ctx);
 		};
 	} else {
@@ -29317,2644 +33063,7 @@ function unwrapOptionalSchema(schema) {
 
 //#endregion
 
-//# sourceMappingURL=mcp-oHn3ureC.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/listenRouter-Bartj63y.mjs
-
-
-
-//#region src/server/serverEventBus.ts
-/**
-* A `ServerEventBus` backed by an in-process listener set.
-*
-* `publish()` delivers synchronously to the live listener set (a listener
-* unsubscribing itself mid-dispatch is safe; the entry's listen-router
-* listeners never unsubscribe peers). A throwing listener does not stop
-* delivery to the others.
-*/
-var listenRouter_Bartj63y_InMemoryServerEventBus = class {
-	_listeners = /* @__PURE__ */ new Set();
-	/**
-	* @param onerror - Optional callback for errors thrown by listeners
-	*   during dispatch.
-	*/
-	constructor(onerror) {
-		this.onerror = onerror;
-	}
-	publish(event) {
-		for (const listener of this._listeners) try {
-			listener(event);
-		} catch (error) {
-			this.onerror?.(error instanceof Error ? error : new Error(String(error)));
-		}
-	}
-	subscribe(listener) {
-		this._listeners.add(listener);
-		let live = true;
-		return () => {
-			if (!live) return;
-			live = false;
-			this._listeners.delete(listener);
-		};
-	}
-	/** The number of currently registered listeners (test/introspection only — the routers track capacity via their own open-subscription set). */
-	get listenerCount() {
-		return this._listeners.size;
-	}
-};
-/** Build a {@linkcode ServerNotifier} over a bus. */
-function listenRouter_Bartj63y_createServerNotifier(bus) {
-	return {
-		toolsChanged: () => bus.publish({ kind: "tools_list_changed" }),
-		promptsChanged: () => bus.publish({ kind: "prompts_list_changed" }),
-		resourcesChanged: () => bus.publish({ kind: "resources_list_changed" }),
-		resourceUpdated: (uri) => bus.publish({
-			kind: "resource_updated",
-			uri
-		})
-	};
-}
-/**
-* Whether a `subscriptions/listen` filter accepts a given change event.
-*
-* Pure: no I/O, no mutation. The filter governs ONLY the four
-* subscription-gated change types — non-gated notifications never reach the
-* bus and are not modeled here.
-*
-* `resource_updated` matches only when `resourceSubscriptions` is present and
-* contains the event's URI exactly (per the spec: "for these resource URIs").
-*/
-function listenFilterAccepts(filter, event) {
-	switch (event.kind) {
-		case "tools_list_changed": return filter.toolsListChanged === true;
-		case "prompts_list_changed": return filter.promptsListChanged === true;
-		case "resources_list_changed": return filter.resourcesListChanged === true;
-		case "resource_updated": return filter.resourceSubscriptions !== void 0 && filter.resourceSubscriptions.includes(event.uri);
-	}
-}
-/**
-* The honored subset of a requested filter: keeps only the fields the client
-* explicitly opted in to (drops `false` and absent fields), narrowed against
-* the server's declared capabilities when supplied. The serving entry sends
-* this back in `notifications/subscriptions/acknowledged` so the ack reflects
-* what the server can actually deliver.
-*
-* - `toolsListChanged` is honored only when `capabilities.tools.listChanged`
-*   is advertised; likewise `promptsListChanged` / `resourcesListChanged`.
-* - `resourceSubscriptions` is honored only when
-*   `capabilities.resources.subscribe` is advertised.
-*
-* `capabilities` is optional on this pure helper for test convenience only —
-* both wired routers REQUIRE capabilities at the call site (the HTTP router's
-* `serve()` takes a required parameter; `StdioListenRouter.serve()` throws
-* before `setServerCapabilities()` was called), so the fail-open
-* `undefined → honor everything` branch is never reachable on a wired entry.
-*/
-function honoredSubset(requested, capabilities) {
-	const honored = {};
-	const allow = (bit) => capabilities === void 0 || bit === true;
-	if (requested.toolsListChanged === true && allow(capabilities?.tools?.listChanged)) honored.toolsListChanged = true;
-	if (requested.promptsListChanged === true && allow(capabilities?.prompts?.listChanged)) honored.promptsListChanged = true;
-	if (requested.resourcesListChanged === true && allow(capabilities?.resources?.listChanged)) honored.resourcesListChanged = true;
-	if (requested.resourceSubscriptions !== void 0 && requested.resourceSubscriptions.length > 0 && allow(capabilities?.resources?.subscribe)) honored.resourceSubscriptions = [...requested.resourceSubscriptions];
-	return honored;
-}
-/** Map a {@linkcode ServerEvent} onto its wire notification `{method, params}`. */
-function serverEventToNotification(event) {
-	switch (event.kind) {
-		case "tools_list_changed": return {
-			method: "notifications/tools/list_changed",
-			...event.params !== void 0 && { params: event.params }
-		};
-		case "prompts_list_changed": return {
-			method: "notifications/prompts/list_changed",
-			...event.params !== void 0 && { params: event.params }
-		};
-		case "resources_list_changed": return {
-			method: "notifications/resources/list_changed",
-			...event.params !== void 0 && { params: event.params }
-		};
-		case "resource_updated": return {
-			method: "notifications/resources/updated",
-			params: {
-				...event.params,
-				uri: event.uri
-			}
-		};
-	}
-}
-
-//#endregion
-//#region src/server/listenRouter.ts
-/** Default capacity guard: refuse a new subscription when this many are already open. */
-const listenRouter_Bartj63y_DEFAULT_MAX_SUBSCRIPTIONS = 1024;
-function jsonRpcError(id, code, message) {
-	return Response.json({
-		jsonrpc: "2.0",
-		error: {
-			code,
-			message
-		},
-		id
-	}, { status: 200 });
-}
-/** Stamp the subscription id onto a notification's `_meta`. Non-mutating. */
-function stampSubscriptionId(notification, subscriptionId) {
-	return {
-		method: notification.method,
-		params: {
-			...notification.params,
-			_meta: {
-				...notification.params?._meta,
-				[SUBSCRIPTION_ID_META_KEY]: subscriptionId
-			}
-		}
-	};
-}
-/**
-* Read the requested filter off a `subscriptions/listen` request body.
-* Returns the validated filter, or `undefined` when `params.notifications`
-* is absent or fails the schema (the caller answers `-32602` — the spec
-* marks `notifications` REQUIRED on the listen request).
-*/
-function parseListenFilter(message) {
-	const outcome = codecForVersion(MODERN_WIRE_REVISION).validateRequest("subscriptions/listen", message);
-	return outcome.ok ? outcome.value.params?.notifications : void 0;
-}
-function listenRouter_Bartj63y_createListenRouter(options) {
-	const { bus, onerror } = options;
-	const maxSubscriptions = options.maxSubscriptions ?? listenRouter_Bartj63y_DEFAULT_MAX_SUBSCRIPTIONS;
-	const keepAliveMs = options.keepAliveMs ?? DEFAULT_SSE_KEEP_ALIVE_MS;
-	const open = /* @__PURE__ */ new Set();
-	function serve(message, signal, capabilities, serverInfo) {
-		if (open.size >= maxSubscriptions) {
-			onerror?.(/* @__PURE__ */ new Error(`subscriptions/listen refused: subscription limit reached (${maxSubscriptions})`));
-			return jsonRpcError(message.id, -32603, "Subscription limit reached");
-		}
-		const filter = parseListenFilter(message);
-		if (filter === void 0) return jsonRpcError(message.id, -32602, "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter");
-		const honored = honoredSubset(filter, capabilities);
-		const subscriptionId = message.id;
-		const encoder = new TextEncoder();
-		let controller;
-		let closed = false;
-		let unsubscribe;
-		let keepAliveTimer;
-		let abortCleanup;
-		const writeFrame = (frame) => {
-			if (closed) return;
-			try {
-				controller.enqueue(encoder.encode(frame));
-			} catch (error) {
-				onerror?.(error instanceof Error ? error : new Error(String(error)));
-			}
-		};
-		const writeNotification = (method, params) => {
-			writeFrame(`event: message\ndata: ${JSON.stringify({
-				jsonrpc: "2.0",
-				method,
-				params
-			})}\n\n`);
-		};
-		const teardown = (graceful) => {
-			if (closed) return;
-			if (graceful) writeFrame(`event: message\ndata: ${JSON.stringify({
-				jsonrpc: "2.0",
-				id: subscriptionId,
-				result: {
-					resultType: "complete",
-					_meta: {
-						[SUBSCRIPTION_ID_META_KEY]: subscriptionId,
-						[SERVER_INFO_META_KEY]: serverInfo
-					}
-				}
-			})}\n\n`);
-			closed = true;
-			try {
-				unsubscribe?.();
-			} catch (error) {
-				onerror?.(error instanceof Error ? error : new Error(String(error)));
-			}
-			if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-			abortCleanup?.();
-			open.delete(teardown);
-			try {
-				controller.close();
-			} catch {}
-		};
-		const readable = new ReadableStream({
-			start(streamController) {
-				controller = streamController;
-				const ack = stampSubscriptionId({
-					method: "notifications/subscriptions/acknowledged",
-					params: { notifications: honored }
-				}, subscriptionId);
-				writeNotification(ack.method, ack.params);
-				if (Object.keys(honored).length === 0) {
-					teardown(true);
-					return;
-				}
-				unsubscribe = bus.subscribe((event) => {
-					if (closed || !listenFilterAccepts(honored, event)) return;
-					const note = stampSubscriptionId(serverEventToNotification(event), subscriptionId);
-					writeNotification(note.method, note.params);
-				});
-				keepAliveTimer = armSseKeepAlive(keepAliveMs, () => writeFrame(": keepalive\n\n"));
-				open.add(teardown);
-			},
-			cancel() {
-				teardown(false);
-			}
-		});
-		if (signal !== void 0) if (signal.aborted) teardown(false);
-		else {
-			const onAbort = () => teardown(false);
-			signal.addEventListener("abort", onAbort, { once: true });
-			abortCleanup = () => signal.removeEventListener("abort", onAbort);
-		}
-		return new Response(readable, {
-			status: 200,
-			headers: {
-				"Content-Type": "text/event-stream",
-				"Cache-Control": "no-cache, no-transform",
-				Connection: "keep-alive",
-				"X-Accel-Buffering": "no"
-			}
-		});
-	}
-	return {
-		serve,
-		closeAll() {
-			for (const teardown of open) teardown(true);
-		},
-		get openCount() {
-			return open.size;
-		}
-	};
-}
-const CHANGE_NOTIFICATION_METHODS = new Set([
-	"notifications/tools/list_changed",
-	"notifications/prompts/list_changed",
-	"notifications/resources/list_changed",
-	"notifications/resources/updated"
-]);
-/**
-* Per-connection listen state for the stdio entry. One instance is held by
-* `serveStdio` for the connection lifetime; it routes inbound
-* `subscriptions/listen` / `notifications/cancelled` and rewrites outbound
-* change notifications onto the active subscriptions. No bus — the long-lived
-* pinned instance's existing `send*ListChanged()` calls feed straight into
-* `routeOutbound()`.
-*/
-var listenRouter_Bartj63y_StdioListenRouter = class {
-	/** Active subscriptions, keyed by the listen request's JSON-RPC id verbatim. */
-	_subs = /* @__PURE__ */ new Map();
-	/**
-	* The serving instance's declared capabilities. Filled in by the entry
-	* once the modern instance is constructed (the router is created before
-	* the instance exists), so the acknowledged filter is narrowed against
-	* what the server can actually deliver.
-	*/
-	_serverCapabilities;
-	/**
-	* The serving instance's identity, stamped onto the graceful-close
-	* results' `_meta` (the spec's `SubscriptionsListenResultMetaObject` extends
-	* `ResultMetaObject`). Handed over together with the capabilities.
-	*/
-	_serverInfo;
-	constructor(_maxSubscriptions = listenRouter_Bartj63y_DEFAULT_MAX_SUBSCRIPTIONS, serverCapabilities, serverInfo) {
-		this._maxSubscriptions = _maxSubscriptions;
-		this._serverCapabilities = serverCapabilities;
-		this._serverInfo = serverInfo;
-	}
-	/**
-	* Record the serving instance's declared capabilities and identity once
-	* it has been constructed. Called by `serveStdio`'s connect path;
-	* subsequent `serve()` calls narrow the honored filter against the
-	* capabilities, and `teardownAll()` stamps the identity.
-	*/
-	setServerCapabilities(capabilities, serverInfo) {
-		this._serverCapabilities = capabilities;
-		if (serverInfo !== void 0) this._serverInfo = serverInfo;
-	}
-	/** Whether `id` is an active listen subscription on this connection. */
-	has(id) {
-		return this._subs.has(id);
-	}
-	/**
-	* Serve one inbound `subscriptions/listen` request: registers the
-	* subscription and returns the stamped acknowledged notification (or, on
-	* capacity / params rejection, the in-band JSON-RPC error response).
-	*
-	* @throws when called before {@linkcode setServerCapabilities} (or the
-	* constructor) has supplied the serving instance's capabilities. Honoring a
-	* filter without knowing the server's advertised capabilities would fail
-	* open (deliver unadvertised types); the entry guarantees capabilities are
-	* set before any listen request is routed here.
-	*/
-	serve(message) {
-		if (this._serverCapabilities === void 0) throw new Error("StdioListenRouter.serve() called before setServerCapabilities(); refusing to honor a filter without capabilities");
-		if (this._subs.size >= this._maxSubscriptions) return {
-			jsonrpc: "2.0",
-			id: message.id,
-			error: {
-				code: -32603,
-				message: "Subscription limit reached"
-			}
-		};
-		const filter = parseListenFilter(message);
-		if (filter === void 0) return {
-			jsonrpc: "2.0",
-			id: message.id,
-			error: {
-				code: -32602,
-				message: "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter"
-			}
-		};
-		const honored = honoredSubset(filter, this._serverCapabilities);
-		this._subs.set(message.id, honored);
-		return stampSubscriptionId({
-			method: "notifications/subscriptions/acknowledged",
-			params: { notifications: honored }
-		}, message.id);
-	}
-	/**
-	* Tear down one subscription (inbound `notifications/cancelled`). Returns
-	* `true` when a subscription was removed. After this call NOTHING further
-	* is delivered for that subscription id (the post-cancel hardening).
-	*/
-	cancel(id) {
-		return this._subs.delete(id);
-	}
-	/**
-	* Route an outbound notification through the active subscriptions.
-	*
-	* - For a subscription-gated change notification, returns one stamped copy
-	*   per subscription that opted in to it (an empty array means it is
-	*   dropped — the modern era never delivers an un-requested change type).
-	* - For any other outbound message, returns `'passthrough'` (the entry
-	*   forwards it as-is).
-	*/
-	routeOutbound(message) {
-		if (!CHANGE_NOTIFICATION_METHODS.has(message.method)) return "passthrough";
-		const uriParam = message.params?.["uri"];
-		const uri = typeof uriParam === "string" ? uriParam : void 0;
-		const event = notificationToServerEvent(message.method, uri);
-		const out = [];
-		for (const [subscriptionId, filter] of this._subs) if (listenFilterAccepts(filter, event)) out.push(stampSubscriptionId({
-			method: message.method,
-			params: message.params ?? {}
-		}, subscriptionId));
-		return out;
-	}
-	/**
-	* Server-side graceful teardown of every active subscription: returns the
-	* empty `subscriptions/listen` JSON-RPC result for each subscription id —
-	* the spec's graceful-close signal, `_meta` carrying the subscription id
-	* and the serving instance's identity — for the entry to emit before
-	* closing the wire. Clears the set so nothing further is delivered.
-	*/
-	teardownAll() {
-		const out = [];
-		for (const id of this._subs.keys()) out.push({
-			jsonrpc: "2.0",
-			id,
-			result: {
-				resultType: "complete",
-				_meta: {
-					[SUBSCRIPTION_ID_META_KEY]: id,
-					...this._serverInfo !== void 0 && { [SERVER_INFO_META_KEY]: this._serverInfo }
-				}
-			}
-		});
-		this._subs.clear();
-		return out;
-	}
-};
-function notificationToServerEvent(method, uri) {
-	switch (method) {
-		case "notifications/tools/list_changed": return { kind: "tools_list_changed" };
-		case "notifications/prompts/list_changed": return { kind: "prompts_list_changed" };
-		case "notifications/resources/list_changed": return { kind: "resources_list_changed" };
-		default: return {
-			kind: "resource_updated",
-			uri: uri ?? ""
-		};
-	}
-}
-
-//#endregion
-
-//# sourceMappingURL=listenRouter-Bartj63y.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
-
-
-
-
-
-//#region src/server/stdio.ts
-/**
-* Marks a stdout `'error'` listener that a closed transport left attached purely to
-* swallow late write failures (see {@link StdioServerTransport.close}). A fresh
-* transport taking over the same stream removes listeners carrying this tag in
-* `start()`, so repeated create→close cycles on the process-global `process.stdout`
-* don't accumulate listeners.
-*/
-const swallowsErrorsAfterClose = Symbol("swallowsErrorsAfterClose");
-/**
-* Server transport for stdio: this communicates with an MCP client by reading from the current process' `stdin` and writing to `stdout`.
-*
-* This transport is only available in Node.js environments.
-*
-* When the client closes its end of the pipe (stdin reaches end-of-file), the transport
-* closes itself and fires `onclose`, per the MCP stdio binding's guidance that servers
-* should exit promptly when their standard input is closed. A server that holds no other
-* keep-alive handles will then exit naturally. Requests still in flight when stdin ends are
-* aborted and not answered; a client that expects responses keeps stdin open until it has
-* read them.
-*
-* @example
-* ```ts source="./stdio.examples.ts#StdioServerTransport_basicUsage"
-* const server = new McpServer({ name: 'my-server', version: '1.0.0' });
-* const transport = new StdioServerTransport();
-* await server.connect(transport);
-* ```
-*/
-var StdioServerTransport = class {
-	_readBuffer;
-	_started = false;
-	_closed = false;
-	constructor(_stdin = external_node_process_namespaceObject.stdin, _stdout = external_node_process_namespaceObject.stdout, options) {
-		this._stdin = _stdin;
-		this._stdout = _stdout;
-		this._readBuffer = new ReadBuffer({ maxBufferSize: options?.maxBufferSize });
-	}
-	onclose;
-	onerror;
-	onmessage;
-	_ondata = (chunk) => {
-		try {
-			this._readBuffer.append(chunk);
-			this.processReadBuffer();
-		} catch (error) {
-			this.onerror?.(error);
-			this.close().catch(() => {});
-		}
-	};
-	_onerror = (error) => {
-		this.onerror?.(error);
-	};
-	_onstdouterror = (error) => {
-		if (this._closed) return;
-		this.onerror?.(error);
-		this.close().catch(() => {});
-	};
-	_onstdinclose = () => {
-		this.close().catch(() => {});
-	};
-	/**
-	* Starts listening for messages on `stdin`.
-	*/
-	async start() {
-		if (this._started) throw new Error("StdioServerTransport already started! If using Server class, note that connect() calls start() automatically.");
-		this._started = true;
-		for (const listener of this._stdout.listeners("error")) if (listener[swallowsErrorsAfterClose]) this._stdout.off("error", listener);
-		if (this._stdin.readableEnded || this._stdin.destroyed) setImmediate(this._onstdinclose);
-		this._stdin.on("data", this._ondata);
-		this._stdin.on("error", this._onerror);
-		this._stdin.on("end", this._onstdinclose);
-		this._stdin.on("close", this._onstdinclose);
-		this._stdout.on("error", this._onstdouterror);
-	}
-	processReadBuffer() {
-		while (true) try {
-			const message = this._readBuffer.readMessage();
-			if (message === null) break;
-			this.onmessage?.(message);
-		} catch (error) {
-			this.onerror?.(error);
-		}
-	}
-	async close() {
-		if (this._closed) return;
-		this._closed = true;
-		this._stdin.off("data", this._ondata);
-		this._stdin.off("error", this._onerror);
-		this._stdin.off("end", this._onstdinclose);
-		this._stdin.off("close", this._onstdinclose);
-		this._onstdouterror[swallowsErrorsAfterClose] = true;
-		if (this._stdin.listenerCount("data") === 0) this._stdin.pause();
-		this._readBuffer.clear();
-		this.onclose?.();
-	}
-	send(message) {
-		if (this._closed) return Promise.reject(/* @__PURE__ */ new Error("StdioServerTransport is closed"));
-		return new Promise((resolve, reject) => {
-			const json = serializeMessage(message);
-			let settled = false;
-			const onError = (error) => {
-				if (settled) return;
-				settled = true;
-				this._stdout.off("error", onError);
-				this._stdout.off("drain", onDrain);
-				reject(error);
-			};
-			const onDrain = () => {
-				if (settled) return;
-				settled = true;
-				this._stdout.off("error", onError);
-				this._stdout.off("drain", onDrain);
-				resolve();
-			};
-			this._stdout.once("error", onError);
-			if (this._stdout.write(json)) {
-				if (settled) return;
-				settled = true;
-				this._stdout.off("error", onError);
-				resolve();
-			} else if (!settled) this._stdout.once("drain", onDrain);
-		});
-	}
-};
-
-//#endregion
-//#region src/server/serveStdio.ts
-/**
-* How long the probe-discard path waits for the probe instance to answer the
-* requests it was delivered before closing it. The wait normally settles as
-* soon as the DiscoverResult is handed to the wire (or immediately, when a
-* delivered cancellation already settled the probe); the bound is a backstop
-* so no edge can ever hold the connection's inbound pump indefinitely behind
-* the discard.
-*/
-const DISCARD_ANSWER_TIMEOUT_MS = 3e3;
-/**
-* The transport a pinned instance is connected to: a thin channel that writes
-* through to the entry-owned wire transport and receives the messages the
-* entry forwards. The wire transport itself is never handed to an instance —
-* that is what lets the entry discard an optimistic probe instance (close the
-* channel) without tearing down the connection.
-*/
-var StdioConnectionChannel = class {
-	onclose;
-	onerror;
-	onmessage;
-	_closed = false;
-	/** Request ids the entry delivered to the instance that the instance has not yet answered. */
-	_pendingRequests = /* @__PURE__ */ new Set();
-	_drainWaiters = [];
-	constructor(_wire, _onInstanceClose, _outboundIntercept) {
-		this._wire = _wire;
-		this._onInstanceClose = _onInstanceClose;
-		this._outboundIntercept = _outboundIntercept;
-	}
-	async start() {}
-	async send(message, options) {
-		if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
-			const { id } = message;
-			if (id !== void 0) this._settle(id);
-		}
-		if (this._closed) return;
-		if (this._outboundIntercept?.(message) === "handled") return;
-		return this._wire.send(message, options);
-	}
-	setProtocolVersion = (version) => {
-		this._wire.setProtocolVersion?.(version);
-	};
-	/** Forwards one inbound message to the connected instance. */
-	deliver(message, extra) {
-		if (this._closed) return;
-		if (isJSONRPCRequest(message)) this._pendingRequests.add(message.id);
-		else if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
-			const cancelledId = message.params?.requestId;
-			if (cancelledId !== void 0) this._settle(cancelledId);
-		}
-		this.onmessage?.(message, extra);
-	}
-	/**
-	* Resolves once every request delivered to the instance has been answered
-	* through {@linkcode send}, settled by a delivered cancellation, or the
-	* channel has been closed and nothing further can be answered. The wait is
-	* bounded by `timeoutMs` as a backstop so no edge can hold the caller
-	* indefinitely; resolves `false` only when the bound elapsed with requests
-	* still unanswered. Used by the probe-discard path so a probe request the
-	* entry accepted is never silently dropped.
-	*/
-	async whenRequestsAnswered(timeoutMs) {
-		if (this._closed || this._pendingRequests.size === 0) return true;
-		return await new Promise((resolve) => {
-			const waiter = () => {
-				clearTimeout(timer);
-				resolve(true);
-			};
-			const timer = setTimeout(() => {
-				this._drainWaiters = this._drainWaiters.filter((pending) => pending !== waiter);
-				resolve(false);
-			}, timeoutMs);
-			this._drainWaiters.push(waiter);
-		});
-	}
-	async close() {
-		if (this._closed) return;
-		this._closed = true;
-		this._pendingRequests.clear();
-		this._releaseDrainWaiters();
-		try {
-			this._onInstanceClose();
-		} finally {
-			this.onclose?.();
-		}
-	}
-	_settle(id) {
-		this._pendingRequests.delete(id);
-		if (this._pendingRequests.size === 0) this._releaseDrainWaiters();
-	}
-	_releaseDrainWaiters() {
-		const waiters = this._drainWaiters;
-		this._drainWaiters = [];
-		for (const waiter of waiters) waiter();
-	}
-};
-/**
-* Classifies one message of the opening exchange with the same body-primary
-* rules the HTTP entry applies per request: `initialize` is the legacy
-* handshake unless it carries a valid modern envelope claim; a present claim
-* is validated (never silently ignored); a claim-less message is 2025-era
-* traffic. There is no header layer on stdio, so the body is the only signal.
-*/
-function classifyOpeningMessage(message) {
-	const params = message.params;
-	if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
-		const requestedVersion = params !== null && typeof params === "object" && typeof params.protocolVersion === "string" ? params.protocolVersion : void 0;
-		return {
-			kind: "legacy",
-			reason: "initialize",
-			...requestedVersion !== void 0 && { requestedVersion }
-		};
-	}
-	if (!hasEnvelopeClaim(params)) return {
-		kind: "legacy",
-		reason: "no-claim"
-	};
-	const meta = requestMetaOf(params);
-	const firstIssue = (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0];
-	if (firstIssue !== void 0) return {
-		kind: "invalid-envelope",
-		issue: firstIssue
-	};
-	const claimedVersion = envelopeClaimVersion(params);
-	if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
-		kind: "unsupported-revision",
-		requested: claimedVersion ?? "unknown"
-	};
-	return {
-		kind: "modern",
-		revision: claimedVersion,
-		classification: {
-			era: "modern",
-			revision: claimedVersion
-		}
-	};
-}
-/**
-* Serves MCP over stdio from a server factory, owning the era decision for
-* the connection: the opening exchange selects the era, ONE instance from the
-* factory is pinned for the connection lifetime, and everything after passes
-* straight through to it. See the module documentation for the opening rules.
-*
-* ```ts
-* import { serveStdio } from '@modelcontextprotocol/server/stdio';
-*
-* serveStdio(() => {
-*     const server = new McpServer({ name: 'my-server', version: '1.0.0' }, { capabilities: { tools: {} } });
-*     // register tools/resources/prompts once — the same factory serves both eras
-*     return server;
-* });
-* ```
-*/
-function serveStdio(factory, options = {}) {
-	const legacyMode = options.legacy ?? "serve";
-	const wire = options.transport ?? new StdioServerTransport();
-	let state = { phase: "opening" };
-	/** Channel currently being discarded (its close must not tear the connection down). */
-	let discarding;
-	let closing = false;
-	/**
-	* Whether the connection has been torn down (`handle.close()` or the wire
-	* closing). The opening arms re-check this after every await: a close can
-	* race factory construction, and the continuation must neither resurrect
-	* the connection state nor keep a late-resolved instance around.
-	*/
-	const isTornDown = () => closing || state.phase === "closed";
-	const reportError = (error) => {
-		try {
-			options.onerror?.(error);
-		} catch {}
-	};
-	const writeErrorResponse = (id, code, message, data) => wire.send({
-		jsonrpc: "2.0",
-		id,
-		error: {
-			code,
-			message,
-			...data !== void 0 && { data }
-		}
-	}).catch((error) => reportError(toError(error)));
-	/**
-	* Entry-handled `subscriptions/listen` for this connection: holds the
-	* active subscriptions, serves inbound listen / cancelled-of-listen
-	* before the pinned instance is consulted, and rewrites the instance's
-	* outbound change notifications onto the active subscriptions. Only
-	* consulted on a modern-pinned connection — on a legacy connection
-	* change notifications pass straight through (the 2025 unsolicited
-	* delivery model is unchanged).
-	*/
-	const listenRouter = new StdioListenRouter(options.maxSubscriptions ?? DEFAULT_MAX_SUBSCRIPTIONS);
-	/** Outbound intercept installed on a modern instance's channel. */
-	const modernOutboundIntercept = (message) => {
-		if (!isJSONRPCNotification(message)) return void 0;
-		const routed = listenRouter.routeOutbound(message);
-		if (routed === "passthrough") return void 0;
-		for (const stamped of routed) wire.send({
-			jsonrpc: "2.0",
-			...stamped
-		}).catch((error) => reportError(toError(error)));
-		return "handled";
-	};
-	/**
-	* Entry-handled inbound listen routing for a modern-pinned connection.
-	* Returns `true` when the message was served at the entry and must NOT
-	* be delivered to the pinned instance.
-	*/
-	const tryServeListen = async (message) => {
-		if (isJSONRPCRequest(message) && message.method === "subscriptions/listen") {
-			const meta = requestMetaOf(message.params);
-			const issue = hasEnvelopeClaim(message.params) ? (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0] : {
-				key: "_meta",
-				problem: "the per-request envelope is required on protocol revision 2026-07-28"
-			};
-			const claimedVersion = envelopeClaimVersion(message.params);
-			let reply;
-			if (issue !== void 0) reply = {
-				jsonrpc: "2.0",
-				id: message.id,
-				error: {
-					code: -32602,
-					message: `Invalid _meta envelope: ${issue.key}: ${issue.problem}`
-				}
-			};
-			else if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) {
-				const error = new UnsupportedProtocolVersionError({
-					supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
-					requested: claimedVersion ?? "unknown"
-				});
-				reply = {
-					jsonrpc: "2.0",
-					id: message.id,
-					error: {
-						code: error.code,
-						message: error.message,
-						data: error.data
-					}
-				};
-			} else reply = listenRouter.serve(message);
-			await wire.send("error" in reply ? reply : {
-				jsonrpc: "2.0",
-				method: reply.method,
-				params: reply.params
-			}).catch((error) => reportError(toError(error)));
-			return true;
-		}
-		if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
-			const cancelledId = message.params?.requestId;
-			if (cancelledId !== void 0 && listenRouter.cancel(cancelledId)) return true;
-		}
-		return false;
-	};
-	/** Answers a 2025-era request the entry will not serve (the modern-only rejection cells). */
-	const answerLegacyRejection = (request, reason, requestedVersion) => {
-		const rejection = modernOnlyStrictRejection({
-			kind: "legacy",
-			reason,
-			...requestedVersion !== void 0 && { requestedVersion }
-		}, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
-		if (rejection === void 0) return Promise.resolve();
-		reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only stdio connection (${rejection.cell}): ${rejection.message}`));
-		return writeErrorResponse(request.id, rejection.code, rejection.message, rejection.data);
-	};
-	const onInstanceClosed = (channel) => {
-		if (closing || channel === discarding) return;
-		closeAll();
-	};
-	const connectInstance = async (era, revision) => {
-		const product = await factory({ era });
-		const server = product instanceof McpServer ? product.server : product;
-		if (era === "modern") {
-			setNegotiatedProtocolVersion(server, revision);
-			installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
-			listenRouter.setServerCapabilities(server.getCapabilities(), serverIdentityOf(server));
-		}
-		const channel = new StdioConnectionChannel(wire, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
-		await product.connect(channel);
-		return {
-			product,
-			channel
-		};
-	};
-	/** Closes an instance whose factory resolved only after the connection was torn down. */
-	const disposeLateInstance = (instance) => instance.product.close().catch((error) => reportError(toError(error)));
-	const discardProbeInstance = async (instance) => {
-		discarding = instance.channel;
-		try {
-			if (!await instance.channel.whenRequestsAnswered(DISCARD_ANSWER_TIMEOUT_MS)) reportError(/* @__PURE__ */ new Error(`Discarded the probe instance with requests still unanswered after ${DISCARD_ANSWER_TIMEOUT_MS}ms; continuing with the fallback`));
-			await instance.product.close();
-		} catch (error) {
-			reportError(toError(error));
-		} finally {
-			discarding = void 0;
-		}
-	};
-	const processMessage = async (message) => {
-		if (state.phase === "closed") return;
-		if (state.phase === "pinned") {
-			if (state.era === "modern" && isJSONRPCRequest(message) && message.method === "initialize" && !carriesValidModernEnvelopeClaim(message.params)) {
-				await answerLegacyRejection(message, "initialize", message.params !== null && typeof message.params === "object" && typeof message.params.protocolVersion === "string" ? message.params.protocolVersion : void 0);
-				return;
-			}
-			if (state.era === "modern" && await tryServeListen(message)) return;
-			if (isTornDown()) return;
-			state.instance.channel.deliver(message);
-			return;
-		}
-		if (!isJSONRPCRequest(message) && !isJSONRPCNotification(message)) {
-			reportError(/* @__PURE__ */ new Error("Discarded a JSON-RPC response received before the connection negotiated an era"));
-			return;
-		}
-		const opening = classifyOpeningMessage(message);
-		switch (opening.kind) {
-			case "invalid-envelope": {
-				const detail = `Invalid _meta envelope for protocol revision 2026-07-28: ${opening.issue.key}: ${opening.issue.problem}`;
-				if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InvalidParams, detail, { envelope: opening.issue });
-				else reportError(/* @__PURE__ */ new Error(`Discarded a notification with a malformed envelope: ${detail}`));
-				return;
-			}
-			case "unsupported-revision":
-				if (isJSONRPCRequest(message)) {
-					const error = new UnsupportedProtocolVersionError({
-						supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
-						requested: opening.requested
-					});
-					reportError(error);
-					await writeErrorResponse(message.id, error.code, error.message, error.data);
-				} else reportError(/* @__PURE__ */ new Error(`Discarded a notification claiming unsupported protocol revision ${opening.requested}`));
-				return;
-			case "modern":
-				if (isJSONRPCRequest(message) && message.method === "server/discover") {
-					if (state.phase === "probe") {
-						state.instance.channel.deliver(message, { classification: opening.classification });
-						return;
-					}
-					const instance = await connectInstance("modern", opening.revision);
-					if (isTornDown()) {
-						await disposeLateInstance(instance);
-						return;
-					}
-					state = {
-						phase: "probe",
-						instance
-					};
-					instance.channel.deliver(message, { classification: opening.classification });
-					return;
-				}
-				if (state.phase === "probe") {
-					if (isJSONRPCNotification(message)) {
-						state.instance.channel.deliver(message, { classification: opening.classification });
-						return;
-					}
-					state = {
-						phase: "pinned",
-						era: "modern",
-						instance: state.instance
-					};
-				} else {
-					const instance = await connectInstance("modern", opening.revision);
-					if (isTornDown()) {
-						await disposeLateInstance(instance);
-						return;
-					}
-					state = {
-						phase: "pinned",
-						era: "modern",
-						instance
-					};
-				}
-				if (await tryServeListen(message)) return;
-				if (isTornDown()) return;
-				state.instance.channel.deliver(message, { classification: opening.classification });
-				return;
-			case "legacy": {
-				if (legacyMode === "reject") {
-					if (isJSONRPCRequest(message)) await answerLegacyRejection(message, opening.reason, opening.requestedVersion);
-					return;
-				}
-				if (state.phase === "probe") {
-					await discardProbeInstance(state.instance);
-					if (isTornDown()) return;
-					state = { phase: "opening" };
-				}
-				const instance = await connectInstance("legacy");
-				if (isTornDown()) {
-					await disposeLateInstance(instance);
-					return;
-				}
-				state = {
-					phase: "pinned",
-					era: "legacy",
-					instance
-				};
-				state.instance.channel.deliver(message);
-				return;
-			}
-		}
-	};
-	const queue = [];
-	let pumping = false;
-	const pump = async () => {
-		if (pumping) return;
-		pumping = true;
-		try {
-			while (queue.length > 0) {
-				const message = queue.shift();
-				try {
-					await processMessage(message);
-				} catch (error) {
-					if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InternalError, "Internal server error");
-					reportError(toError(error));
-				}
-			}
-		} finally {
-			pumping = false;
-		}
-	};
-	const closeAll = async () => {
-		if (closing || state.phase === "closed") return;
-		closing = true;
-		const current = state;
-		state = { phase: "closed" };
-		for (const result of listenRouter.teardownAll()) await wire.send(result).catch((error) => reportError(toError(error)));
-		if (current.phase === "probe" || current.phase === "pinned") await current.instance.product.close().catch((error) => reportError(toError(error)));
-		await wire.close().catch((error) => reportError(toError(error)));
-	};
-	wire.onmessage = (message) => {
-		queue.push(message);
-		pump();
-	};
-	wire.onerror = (error) => {
-		reportError(error);
-		if (state.phase === "probe" || state.phase === "pinned") state.instance.channel.onerror?.(error);
-	};
-	wire.onclose = () => {
-		if (closing || state.phase === "closed") return;
-		closing = true;
-		const current = state;
-		state = { phase: "closed" };
-		if (current.phase === "probe" || current.phase === "pinned") current.instance.product.close().catch((error) => reportError(toError(error)));
-	};
-	const started = wire.start().catch((error) => {
-		reportError(toError(error));
-		throw error;
-	});
-	started.catch(() => {});
-	return { close: async () => {
-		await started.catch(() => {});
-		await closeAll();
-	} };
-}
-function toError(value) {
-	return value instanceof Error ? value : new Error(String(value));
-}
-
-//#endregion
-
-//# sourceMappingURL=stdio.mjs.map
-;// CONCATENATED MODULE: ./integrations/src/runtime/errors.ts
-class AuditRuntimeError extends Error {
-    code;
-    constructor(code, message) {
-        super(message);
-        this.code = code;
-        this.name = 'AuditRuntimeError';
-    }
-    toJSON() {
-        return { code: this.code, message: this.message };
-    }
-}
-/** A structured error for any thrown value, without its stack. */
-function toAuditError(error, fallback = 'ENGINE_FAILED') {
-    if (error instanceof AuditRuntimeError)
-        return error.toJSON();
-    const message = error instanceof Error ? error.message : String(error);
-    return { code: fallback, message };
-}
-
-;// CONCATENATED MODULE: ./integrations/src/runtime/nodeVersion.ts
-const MIN_NODE = [22, 12];
-/** The engines need Node.js 22.12 or later; say so instead of failing obscurely. */
-function unsupportedNode(version = process.versions.node) {
-    const [major, minor] = version.split('.').map(Number);
-    if (major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]))
-        return undefined;
-    return `agent-readiness needs Node.js ${MIN_NODE.join('.')} or later; this is Node.js ${version}.`;
-}
-
-;// CONCATENATED MODULE: ./integrations/src/runtime/version.ts
-/** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.2';
-
-;// CONCATENATED MODULE: external "node:util"
-const external_node_util_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:util");
-;// CONCATENATED MODULE: external "node:fs/promises"
-const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs/promises");
-;// CONCATENATED MODULE: external "node:os"
-const external_node_os_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:os");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.4.0/node_modules/@modelcontextprotocol/server/dist/index.mjs
-
-
-
-
-
-//#region src/server/invoke.ts
-/**
-* Serves one classified inbound message on the given server instance and
-* returns the HTTP response for the exchange.
-*
-* The instance is connected to a fresh single-exchange transport, the message
-* is injected through the normal transport message path, and whatever the
-* dispatch layer produces (the handler result, a protocol-level rejection, or
-* streamed related messages followed by the result) is captured as the
-* returned `Response`. For request exchanges, teardown rides the transport's
-* close chain once the terminal response has been delivered; notification
-* exchanges resolve with the 202 response immediately and do NOT run the
-* close chain — the transport stays connected until the caller closes it or
-* drops the per-request instance, which is the caller's choice either way.
-*/
-async function invoke(server, message, ctx) {
-	const transport = new PerRequestHTTPServerTransport({
-		classification: ctx.classification,
-		...ctx.responseMode !== void 0 && { responseMode: ctx.responseMode },
-		...ctx.keepAliveMs !== void 0 && { keepAliveMs: ctx.keepAliveMs }
-	});
-	await server.connect(transport);
-	return transport.handleMessage(message, {
-		...ctx.request !== void 0 && { request: ctx.request },
-		...ctx.authInfo !== void 0 && { authInfo: ctx.authInfo }
-	});
-}
-
-//#endregion
-//#region src/server/requestBody.ts
-/** Default upper bound, in bytes, on a request body read by the HTTP entry points (4 MiB). */
-const DEFAULT_MAX_REQUEST_BODY_SIZE = (/* unused pure expression or super */ null && (4 * 1024 * 1024));
-/** Upper bound on the number of messages accepted in one JSON-RPC batch array. */
-const MAX_BATCH_SIZE = 100;
-/** The message answered with 413 for a request body over `maxBytes`. */
-function requestBodyTooLargeMessage(maxBytes) {
-	return `Payload Too Large: Request body must not exceed ${maxBytes} bytes`;
-}
-/**
-* Resolves a `maxRequestBodySize` option to the bound to apply: the default when
-* omitted, otherwise the value itself, which must be a positive finite number of
-* bytes (a `RangeError` is thrown at configuration time for anything else).
-*/
-function resolveMaxRequestBodySize(value) {
-	if (value === void 0) return DEFAULT_MAX_REQUEST_BODY_SIZE;
-	if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new RangeError(`maxRequestBodySize must be a positive number of bytes, got ${String(value)}`);
-	return value;
-}
-/**
-* Reads a request body as text, up to `maxBytes` (default
-* {@linkcode DEFAULT_MAX_REQUEST_BODY_SIZE}). A declared `Content-Length` over the
-* limit is refused without reading anything; otherwise the read stops as soon as
-* more than the limit has arrived. Stream failures propagate.
-*/
-async function readRequestBody(request, maxBytes = DEFAULT_MAX_REQUEST_BODY_SIZE) {
-	if (Number(request.headers.get("content-length")) > maxBytes) return { tooLarge: true };
-	if (request.body === null) return {
-		tooLarge: false,
-		text: ""
-	};
-	const reader = request.body.getReader();
-	const decoder = new TextDecoder();
-	let received = 0;
-	let text = "";
-	try {
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			received += value.byteLength;
-			if (received > maxBytes) return { tooLarge: true };
-			text += decoder.decode(value, { stream: true });
-		}
-	} finally {
-		reader.releaseLock();
-	}
-	return {
-		tooLarge: false,
-		text: text + decoder.decode()
-	};
-}
-
-//#endregion
-//#region src/server/streamableHttp.ts
-/**
-* Server transport for Web Standards Streamable HTTP: this implements the MCP Streamable HTTP transport specification
-* using Web Standard APIs (`Request`, `Response`, `ReadableStream`).
-*
-* This transport works on any runtime that supports Web Standards: Node.js 18+, Cloudflare Workers, Deno, Bun, etc.
-*
-* In stateful mode:
-* - Session ID is generated and included in response headers
-* - Session ID is always included in initialization responses
-* - Requests with invalid session IDs are rejected with `404 Not Found`
-* - Non-initialization requests without a session ID are rejected with `400 Bad Request`
-* - State is maintained in-memory (connections, message history)
-*
-* In stateless mode:
-* - No Session ID is included in any responses
-* - No session validation is performed
-*
-* @example Stateful setup
-* ```ts source="./streamableHttp.examples.ts#WebStandardStreamableHTTPServerTransport_stateful"
-* const server = new McpServer({ name: 'my-server', version: '1.0.0' });
-*
-* const transport = new WebStandardStreamableHTTPServerTransport({
-*     sessionIdGenerator: () => crypto.randomUUID()
-* });
-*
-* await server.connect(transport);
-* ```
-*
-* @example Stateless setup
-* ```ts source="./streamableHttp.examples.ts#WebStandardStreamableHTTPServerTransport_stateless"
-* const transport = new WebStandardStreamableHTTPServerTransport({
-*     sessionIdGenerator: undefined
-* });
-* ```
-*
-* @example Hono.js
-* ```ts source="./streamableHttp.examples.ts#WebStandardStreamableHTTPServerTransport_hono"
-* app.all('/mcp', async c => {
-*     // Stateless example: create a server and a transport per request.
-*     const server = new McpServer({ name: 'my-server', version: '1.0.0' });
-*     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-*     await server.connect(transport);
-*     return transport.handleRequest(c.req.raw);
-* });
-* ```
-*
-* @example Cloudflare Workers
-* ```ts source="./streamableHttp.examples.ts#WebStandardStreamableHTTPServerTransport_workers"
-* const worker = {
-*     async fetch(request: Request): Promise<Response> {
-*         // Stateless example: create a server and a transport per request.
-*         const server = new McpServer({ name: 'my-server', version: '1.0.0' });
-*         const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-*         await server.connect(transport);
-*         return transport.handleRequest(request);
-*     }
-* };
-* ```
-*/
-var WebStandardStreamableHTTPServerTransport = class {
-	sessionIdGenerator;
-	_started = false;
-	_hasHandledRequest = false;
-	_closed = false;
-	_streamMapping = /* @__PURE__ */ new Map();
-	_requestToStreamMapping = /* @__PURE__ */ new Map();
-	_requestResponseMap = /* @__PURE__ */ new Map();
-	_initialized = false;
-	_enableJsonResponse = false;
-	_standaloneSseStreamId = "_GET_stream";
-	_eventStore;
-	_onsessioninitialized;
-	_onsessionclosed;
-	_allowedHosts;
-	_allowedOrigins;
-	_enableDnsRebindingProtection;
-	_retryInterval;
-	_supportedProtocolVersions;
-	_keepAliveMs;
-	_maxRequestBodySize;
-	_scopeChallengeResolver;
-	sessionId;
-	onclose;
-	onerror;
-	onmessage;
-	constructor(options = {}) {
-		this.sessionIdGenerator = options.sessionIdGenerator;
-		this._enableJsonResponse = options.enableJsonResponse ?? false;
-		this._eventStore = options.eventStore;
-		this._onsessioninitialized = options.onsessioninitialized;
-		this._onsessionclosed = options.onsessionclosed;
-		this._allowedHosts = options.allowedHosts;
-		this._allowedOrigins = options.allowedOrigins;
-		this._enableDnsRebindingProtection = options.enableDnsRebindingProtection ?? false;
-		this._retryInterval = options.retryInterval;
-		this._supportedProtocolVersions = options.supportedProtocolVersions ?? SUPPORTED_PROTOCOL_VERSIONS;
-		this._keepAliveMs = options.keepAliveMs ?? DEFAULT_SSE_KEEP_ALIVE_MS;
-		this._maxRequestBodySize = resolveMaxRequestBodySize(options.maxRequestBodySize);
-	}
-	startKeepAlive(controller, encoder) {
-		if (this._closed) return void 0;
-		const timer = armSseKeepAlive(this._keepAliveMs, () => {
-			try {
-				controller.enqueue(encoder.encode(": keepalive\n\n"));
-			} catch {
-				if (timer !== void 0) clearInterval(timer);
-			}
-		});
-		return timer;
-	}
-	/** Sets the scope challenge resolver for parsed JSON-RPC requests. */
-	setScopeChallengeResolver(resolver) {
-		this._scopeChallengeResolver = resolver;
-	}
-	/**
-	* Starts the transport. This is required by the {@linkcode Transport} interface but is a no-op
-	* for the Streamable HTTP transport as connections are managed per-request.
-	*/
-	async start() {
-		if (this._started) throw new Error("Transport already started");
-		this._started = true;
-	}
-	/**
-	* Sets the supported protocol versions for header validation.
-	* Called by the server during {@linkcode server/server.Server.connect | connect()} to pass its supported versions.
-	*/
-	setSupportedProtocolVersions(versions) {
-		this._supportedProtocolVersions = versions;
-	}
-	/**
-	* Helper to create a JSON error response
-	*/
-	createJsonErrorResponse(status, code, message, options) {
-		const error = {
-			code,
-			message
-		};
-		if (options?.data !== void 0) error.data = options.data;
-		return Response.json({
-			jsonrpc: "2.0",
-			error,
-			id: null
-		}, {
-			status,
-			headers: {
-				"Content-Type": "application/json",
-				...options?.headers
-			}
-		});
-	}
-	async _checkScopeChallenge(messages, authInfo) {
-		if (!this._scopeChallengeResolver) return;
-		const challenge = await findScopeChallenge(messages.filter((message) => isJSONRPCRequest(message)), authInfo, this._scopeChallengeResolver);
-		return challenge === void 0 ? void 0 : createScopeChallengeResponse(challenge, scopeChallengeResourceMetadataUrl(authInfo));
-	}
-	/**
-	* Validates request headers for DNS rebinding protection.
-	* @returns Error response if validation fails, `undefined` if validation passes.
-	*/
-	validateRequestHeaders(req) {
-		if (!this._enableDnsRebindingProtection) return;
-		if (this._allowedHosts && this._allowedHosts.length > 0) {
-			const hostHeader = req.headers.get("host");
-			if (!hostHeader || !this._allowedHosts.includes(hostHeader)) {
-				const error = `Invalid Host header: ${hostHeader}`;
-				this.onerror?.(new Error(error));
-				return this.createJsonErrorResponse(403, -32e3, error);
-			}
-		}
-		if (this._allowedOrigins && this._allowedOrigins.length > 0) {
-			const originHeader = req.headers.get("origin");
-			if (originHeader && !this._allowedOrigins.includes(originHeader)) {
-				const error = `Invalid Origin header: ${originHeader}`;
-				this.onerror?.(new Error(error));
-				return this.createJsonErrorResponse(403, -32e3, error);
-			}
-		}
-	}
-	/**
-	* Handles an incoming HTTP request, whether `GET`, `POST`, or `DELETE`
-	* Returns a `Response` object (Web Standard)
-	*/
-	async handleRequest(req, options) {
-		if (this._closed) return this.createJsonErrorResponse(404, -32001, "Session not found");
-		if (!this.sessionIdGenerator && this._hasHandledRequest) throw new Error("Stateless transport cannot be reused across requests. Create a new transport per request.");
-		this._hasHandledRequest = true;
-		const validationError = this.validateRequestHeaders(req);
-		if (validationError) return validationError;
-		switch (req.method) {
-			case "POST": return this.handlePostRequest(req, options);
-			case "GET": return this.handleGetRequest(req);
-			case "DELETE": return this.handleDeleteRequest(req);
-			default: return this.handleUnsupportedRequest();
-		}
-	}
-	/**
-	* Returns true if the client's protocol version supports empty SSE data in
-	* priming events (the fix shipped with protocol version `2025-11-25`).
-	*
-	* The version is checked for membership in this transport instance's
-	* supported protocol versions rather than with an open-ended
-	* `>= '2025-11-25'` comparison: the value may come from an `initialize`
-	* request body, which (unlike the `MCP-Protocol-Version` header) is not
-	* validated against `supportedProtocolVersions` before reaching this
-	* check. An unknown future version string must not silently enable
-	* behavior reserved for versions this transport actually supports.
-	*/
-	supportsEmptySSEData(protocolVersion) {
-		return this._supportedProtocolVersions.includes(protocolVersion) && protocolVersion >= "2025-11-25";
-	}
-	/**
-	* Writes a priming event to establish resumption capability.
-	* Only sends if `eventStore` is configured (opt-in for resumability) and
-	* the client's protocol version supports empty SSE data (a supported
-	* version that is >= `2025-11-25`).
-	*/
-	async writePrimingEvent(controller, encoder, streamId, protocolVersion) {
-		if (!this._eventStore) return;
-		if (!this.supportsEmptySSEData(protocolVersion)) return;
-		const primingEventId = await this._eventStore.storeEvent(streamId, {});
-		let primingEvent = `id: ${primingEventId}\ndata: \n\n`;
-		if (this._retryInterval !== void 0) primingEvent = `id: ${primingEventId}\nretry: ${this._retryInterval}\ndata: \n\n`;
-		controller.enqueue(encoder.encode(primingEvent));
-	}
-	/**
-	* Handles `GET` requests for SSE stream
-	*/
-	async handleGetRequest(req) {
-		if (!req.headers.get("accept")?.includes("text/event-stream")) {
-			this.onerror?.(/* @__PURE__ */ new Error("Not Acceptable: Client must accept text/event-stream"));
-			return this.createJsonErrorResponse(406, -32e3, "Not Acceptable: Client must accept text/event-stream");
-		}
-		const sessionError = this.validateSession(req);
-		if (sessionError) return sessionError;
-		const protocolError = this.validateProtocolVersion(req);
-		if (protocolError) return protocolError;
-		if (this._eventStore) {
-			const lastEventId = req.headers.get("last-event-id");
-			if (lastEventId) return this.replayEvents(lastEventId);
-		}
-		if (this._streamMapping.get(this._standaloneSseStreamId) !== void 0) {
-			this.onerror?.(/* @__PURE__ */ new Error("Conflict: Only one SSE stream is allowed per session"));
-			return this.createJsonErrorResponse(409, -32e3, "Conflict: Only one SSE stream is allowed per session");
-		}
-		const encoder = new TextEncoder();
-		let streamController;
-		let keepAliveTimer;
-		const readable = new ReadableStream({
-			start: (controller) => {
-				streamController = controller;
-			},
-			cancel: () => {
-				if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-				if (this._streamMapping.get(this._standaloneSseStreamId)?.controller === streamController) this._streamMapping.delete(this._standaloneSseStreamId);
-			}
-		});
-		const headers = {
-			"Content-Type": "text/event-stream",
-			"Cache-Control": "no-cache, no-transform",
-			Connection: "keep-alive",
-			"X-Accel-Buffering": "no"
-		};
-		if (this.sessionId !== void 0) headers["mcp-session-id"] = this.sessionId;
-		this._streamMapping.set(this._standaloneSseStreamId, {
-			controller: streamController,
-			encoder,
-			cleanup: () => {
-				if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-				this._streamMapping.delete(this._standaloneSseStreamId);
-				try {
-					streamController.close();
-				} catch {}
-			}
-		});
-		keepAliveTimer = this.startKeepAlive(streamController, encoder);
-		return new Response(readable, { headers });
-	}
-	/**
-	* Replays events that would have been sent after the specified event ID
-	* Only used when resumability is enabled
-	*/
-	async replayEvents(lastEventId) {
-		if (!this._eventStore) {
-			this.onerror?.(/* @__PURE__ */ new Error("Event store not configured"));
-			return this.createJsonErrorResponse(400, -32e3, "Event store not configured");
-		}
-		try {
-			let streamId;
-			if (this._eventStore.getStreamIdForEventId) {
-				streamId = await this._eventStore.getStreamIdForEventId(lastEventId);
-				if (!streamId) {
-					this.onerror?.(/* @__PURE__ */ new Error("Invalid event ID format"));
-					return this.createJsonErrorResponse(400, -32e3, "Invalid event ID format");
-				}
-				if (this._streamMapping.get(streamId) !== void 0) {
-					this.onerror?.(/* @__PURE__ */ new Error("Conflict: Stream already has an active connection"));
-					return this.createJsonErrorResponse(409, -32e3, "Conflict: Stream already has an active connection");
-				}
-			}
-			const headers = {
-				"Content-Type": "text/event-stream",
-				"Cache-Control": "no-cache, no-transform",
-				Connection: "keep-alive",
-				"X-Accel-Buffering": "no"
-			};
-			if (this.sessionId !== void 0) headers["mcp-session-id"] = this.sessionId;
-			const encoder = new TextEncoder();
-			let streamController;
-			let keepAliveTimer;
-			let cancelled = false;
-			let replayedStreamId;
-			const readable = new ReadableStream({
-				start: (controller) => {
-					streamController = controller;
-				},
-				cancel: () => {
-					cancelled = true;
-					if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-					if (replayedStreamId !== void 0 && this._streamMapping.get(replayedStreamId)?.controller === streamController) this._streamMapping.delete(replayedStreamId);
-				}
-			});
-			const replayedEventIds = /* @__PURE__ */ new Set();
-			replayedStreamId = await this._eventStore.replayEventsAfter(lastEventId, { send: async (eventId, message) => {
-				replayedEventIds.add(eventId);
-				if (!this.writeSSEEvent(streamController, encoder, message, eventId)) try {
-					streamController.close();
-				} catch {}
-			} });
-			if (this._closed || cancelled) {
-				try {
-					streamController.close();
-				} catch {}
-				return this.createJsonErrorResponse(404, -32001, "Session not found");
-			}
-			this._streamMapping.get(replayedStreamId)?.cleanup();
-			this._streamMapping.set(replayedStreamId, {
-				controller: streamController,
-				encoder,
-				replayedEventIds,
-				cleanup: () => {
-					if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-					this._streamMapping.delete(replayedStreamId);
-					try {
-						streamController.close();
-					} catch {}
-				}
-			});
-			if (replayedStreamId !== this._standaloneSseStreamId) {
-				if (![...this._requestToStreamMapping.values()].includes(replayedStreamId)) {
-					this._streamMapping.delete(replayedStreamId);
-					try {
-						streamController.close();
-					} catch {}
-				}
-			}
-			if (this._streamMapping.get(replayedStreamId)?.controller === streamController) keepAliveTimer = this.startKeepAlive(streamController, encoder);
-			return new Response(readable, { headers });
-		} catch (error) {
-			this.onerror?.(error);
-			return this.createJsonErrorResponse(500, -32e3, "Error replaying events");
-		}
-	}
-	/**
-	* Writes an event to an SSE stream via controller with proper formatting
-	*/
-	writeSSEEvent(controller, encoder, message, eventId) {
-		try {
-			let eventData = `event: message\n`;
-			if (eventId) eventData += `id: ${eventId}\n`;
-			eventData += `data: ${JSON.stringify(message)}\n\n`;
-			controller.enqueue(encoder.encode(eventData));
-			return true;
-		} catch (error) {
-			this.onerror?.(error);
-			return false;
-		}
-	}
-	/**
-	* Handles unsupported requests (`PUT`, `PATCH`, etc.)
-	*/
-	handleUnsupportedRequest() {
-		this.onerror?.(/* @__PURE__ */ new Error("Method not allowed."));
-		return Response.json({
-			jsonrpc: "2.0",
-			error: {
-				code: -32e3,
-				message: "Method not allowed."
-			},
-			id: null
-		}, {
-			status: 405,
-			headers: {
-				Allow: "GET, POST, DELETE",
-				"Content-Type": "application/json"
-			}
-		});
-	}
-	/**
-	* Handles `POST` requests containing JSON-RPC messages
-	*/
-	async handlePostRequest(req, options) {
-		try {
-			const acceptHeader = req.headers.get("accept");
-			if (!acceptHeader?.includes("application/json") || !acceptHeader.includes("text/event-stream")) {
-				this.onerror?.(/* @__PURE__ */ new Error("Not Acceptable: Client must accept both application/json and text/event-stream"));
-				return this.createJsonErrorResponse(406, -32e3, "Not Acceptable: Client must accept both application/json and text/event-stream");
-			}
-			if (!isJsonContentType(req.headers.get("content-type"))) {
-				this.onerror?.(/* @__PURE__ */ new Error("Unsupported Media Type: Content-Type must be application/json"));
-				return this.createJsonErrorResponse(415, -32e3, "Unsupported Media Type: Content-Type must be application/json");
-			}
-			const request = req;
-			let rawMessage;
-			if (options?.parsedBody === void 0) try {
-				const body = await readRequestBody(req, this._maxRequestBodySize);
-				if (body.tooLarge) {
-					const message = requestBodyTooLargeMessage(this._maxRequestBodySize);
-					this.onerror?.(new Error(message));
-					return this.createJsonErrorResponse(413, -32e3, message);
-				}
-				rawMessage = JSON.parse(body.text);
-			} catch (error) {
-				this.onerror?.(error);
-				return this.createJsonErrorResponse(400, -32700, "Parse error: Invalid JSON");
-			}
-			else rawMessage = options.parsedBody;
-			if (Array.isArray(rawMessage) && rawMessage.length > MAX_BATCH_SIZE) {
-				this.onerror?.(/* @__PURE__ */ new Error(`Invalid Request: Batch must not exceed ${MAX_BATCH_SIZE} messages`));
-				return this.createJsonErrorResponse(400, -32600, `Invalid Request: Batch must not exceed ${MAX_BATCH_SIZE} messages`);
-			}
-			let messages;
-			try {
-				messages = Array.isArray(rawMessage) ? rawMessage.map((msg) => JSONRPCMessageSchema.parse(msg)) : [JSONRPCMessageSchema.parse(rawMessage)];
-			} catch (error) {
-				this.onerror?.(error);
-				return this.createJsonErrorResponse(400, -32700, "Parse error: Invalid JSON-RPC message");
-			}
-			if (this._closed) return this.createJsonErrorResponse(404, -32001, "Session not found");
-			const isInitializationRequest = messages.some((element) => isInitializeRequest(element));
-			if (isInitializationRequest) {
-				if (this._initialized && this.sessionId !== void 0) {
-					this.onerror?.(/* @__PURE__ */ new Error("Invalid Request: Server already initialized"));
-					return this.createJsonErrorResponse(400, -32600, "Invalid Request: Server already initialized");
-				}
-				if (messages.length > 1) {
-					this.onerror?.(/* @__PURE__ */ new Error("Invalid Request: Only one initialization request is allowed"));
-					return this.createJsonErrorResponse(400, -32600, "Invalid Request: Only one initialization request is allowed");
-				}
-				this.sessionId = this.sessionIdGenerator?.();
-				this._initialized = true;
-				if (this.sessionId && this._onsessioninitialized) await Promise.resolve(this._onsessioninitialized(this.sessionId));
-			}
-			if (!isInitializationRequest) {
-				const sessionError = this.validateSession(req);
-				if (sessionError) return sessionError;
-				const protocolError = this.validateProtocolVersion(req);
-				if (protocolError) return protocolError;
-			}
-			if (this._closed) return this.createJsonErrorResponse(404, -32001, "Session not found");
-			let scopeChallengeResponse;
-			try {
-				scopeChallengeResponse = await this._checkScopeChallenge(messages, options?.authInfo);
-			} catch (error) {
-				this.onerror?.(error);
-				return this.createJsonErrorResponse(500, -32603, "Internal server error");
-			}
-			if (scopeChallengeResponse) return scopeChallengeResponse;
-			if (!messages.some((element) => isJSONRPCRequest(element))) {
-				for (const message of messages) this.onmessage?.(message, {
-					authInfo: options?.authInfo,
-					request
-				});
-				return new Response(null, { status: 202 });
-			}
-			const streamId = crypto.randomUUID();
-			const initRequest = messages.find((m) => isInitializeRequest(m));
-			const clientProtocolVersion = initRequest ? initRequest.params.protocolVersion : req.headers.get("mcp-protocol-version") ?? DEFAULT_NEGOTIATED_PROTOCOL_VERSION;
-			if (this._enableJsonResponse) return new Promise((resolve) => {
-				this._streamMapping.set(streamId, {
-					resolveJson: resolve,
-					cleanup: () => {
-						this._streamMapping.delete(streamId);
-					}
-				});
-				for (const message of messages) if (isJSONRPCRequest(message)) this._requestToStreamMapping.set(message.id, streamId);
-				for (const message of messages) this.onmessage?.(message, {
-					authInfo: options?.authInfo,
-					request
-				});
-			});
-			const encoder = new TextEncoder();
-			let streamController;
-			let keepAliveTimer;
-			const readable = new ReadableStream({
-				start: (controller) => {
-					streamController = controller;
-				},
-				cancel: () => {
-					if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-					if (this._streamMapping.get(streamId)?.controller === streamController) this._streamMapping.delete(streamId);
-				}
-			});
-			const headers = {
-				"Content-Type": "text/event-stream",
-				"Cache-Control": "no-cache, no-transform",
-				Connection: "keep-alive",
-				"X-Accel-Buffering": "no"
-			};
-			if (this.sessionId !== void 0) headers["mcp-session-id"] = this.sessionId;
-			for (const message of messages) if (isJSONRPCRequest(message)) {
-				this._streamMapping.set(streamId, {
-					controller: streamController,
-					encoder,
-					cleanup: () => {
-						if (keepAliveTimer !== void 0) clearInterval(keepAliveTimer);
-						this._streamMapping.delete(streamId);
-						try {
-							streamController.close();
-						} catch {}
-					}
-				});
-				this._requestToStreamMapping.set(message.id, streamId);
-			}
-			await this.writePrimingEvent(streamController, encoder, streamId, clientProtocolVersion);
-			for (const message of messages) {
-				let closeSSEStream;
-				let closeStandaloneSSEStream;
-				if (isJSONRPCRequest(message) && this._eventStore && this.supportsEmptySSEData(clientProtocolVersion)) {
-					closeSSEStream = () => {
-						this.closeSSEStream(message.id);
-					};
-					closeStandaloneSSEStream = () => {
-						this.closeStandaloneSSEStream();
-					};
-				}
-				this.onmessage?.(message, {
-					authInfo: options?.authInfo,
-					request,
-					closeSSEStream,
-					closeStandaloneSSEStream
-				});
-			}
-			if (this._streamMapping.get(streamId)?.controller === streamController) keepAliveTimer = this.startKeepAlive(streamController, encoder);
-			return new Response(readable, {
-				status: 200,
-				headers
-			});
-		} catch (error) {
-			this.onerror?.(error);
-			return this.createJsonErrorResponse(400, -32700, "Parse error", { data: String(error) });
-		}
-	}
-	/**
-	* Handles `DELETE` requests to terminate sessions
-	*/
-	async handleDeleteRequest(req) {
-		const sessionError = this.validateSession(req);
-		if (sessionError) return sessionError;
-		const protocolError = this.validateProtocolVersion(req);
-		if (protocolError) return protocolError;
-		try {
-			await Promise.resolve(this._onsessionclosed?.(this.sessionId));
-			return new Response(null, { status: 200 });
-		} finally {
-			await this.close();
-		}
-	}
-	/**
-	* Validates session ID for non-initialization requests.
-	* Returns `Response` error if invalid, `undefined` otherwise
-	*/
-	validateSession(req) {
-		if (this.sessionIdGenerator === void 0) return;
-		if (!this._initialized) {
-			this.onerror?.(/* @__PURE__ */ new Error("Bad Request: Server not initialized"));
-			return this.createJsonErrorResponse(400, -32e3, "Bad Request: Server not initialized");
-		}
-		const sessionId = req.headers.get("mcp-session-id");
-		if (!sessionId) {
-			this.onerror?.(/* @__PURE__ */ new Error("Bad Request: Mcp-Session-Id header is required"));
-			return this.createJsonErrorResponse(400, -32e3, "Bad Request: Mcp-Session-Id header is required");
-		}
-		if (sessionId !== this.sessionId) {
-			this.onerror?.(/* @__PURE__ */ new Error("Session not found"));
-			return this.createJsonErrorResponse(404, -32001, "Session not found");
-		}
-	}
-	/**
-	* Validates the `MCP-Protocol-Version` header on incoming requests.
-	*
-	* For initialization: Version negotiation handles unknown versions gracefully
-	* (server responds with its supported version).
-	*
-	* For subsequent requests with `MCP-Protocol-Version` header:
-	* - Accept if in supported list
-	* - 400 if unsupported
-	*
-	* For HTTP requests without the `MCP-Protocol-Version` header:
-	* - Accept and default to the version negotiated at initialization
-	*/
-	validateProtocolVersion(req) {
-		const protocolVersion = req.headers.get("mcp-protocol-version");
-		if (protocolVersion !== null && !this._supportedProtocolVersions.includes(protocolVersion)) {
-			const error = `Bad Request: Unsupported protocol version: ${protocolVersion} (supported versions: ${this._supportedProtocolVersions.join(", ")})`;
-			this.onerror?.(new Error(error));
-			return this.createJsonErrorResponse(400, -32e3, error);
-		}
-	}
-	async close() {
-		if (this._closed) return;
-		this._closed = true;
-		for (const { cleanup } of this._streamMapping.values()) cleanup();
-		this._streamMapping.clear();
-		this._requestResponseMap.clear();
-		this.onclose?.();
-	}
-	/**
-	* Close an SSE stream for a specific request, triggering client reconnection.
-	* Use this to implement polling behavior during long-running operations -
-	* client will reconnect after the retry interval specified in the priming event.
-	*/
-	closeSSEStream(requestId) {
-		const streamId = this._requestToStreamMapping.get(requestId);
-		if (!streamId) return;
-		const stream = this._streamMapping.get(streamId);
-		if (stream) stream.cleanup();
-	}
-	/**
-	* Close the standalone `GET` SSE stream, triggering client reconnection.
-	* Use this to implement polling behavior for server-initiated notifications.
-	*/
-	closeStandaloneSSEStream() {
-		const stream = this._streamMapping.get(this._standaloneSseStreamId);
-		if (stream) stream.cleanup();
-	}
-	async send(message, options) {
-		let requestId = options?.relatedRequestId;
-		if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) requestId = message.id;
-		if (requestId === void 0) {
-			if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) throw new Error("Cannot send a response on a standalone SSE stream unless resuming a previous client request");
-			let eventId;
-			if (this._eventStore) eventId = await this._eventStore.storeEvent(this._standaloneSseStreamId, message);
-			const standaloneSse = this._streamMapping.get(this._standaloneSseStreamId);
-			if (standaloneSse === void 0) return;
-			if (standaloneSse.controller && standaloneSse.encoder && (eventId === void 0 || !standaloneSse.replayedEventIds?.has(eventId))) this.writeSSEEvent(standaloneSse.controller, standaloneSse.encoder, message, eventId);
-			return;
-		}
-		const streamId = this._requestToStreamMapping.get(requestId);
-		if (!streamId) throw new Error(`No connection established for request ID: ${String(requestId)}`);
-		let stream = this._streamMapping.get(streamId);
-		if (!this._enableJsonResponse) {
-			let eventId;
-			if (this._eventStore) {
-				eventId = await this._eventStore.storeEvent(streamId, message);
-				stream = this._streamMapping.get(streamId);
-			}
-			if (stream?.controller && stream?.encoder && (eventId === void 0 || !stream.replayedEventIds?.has(eventId))) this.writeSSEEvent(stream.controller, stream.encoder, message, eventId);
-		}
-		if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
-			this._requestResponseMap.set(requestId, message);
-			const relatedIds = [...this._requestToStreamMapping.entries()].filter(([_, sid]) => sid === streamId).map(([id]) => id);
-			if (relatedIds.every((id) => this._requestResponseMap.has(id))) {
-				if (!stream) {
-					if (this._enableJsonResponse) throw new Error(`No connection established for request ID: ${String(requestId)}`);
-					if (!this._eventStore) {
-						this.onerror?.(/* @__PURE__ */ new Error(`Response for request ID ${String(requestId)} is undeliverable: per-request stream is disconnected and no eventStore is configured`));
-						for (const id of relatedIds) {
-							this._requestResponseMap.delete(id);
-							this._requestToStreamMapping.delete(id);
-						}
-						return;
-					}
-					for (const id of relatedIds) {
-						this._requestResponseMap.delete(id);
-						this._requestToStreamMapping.delete(id);
-					}
-					return;
-				}
-				if (this._enableJsonResponse && stream.resolveJson) {
-					const headers = { "Content-Type": "application/json" };
-					if (this.sessionId !== void 0) headers["mcp-session-id"] = this.sessionId;
-					const responses = relatedIds.map((id) => this._requestResponseMap.get(id));
-					if (responses.length === 1) stream.resolveJson(Response.json(responses[0], {
-						status: 200,
-						headers
-					}));
-					else stream.resolveJson(Response.json(responses, {
-						status: 200,
-						headers
-					}));
-					stream.cleanup();
-				} else stream.cleanup();
-				for (const id of relatedIds) {
-					this._requestResponseMap.delete(id);
-					this._requestToStreamMapping.delete(id);
-				}
-			}
-		}
-	}
-};
-
-//#endregion
-//#region src/server/createMcpHandler.ts
-/**
-* The JSON-RPC id to echo on an entry-built error response: the body's `id`
-* when the body is a single JSON-RPC request whose id is a string or number,
-* `null` otherwise. Error responses must carry the id of the request they
-* correspond to whenever it could be read; `null` is reserved for the cases
-* where no single request id is determinable — unparseable bodies, body-less
-* methods, notifications, posted responses and batch arrays.
-*/
-function echoableRequestId(body) {
-	if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-	const { method, id } = body;
-	if (typeof method !== "string") return null;
-	return typeof id === "string" || typeof id === "number" ? id : null;
-}
-function jsonRpcErrorResponse(httpStatus, code, message, data, id = null) {
-	return Response.json({
-		jsonrpc: "2.0",
-		error: {
-			code,
-			message,
-			...data !== void 0 && { data }
-		},
-		id
-	}, {
-		status: httpStatus,
-		...httpStatus === 405 && { headers: { Allow: "POST" } }
-	});
-}
-function rejectionResponse(rejection, id = null) {
-	return jsonRpcErrorResponse(rejection.httpStatus, rejection.code, rejection.message, rejection.data, id);
-}
-function dist_toError(value) {
-	return value instanceof Error ? value : new Error(String(value));
-}
-function internalServerErrorResponse(id = null) {
-	return jsonRpcErrorResponse(500, -32603, "Internal server error", void 0, id);
-}
-/** Throws when the factory returned an instance that is still connected to another exchange. */
-function assertNotServing(server) {
-	if (server.transport !== void 0) throw new Error("The factory returned an instance that is still serving another request. Return a new instance for each request.");
-}
-/**
-* The entry's default legacy serving (`legacy: 'stateless'`): per-request
-* stateless serving of 2025-era traffic using the same factory as the modern
-* path. Exported as a standalone building block for hand-wired compositions
-* (for example mounting legacy stateless serving on its own route next to a
-* strict modern endpoint).
-*
-* Each POST is served by a fresh instance from the factory connected to a
-* fresh streamable HTTP transport constructed with only
-* `sessionIdGenerator: undefined` — the established stateless idiom, unchanged.
-* Because serving is per-request and stateless, GET and DELETE (2025 session
-* operations) are answered with `405` / `Method not allowed.`, exactly like the
-* canonical stateless example.
-*
-* The optional `onerror` callback receives factory and serving failures on
-* this leg (reporting only — the response stays the 500 internal-error body).
-* The entry passes its own `onerror` here when expanding the default, so
-* legacy-leg failures are never silently swallowed.
-*/
-function createLegacyStatelessFallback(factory, onerror, keepAliveMs, maxRequestBodySize) {
-	return async (request, options) => {
-		if (request.method.toUpperCase() !== "POST") return jsonRpcErrorResponse(405, -32e3, "Method not allowed.");
-		try {
-			const product = await factory({
-				era: "legacy",
-				...options?.authInfo !== void 0 && { authInfo: options.authInfo },
-				requestInfo: request
-			});
-			const transport = new WebStandardStreamableHTTPServerTransport({
-				sessionIdGenerator: void 0,
-				...keepAliveMs !== void 0 && { keepAliveMs },
-				...maxRequestBodySize !== void 0 && { maxRequestBodySize }
-			});
-			await product.connect(transport);
-			const teardown = () => {
-				transport.close().catch(() => {});
-				product.close().catch(() => {});
-			};
-			request.signal?.addEventListener("abort", teardown, { once: true });
-			const response = await transport.handleRequest(request, {
-				...options?.authInfo !== void 0 && { authInfo: options.authInfo },
-				...options?.parsedBody !== void 0 && { parsedBody: options.parsedBody }
-			});
-			if (response.body === null || mediaTypeEssence(response.headers.get("content-type")) !== "text/event-stream") {
-				teardown();
-				return response;
-			}
-			const reader = response.body.getReader();
-			let toreDown = false;
-			const completeExchange = () => {
-				if (!toreDown) {
-					toreDown = true;
-					teardown();
-				}
-			};
-			const monitoredBody = new ReadableStream({
-				pull: async (controller) => {
-					try {
-						const { done, value } = await reader.read();
-						if (done) {
-							completeExchange();
-							controller.close();
-							return;
-						}
-						if (value !== void 0) controller.enqueue(value);
-					} catch (error) {
-						completeExchange();
-						controller.error(error);
-					}
-				},
-				cancel: (reason) => {
-					completeExchange();
-					return reader.cancel(reason).catch(() => {});
-				}
-			});
-			return new Response(monitoredBody, {
-				status: response.status,
-				statusText: response.statusText,
-				headers: response.headers
-			});
-		} catch (error) {
-			try {
-				onerror?.(dist_toError(error));
-			} catch {}
-			return internalServerErrorResponse(echoableRequestId(options?.parsedBody));
-		}
-	};
-}
-function legacyStatelessFallback(factory, onerror, options) {
-	return createLegacyStatelessFallback(factory, onerror, void 0, resolveMaxRequestBodySize(options?.maxRequestBodySize));
-}
-/**
-* Read the SEP-2243 standard request headers off the inbound request.
-*
-* Both halves of the standard-header story need them — the body-primary
-* classifier for its cross-check cells, and
-* {@linkcode validateStandardRequestHeaders} for the presence half — and a
-* header read at one site but not the other is precisely how a required header
-* goes unenforced: that divergence is what let a modern POST omitting
-* `MCP-Protocol-Version` be served. Read them here once so a header added to
-* {@linkcode InboundHttpRequest} reaches both sites together.
-*/
-function standardHeadersOf(request) {
-	return {
-		protocolVersionHeader: request.headers.get("mcp-protocol-version") ?? void 0,
-		mcpMethodHeader: request.headers.get("mcp-method") ?? void 0,
-		mcpNameHeader: request.headers.get("mcp-name") ?? void 0
-	};
-}
-/**
-* The entry's classification step: read the request body exactly once (unless
-* a pre-parsed body is supplied) and classify the request with
-* {@linkcode classifyInboundRequest}. This is the single code path behind both
-* {@linkcode createMcpHandler}'s routing and the exported
-* {@linkcode isLegacyRequest} predicate, so the two can never disagree.
-*
-* Pass `needsForward: false` when the caller never reads `forwardRequest` —
-* the body-preserving clone is then skipped and `forwardRequest` is the
-* (consumed) input request.
-*/
-async function classifyEntryRequest(request, providedParsedBody, needsForward = true, maxRequestBodySize = DEFAULT_MAX_REQUEST_BODY_SIZE) {
-	const httpMethod = request.method.toUpperCase();
-	let body;
-	let parsedBody = providedParsedBody;
-	let forwardRequest = request;
-	let unparseable = false;
-	if (httpMethod === "POST") {
-		if (parsedBody === void 0) {
-			if (needsForward) forwardRequest = request.clone();
-			let bodyText;
-			try {
-				const read = await readRequestBody(request, maxRequestBodySize);
-				if (read.tooLarge) return { step: "body-too-large" };
-				bodyText = read.text;
-			} catch {
-				return { step: "unreadable-body" };
-			}
-			try {
-				body = bodyText.length === 0 ? void 0 : JSON.parse(bodyText);
-			} catch {
-				unparseable = true;
-			}
-			if (!unparseable && body !== void 0) parsedBody = body;
-		} else body = parsedBody;
-		if (unparseable || body === void 0) return {
-			step: "no-json-body",
-			forwardRequest
-		};
-	}
-	return {
-		step: "classified",
-		outcome: classifyInboundRequest({
-			httpMethod,
-			...standardHeadersOf(request),
-			...body !== void 0 && { body }
-		}),
-		body,
-		parsedBody,
-		forwardRequest
-	};
-}
-/**
-* Whether {@linkcode createMcpHandler} would route this request to its legacy
-* (2025-era) serving rather than the modern (2026-07-28) path.
-*
-* Call it with just the request: `await isLegacyRequest(request)`. For a
-* `POST` the body is read from an internal clone, so the request you pass
-* stays fully readable for whichever handler you route it to — no second
-* argument is needed. (In a Node `(req, res)` handler, build that `Request`
-* with `toWebRequest(req)` from `@modelcontextprotocol/node`; behind a body
-* parser, which has already drained the Node stream, build it as
-* `toWebRequest(req, req.body)` so the bytes come from the parsed body —
-* either way the predicate still takes just the request.) The optional
-* `parsedBody` is a perf escape hatch for a body you already hold parsed:
-* pass it and the predicate classifies from the value directly, reading and
-* cloning nothing. It is needed, not just faster, when the request's own
-* body was already read — the internal clone is then impossible (cloning a
-* used body throws a `TypeError`), so such a single-argument call rejects
-* instead of guessing.
-*
-* This is the entry's own classification step exported as a predicate — it
-* runs exactly the code `createMcpHandler` runs to make the routing decision,
-* not a re-implementation — so a hand-wired composition that branches on it
-* can never disagree with the entry. It is classification only: hand-wired
-* compositions must validate Content-Type themselves (415 for POSTs whose
-* media type is not `application/json`, via {@linkcode isJsonContentType})
-* before dispatching either leg — routing the legacy leg into the SDK
-* transports gets their built-in check, but a custom modern leg has none. Use it to keep an existing legacy
-* deployment (for example a sessionful streamable HTTP wiring) serving 2025
-* traffic next to a strict modern endpoint, now that the entry has no
-* handler-valued `legacy` option:
-*
-* ```ts
-* import { createMcpHandler, isLegacyRequest } from '@modelcontextprotocol/server';
-*
-* const modern = createMcpHandler(factory, { legacy: 'reject' });
-*
-* export default {
-*     async fetch(request: Request): Promise<Response> {
-*         if (await isLegacyRequest(request)) {
-*             // e.g. an existing sessionful WebStandardStreamableHTTPServerTransport wiring
-*             return myExistingLegacyHandler(request);
-*         }
-*         return modern.fetch(request);
-*     }
-* };
-* ```
-*
-* Semantics (identical to the entry's routing):
-*
-* - Returns `true` only for requests with no per-request `_meta` envelope
-*   claim: claim-less POSTs (including the `initialize` handshake and 2025-era
-*   notification POSTs without a modern protocol-version header), body-less
-*   GET/DELETE session operations, all-legacy JSON-RPC batch arrays, posted
-*   JSON-RPC responses, and POSTs whose body is empty or not valid JSON.
-* - Returns `false` for everything the modern path answers, including its
-*   validation-ladder rejections: a request carrying the envelope claim (even
-*   one naming a revision the endpoint does not serve — the modern path
-*   answers it with the unsupported-protocol-version error), a malformed
-*   envelope behind a present claim (answered `-32602`), a request whose
-*   `MCP-Protocol-Version` header names a modern revision but that lacks the
-*   envelope (`-32602`), header/body mismatches (`-32020`), and a POST body
-*   over the size limit (413). Consumers
-*   routing on the predicate must send `false` traffic to the modern handler,
-*   never to a legacy handler — the modern path owns those error answers.
-* - `server/discover` probes sent by negotiating clients always carry the
-*   envelope claim, so they are never legacy; a hand-built claim-less POST to
-*   a method named `server/discover` has no claim and classifies legacy,
-*   exactly as the entry itself routes it.
-*/
-async function isLegacyRequest(request, parsedBody, options) {
-	const maxRequestBodySize = resolveMaxRequestBodySize(options?.maxRequestBodySize);
-	const classified = await classifyEntryRequest(parsedBody === void 0 && request.method.toUpperCase() === "POST" ? request.clone() : request, parsedBody, false, maxRequestBodySize);
-	return classified.step === "no-json-body" || classified.step === "classified" && classified.outcome.kind === "legacy";
-}
-/**
-* Creates an HTTP handler that serves the 2026-07-28 protocol revision from a
-* per-request server factory and, by default, falls back to old-school
-* stateless serving for 2025-era traffic. Pass `legacy: 'reject'` for a
-* modern-only strict endpoint.
-*
-* Mounting: `handler.fetch` is the web-standard face (Cloudflare Workers,
-* Deno, Bun, Hono's `c.req.raw`); for Express/Fastify/plain `node:http`, wrap
-* the handler once with `toNodeHandler(handler)` from
-* `@modelcontextprotocol/node`. When mounting bare on a fetch-native runtime,
-* put Origin/Host validation in front of the handler — the entry itself is
-* deliberately validation-free:
-*
-* ```ts
-* import { hostHeaderValidationResponse, originValidationResponse, localhostAllowedHostnames, localhostAllowedOrigins } from '@modelcontextprotocol/server';
-*
-* export default {
-*     async fetch(request: Request): Promise<Response> {
-*         const rejected =
-*             hostHeaderValidationResponse(request, localhostAllowedHostnames()) ??
-*             originValidationResponse(request, localhostAllowedOrigins());
-*         return rejected ?? handler.fetch(request);
-*     }
-* };
-* ```
-*
-* Use ONE factory for both legs: the same tools/resources/prompts definition
-* backs the modern path and the stateless legacy fallback, so the two eras can
-* never drift apart. To keep an existing legacy deployment (for example a
-* sessionful streamable HTTP wiring) serving 2025 traffic instead of the
-* stateless fallback, route in user land with {@linkcode isLegacyRequest} in
-* front of a strict handler — see that predicate's documentation for the
-* pattern. Power users composing transport-neutral routing can also use the
-* exported building blocks directly: {@linkcode classifyInboundRequest} for
-* the era decision and `PerRequestHTTPServerTransport` for single-exchange
-* serving — such compositions must reject POSTs whose Content-Type media type
-* is not `application/json` (415) before parsing the body, using
-* {@linkcode isJsonContentType}; neither building block performs this
-* validation itself.
-*
-* The entry performs no token verification: `authInfo` given to `fetch` is
-* passed through to handlers and the factory as-is and is never derived from
-* request headers.
-*/
-function createMcpHandler(factory, options = {}) {
-	const { legacy, onerror, responseMode } = options;
-	const maxRequestBodySize = resolveMaxRequestBodySize(options.maxRequestBodySize);
-	if (typeof legacy === "function") throw new TypeError("The 'legacy' option only accepts 'stateless' or 'reject', not a handler function. To serve 2025-era traffic with your own handler, route in user land with the exported isLegacyRequest(request) predicate in front of a strict (legacy: 'reject') handler.");
-	/** Modern per-request instances with an exchange still in flight (close() tears these down). */
-	const inflight = /* @__PURE__ */ new Set();
-	let closed = false;
-	const reportError = (error) => {
-		try {
-			onerror?.(error);
-		} catch {}
-	};
-	const bus = options.bus ?? new InMemoryServerEventBus(reportError);
-	const notify = createServerNotifier(bus);
-	const listenRouter = createListenRouter({
-		bus,
-		maxSubscriptions: options.maxSubscriptions ?? DEFAULT_MAX_SUBSCRIPTIONS,
-		keepAliveMs: options.keepAliveMs ?? DEFAULT_SSE_KEEP_ALIVE_MS,
-		onerror: reportError
-	});
-	if (responseMode === "json") console.warn("responseMode: 'json' drops mid-call notifications. subscriptions/listen streams are always served over SSE regardless; other notifications emitted before a result are dropped.");
-	const legacyHandler = legacy === "reject" ? void 0 : createLegacyStatelessFallback(factory, reportError, options.keepAliveMs, maxRequestBodySize);
-	async function serveModern(route, request, authInfo) {
-		const claimedRevision = route.classification.revision;
-		if (claimedRevision === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedRevision)) {
-			const error = new UnsupportedProtocolVersionError({
-				supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
-				requested: claimedRevision ?? "unknown"
-			});
-			reportError(error);
-			return jsonRpcErrorResponse(400, error.code, error.message, error.data, echoableRequestId(route.message));
-		}
-		const stdHeaderRejection = validateStandardRequestHeaders({
-			httpMethod: request.method,
-			...standardHeadersOf(request)
-		}, route);
-		if (stdHeaderRejection !== void 0) {
-			reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${stdHeaderRejection.cell}): ${stdHeaderRejection.message}`));
-			return rejectionResponse(stdHeaderRejection, echoableRequestId(route.message));
-		}
-		const meta = route.messageKind === "request" ? requestMetaOf(route.message.params) : void 0;
-		const declaredClientCapabilities = meta?.[CLIENT_CAPABILITIES_META_KEY];
-		if (route.messageKind === "request") {
-			const required = requiredClientCapabilitiesForRequest(route.message.method);
-			if (required !== void 0) {
-				const missing = missingClientCapabilities(required, declaredClientCapabilities);
-				if (missing !== void 0) {
-					const error = new MissingRequiredClientCapabilityError({ requiredCapabilities: missing });
-					reportError(error);
-					return jsonRpcErrorResponse(httpStatusForErrorCode(error.code, "ladder"), error.code, error.message, error.data, route.message.id);
-				}
-			}
-		}
-		const product = await factory({
-			era: "modern",
-			...authInfo !== void 0 && { authInfo },
-			requestInfo: request
-		});
-		const server = product instanceof McpServer ? product.server : product;
-		assertNotServing(server);
-		if (route.messageKind === "request" && route.message.method === "subscriptions/listen") {
-			const capabilities = server.getCapabilities();
-			const serverInfo = serverIdentityOf(server);
-			product.close().catch(reportError);
-			return listenRouter.serve(route.message, request.signal, capabilities, serverInfo);
-		}
-		if (route.messageKind === "request" && route.message.method === "tools/call" && product instanceof McpServer) {
-			const callParams = route.message.params;
-			const toolName = typeof callParams?.name === "string" ? callParams.name : void 0;
-			const inputSchema = toolName === void 0 ? void 0 : product.toolInputSchemaJson(toolName);
-			if (inputSchema !== void 0) {
-				const scan = scanXMcpHeaderDeclarations(inputSchema);
-				if (scan.declarations !== void 0 && scan.declarations.length > 0) {
-					const rejection = validateMcpParamHeaders(scan.declarations, callParams?.arguments, request.headers);
-					if (rejection !== void 0) {
-						product.close().catch(reportError);
-						reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${rejection.cell}): ${rejection.message}`));
-						return rejectionResponse(rejection, route.message.id);
-					}
-				}
-			}
-		}
-		if (route.messageKind === "request" && product instanceof McpServer) try {
-			const challenge = await findScopeChallenge([route.message], authInfo, (context) => product.resolveScopeChallenge(context));
-			if (challenge !== void 0) {
-				product.close().catch(reportError);
-				return createScopeChallengeResponse(challenge, scopeChallengeResourceMetadataUrl(authInfo));
-			}
-		} catch (error) {
-			product.close().catch(reportError);
-			reportError(dist_toError(error));
-			return internalServerErrorResponse(route.message.id);
-		}
-		assertNotServing(server);
-		setNegotiatedProtocolVersion(server, claimedRevision);
-		installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
-		if (meta !== void 0) seedClientIdentityFromEnvelope(server, {
-			clientInfo: meta[CLIENT_INFO_META_KEY],
-			clientCapabilities: declaredClientCapabilities
-		});
-		const previousOnClose = server.onclose;
-		inflight.add(server);
-		const onExchangeClose = () => {
-			inflight.delete(server);
-			if (server.onclose === onExchangeClose) server.onclose = previousOnClose;
-			previousOnClose?.();
-		};
-		server.onclose = onExchangeClose;
-		try {
-			const response = await invoke(product, route.message, {
-				classification: route.classification,
-				request,
-				...authInfo !== void 0 && { authInfo },
-				...responseMode !== void 0 && { responseMode },
-				...options.keepAliveMs !== void 0 && { keepAliveMs: options.keepAliveMs }
-			});
-			if (route.messageKind === "notification") queueMicrotask(() => void server.close().catch(() => {}));
-			return response;
-		} catch (error) {
-			if (error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed) return new Response(null, { status: 499 });
-			await server.close().catch(() => {});
-			inflight.delete(server);
-			reportError(dist_toError(error));
-			return internalServerErrorResponse(echoableRequestId(route.message));
-		}
-	}
-	async function serveLegacyRoute(route, forwardRequest, authInfo, parsedBody) {
-		if (legacyHandler !== void 0) return legacyHandler(forwardRequest, {
-			...authInfo !== void 0 && { authInfo },
-			...parsedBody !== void 0 && { parsedBody }
-		});
-		const strict = modernOnlyStrictRejection(route, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
-		if (strict === void 0) return new Response(null, { status: 202 });
-		reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only endpoint (${strict.cell}): ${strict.message}`));
-		return rejectionResponse(strict, echoableRequestId(parsedBody));
-	}
-	async function handle(request, requestOptions) {
-		const authInfo = requestOptions?.authInfo;
-		if (request.method.toUpperCase() === "POST" && !isJsonContentType(request.headers.get("content-type"))) {
-			reportError(/* @__PURE__ */ new Error("Unsupported Media Type: Content-Type must be application/json"));
-			return jsonRpcErrorResponse(415, -32e3, "Unsupported Media Type: Content-Type must be application/json");
-		}
-		const classified = await classifyEntryRequest(request, requestOptions?.parsedBody, true, maxRequestBodySize);
-		if (classified.step === "unreadable-body") return jsonRpcErrorResponse(400, -32700, "Parse error: the request body could not be read");
-		if (classified.step === "body-too-large") return jsonRpcErrorResponse(413, -32e3, requestBodyTooLargeMessage(maxRequestBodySize));
-		if (classified.step === "no-json-body") {
-			if (legacyHandler !== void 0) return legacyHandler(classified.forwardRequest, { ...authInfo !== void 0 && { authInfo } });
-			return jsonRpcErrorResponse(400, -32700, "Parse error: the request body is not valid JSON");
-		}
-		const { outcome, body, parsedBody, forwardRequest } = classified;
-		try {
-			switch (outcome.kind) {
-				case "reject":
-					reportError(/* @__PURE__ */ new Error(`Rejected inbound request (${outcome.cell}): ${outcome.message}`));
-					return rejectionResponse(outcome, echoableRequestId(body));
-				case "modern": return await serveModern(outcome, request, authInfo);
-				case "legacy": return await serveLegacyRoute(outcome, forwardRequest, authInfo, parsedBody);
-			}
-		} catch (error) {
-			reportError(dist_toError(error));
-			return internalServerErrorResponse(echoableRequestId(body));
-		}
-	}
-	const fetchFace = async (request, requestOptions) => {
-		if (closed) throw new Error("This MCP handler has been closed");
-		try {
-			return await handle(request, requestOptions);
-		} catch (error) {
-			reportError(dist_toError(error));
-			return internalServerErrorResponse(echoableRequestId(requestOptions?.parsedBody));
-		}
-	};
-	return {
-		fetch: fetchFace,
-		notify,
-		bus,
-		close: async () => {
-			closed = true;
-			listenRouter.closeAll();
-			const closing = [...inflight].map((server) => server.close().catch(() => {}));
-			inflight.clear();
-			await Promise.all(closing);
-		}
-	};
-}
-
-//#endregion
-//#region src/server/middleware/hostHeaderValidation.ts
-/**
-* Parse and validate a `Host` header against an allowlist of hostnames (port-agnostic).
-*
-* - Input host header may include a port (e.g. `localhost:3000`) or IPv6 brackets (e.g. `[::1]:3000`).
-* - Allowlist items should be hostnames only (no ports). For IPv6, include brackets (e.g. `[::1]`).
-*/
-function validateHostHeader(hostHeader, allowedHostnames) {
-	if (!hostHeader) return {
-		ok: false,
-		errorCode: "missing_host",
-		message: "Missing Host header"
-	};
-	let hostname;
-	try {
-		hostname = new URL(`http://${hostHeader}`).hostname;
-	} catch {
-		return {
-			ok: false,
-			errorCode: "invalid_host_header",
-			message: `Invalid Host header: ${hostHeader}`,
-			hostHeader
-		};
-	}
-	if (!allowedHostnames.includes(hostname)) return {
-		ok: false,
-		errorCode: "invalid_host",
-		message: `Invalid Host: ${hostname}`,
-		hostHeader,
-		hostname
-	};
-	return {
-		ok: true,
-		hostname
-	};
-}
-/**
-* Convenience allowlist for `localhost` DNS rebinding protection.
-*/
-function localhostAllowedHostnames() {
-	return [
-		"localhost",
-		"127.0.0.1",
-		"[::1]"
-	];
-}
-/**
-* Web-standard `Request` helper for DNS rebinding protection.
-* @example
-* ```ts source="./hostHeaderValidation.examples.ts#hostHeaderValidationResponse_basicUsage"
-* const result = validateHostHeader(req.headers.get('host'), ['localhost']);
-* ```
-*/
-function hostHeaderValidationResponse(req, allowedHostnames) {
-	const result = validateHostHeader(req.headers.get("host"), allowedHostnames);
-	if (result.ok) return void 0;
-	return Response.json({
-		jsonrpc: "2.0",
-		error: {
-			code: -32e3,
-			message: result.message
-		},
-		id: null
-	}, {
-		status: 403,
-		headers: { "Content-Type": "application/json" }
-	});
-}
-
-//#endregion
-//#region src/server/middleware/originValidation.ts
-/**
-* Validate an `Origin` header against an allowlist of hostnames (port-agnostic).
-*
-* - A missing/empty `Origin` header passes: non-browser clients do not send one,
-*   and only browser-originated requests carry the header this check defends against.
-* - Allowlist items are hostnames only (no scheme, no port), the same convention as
-*   `validateHostHeader`. For IPv6, include brackets (e.g. `[::1]`).
-* - A browser extension's origin carries its extension ID as the hostname; list the
-*   ID to allow one extension. An allowlist item of the form `<scheme>://*`
-*   (lowercase, e.g. `moz-extension://*`) allows every origin of that scheme, which
-*   Firefox needs because its extension IDs differ on every install.
-*   `http://*` and `https://*` are not honoured: list websites by hostname.
-* - Any present value that cannot be parsed as an origin URL — including the literal
-*   `null` origin browsers send for opaque contexts — is rejected (deny on failure).
-*/
-function validateOriginHeader(originHeader, allowedOriginHostnames) {
-	if (originHeader === null || originHeader === void 0 || originHeader === "") return { ok: true };
-	let hostname;
-	let scheme;
-	try {
-		const url = new URL(originHeader);
-		hostname = url.hostname;
-		scheme = url.protocol;
-	} catch {
-		return {
-			ok: false,
-			errorCode: "invalid_origin_header",
-			message: `Invalid Origin header: ${originHeader}`,
-			originHeader
-		};
-	}
-	if (hostname === "") return {
-		ok: false,
-		errorCode: "invalid_origin_header",
-		message: `Invalid Origin header: ${originHeader}`,
-		originHeader
-	};
-	if (!(scheme !== "http:" && scheme !== "https:" && allowedOriginHostnames.includes(`${scheme}//*`)) && !allowedOriginHostnames.includes(hostname)) return {
-		ok: false,
-		errorCode: "invalid_origin",
-		message: `Invalid Origin: ${hostname}`,
-		originHeader,
-		hostname
-	};
-	return {
-		ok: true,
-		origin: originHeader,
-		hostname
-	};
-}
-/**
-* Convenience allowlist of localhost-class origin hostnames, mirroring
-* `localhostAllowedHostnames`.
-*/
-function localhostAllowedOrigins() {
-	return [
-		"localhost",
-		"127.0.0.1",
-		"[::1]"
-	];
-}
-/**
-* Web-standard `Request` helper for Origin validation: returns a `403` JSON-RPC
-* error response when the request's `Origin` header is not allowed, and
-* `undefined` when the request may proceed.
-*
-* ```ts
-* const rejected = originValidationResponse(request, localhostAllowedOrigins());
-* if (rejected) return rejected;
-* ```
-*/
-function originValidationResponse(req, allowedOriginHostnames) {
-	const result = validateOriginHeader(req.headers.get("origin"), allowedOriginHostnames);
-	if (result.ok) return void 0;
-	return Response.json({
-		jsonrpc: "2.0",
-		error: {
-			code: -32e3,
-			message: result.message
-		},
-		id: null
-	}, {
-		status: 403,
-		headers: { "Content-Type": "application/json" }
-	});
-}
-
-//#endregion
-//#region src/server/requestStateCodec.ts
-const PREFIX = "v1.";
-function bytesToBase64Url(bytes) {
-	let bin = "";
-	for (const b of bytes) bin += String.fromCodePoint(b);
-	return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-function constantTimeTagEqual(a, b) {
-	if (a.length !== b.length) return false;
-	let r = 0;
-	for (let i = 0; i < a.length; i++) r |= a.codePointAt(i) ^ b.codePointAt(i);
-	return r === 0;
-}
-function base64UrlToBytes(s) {
-	const b64 = s.replaceAll("-", "+").replaceAll("_", "/");
-	const bin = atob(b64);
-	const bytes = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) bytes[i] = bin.codePointAt(i);
-	return bytes;
-}
-/**
-* Create an opt-in HMAC-SHA256 codec for the multi-round-trip `requestState`
-* (protocol revision 2026-07-28).
-*
-* `requestState` round-trips through the client and is attacker-controlled
-* input on re-entry. The SDK applies no protection of its own; this helper is
-* the convenience implementation of the spec's integrity MUST so authors don't
-* hand-roll HMAC. Wire shape:
-*
-*     "v1." b64url({"p":<payload>,"exp":<unixSeconds>,"b":<bindTag>?}) "." b64url(mac)
-*
-* where `bindTag` is `b64url(HMAC(key, "mcp.requestState.bind:" + bind(ctx))[:16])`
-* — the binding value is never embedded raw.
-*
-* The codec is **signed, not encrypted**: the body is integrity-protected but
-* the client can base64url-decode it and read the payload (`p`) in clear. Do
-* not put secrets in the payload; use an AEAD construction if confidentiality
-* is required. The handler reads its payload back via the typed
-* `ctx.mcpReq.requestState<T>()` accessor — the seam has already run `verify`
-* (integrity proven, payload decoded) by the time the handler is entered.
-*
-* Verification is fail-closed and constant-time (WebCrypto `subtle.verify` for
-* the body MAC; a fixed-length XOR-accumulator compare for the bind tag).
-* See `examples/mrtr/server.ts` for a worked end-to-end example.
-*
-* Design comparison (mcp.d `secureRequestState`, the peer SDK's reference
-* implementation): mcp.d additionally offers an AES-256-GCM encrypted mode and
-* derives independent cipher / bind-HMAC sub-keys from the operator secret via
-* HKDF-SHA256, with an auto-generated per-process ephemeral key when none is
-* supplied. This codec deliberately ships only the signed mode and a single
-* keyed HMAC (domain-separated by input prefix) — HKDF sub-key derivation and
-* an encrypted mode are intentionally out of scope for the initial release.
-*/
-function createRequestStateCodec(options) {
-	const subtle = globalThis.crypto?.subtle;
-	if (subtle === void 0) throw new TypeError("createRequestStateCodec requires the Web Crypto API (globalThis.crypto.subtle); see https://ts.sdk.modelcontextprotocol.io/v2/troubleshooting for the Node.js polyfill instructions");
-	const keyBytes = typeof options.key === "string" ? new TextEncoder().encode(options.key) : Uint8Array.from(options.key);
-	if (keyBytes.byteLength < 32) throw new RangeError(`createRequestStateCodec: key must be at least 32 bytes (got ${keyBytes.byteLength})`);
-	const ttlSeconds = options.ttlSeconds ?? 600;
-	if (!Number.isFinite(ttlSeconds)) throw new RangeError("createRequestStateCodec: ttlSeconds must be a finite number");
-	const bind = options.bind;
-	let cryptoKey;
-	const importedKey = () => cryptoKey ??= subtle.importKey("raw", keyBytes, {
-		name: "HMAC",
-		hash: "SHA-256"
-	}, false, ["sign", "verify"]);
-	const utf8 = new TextEncoder();
-	const BIND_LABEL = "mcp.requestState.bind:";
-	const bindTag = async (value) => {
-		return bytesToBase64Url(new Uint8Array(await subtle.sign("HMAC", await importedKey(), utf8.encode(BIND_LABEL + value))).slice(0, 16));
-	};
-	return {
-		async mint(payload, ctx) {
-			const envelope = {
-				p: payload,
-				exp: Math.floor(Date.now() / 1e3) + ttlSeconds
-			};
-			if (bind !== void 0) {
-				if (ctx === void 0) throw new TypeError("createRequestStateCodec: mint() requires ctx when a bind callback is configured");
-				envelope.b = await bindTag(bind(ctx));
-			}
-			const body = bytesToBase64Url(utf8.encode(JSON.stringify(envelope)));
-			return `${PREFIX}${body}.${bytesToBase64Url(new Uint8Array(await subtle.sign("HMAC", await importedKey(), utf8.encode(PREFIX + body))))}`;
-		},
-		async verify(state, ctx) {
-			const dot = state.lastIndexOf(".");
-			if (!state.startsWith(PREFIX) || dot <= 3) throw new Error("malformed");
-			const body = state.slice(3, dot);
-			let macBytes;
-			try {
-				macBytes = base64UrlToBytes(state.slice(dot + 1));
-			} catch {
-				throw new Error("malformed");
-			}
-			if (!await subtle.verify("HMAC", await importedKey(), macBytes, utf8.encode(PREFIX + body))) throw new Error("mac");
-			let envelope;
-			try {
-				envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(base64UrlToBytes(body)));
-			} catch {
-				throw new Error("malformed");
-			}
-			if (typeof envelope.exp !== "number" || envelope.exp < Math.floor(Date.now() / 1e3)) throw new Error("expired");
-			if (bind !== void 0) {
-				const expected = await bindTag(bind(ctx));
-				if (envelope.b === void 0 || !constantTimeTagEqual(envelope.b, expected)) throw new Error("bind");
-			} else if (envelope.b !== void 0) throw new Error("bind");
-			return envelope.p;
-		}
-	};
-}
-
-//#endregion
-//#region src/fromJsonSchema.ts
-let _defaultValidator;
-function dist_fromJsonSchema(schema, validator) {
-	return fromJsonSchema$1(schema, validator ?? (_defaultValidator ??= new DefaultJsonSchemaValidator()));
-}
-
-//#endregion
-
-//# sourceMappingURL=index.mjs.map
+//# sourceMappingURL=mcp-CmoAeoeF.mjs.map
 ;// CONCATENATED MODULE: ./integrations/src/runtime/json.ts
 // Characters JSON.stringify leaves raw that can still mislead a terminal or a
 // reader: C1 controls (including the 8-bit CSI), bidirectional controls,
@@ -32753,7 +33862,7 @@ function okResult(data) {
     };
 }
 function createServer(config) {
-    const server = new mcp_oHn3ureC_McpServer({ name: 'agent-readiness', version: TOOL_VERSION }, {
+    const server = new mcp_CmoAeoeF_McpServer({ name: 'agent-readiness', version: TOOL_VERSION }, {
         instructions: 'Deterministic, read-only audits of local repositories for AI coding agents. ' +
             'Report scores exactly as returned. ' +
             UNTRUSTED_NOTE,
