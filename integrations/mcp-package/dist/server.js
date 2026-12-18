@@ -1,11 +1,19 @@
 #!/usr/bin/env node
 // Generated from integrations/src/mcp/main.ts by integrations/scripts/build.mjs. Do not edit.
 // Engines: agent-readiness-kit@1.0.0 (f89a35dd2ffc64e65a013cd749792a5a1795e57d), agent-context-doctor@1.0.0 (a2f20671ac399045eeead0558ace31874d27f68f)
-import { createRequire as __WEBPACK_EXTERNAL_createRequire } from "module";
+import { existsSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_existsSync__ } from "node:fs";
+import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
+import { fileURLToPath as __WEBPACK_EXTERNAL_MODULE_node_url_da953c0c_fileURLToPath__ } from "node:url";
+import { default as __WEBPACK_EXTERNAL_MODULE_node_process_8d178d73_default__ } from "node:process";
+import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
+import { realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
+import { homedir as __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_homedir__ } from "node:os";
+import { randomUUID as __WEBPACK_EXTERNAL_MODULE_node_crypto_803ecaf5_randomUUID__ } from "node:crypto";
+import { spawn as __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_spawn__ } from "node:child_process";
 /******/ var __webpack_modules__ = ({
 
-/***/ 254:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 541
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -14,9 +22,9 @@ import { createRequire as __WEBPACK_EXTERNAL_createRequire } from "module";
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ContextAPI = void 0;
-const NoopContextManager_1 = __nccwpck_require__(2);
-const global_utils_1 = __nccwpck_require__(283);
-const diag_1 = __nccwpck_require__(294);
+const NoopContextManager_1 = __nccwpck_require__(955);
+const global_utils_1 = __nccwpck_require__(96);
+const diag_1 = __nccwpck_require__(631);
 const API_NAME = 'context';
 const NOOP_CONTEXT_MANAGER = new NoopContextManager_1.NoopContextManager();
 /**
@@ -80,10 +88,10 @@ class ContextAPI {
 exports.ContextAPI = ContextAPI;
 //# sourceMappingURL=context.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 294:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 631
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -92,10 +100,10 @@ exports.ContextAPI = ContextAPI;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DiagAPI = void 0;
-const ComponentLogger_1 = __nccwpck_require__(731);
-const logLevelLogger_1 = __nccwpck_require__(458);
-const types_1 = __nccwpck_require__(125);
-const global_utils_1 = __nccwpck_require__(283);
+const ComponentLogger_1 = __nccwpck_require__(766);
+const logLevelLogger_1 = __nccwpck_require__(415);
+const types_1 = __nccwpck_require__(604);
+const global_utils_1 = __nccwpck_require__(96);
 const API_NAME = 'diag';
 /**
  * Singleton object which represents the entry point to the OpenTelemetry internal
@@ -170,10 +178,10 @@ class DiagAPI {
 exports.DiagAPI = DiagAPI;
 //# sourceMappingURL=diag.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 508:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 131
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -182,9 +190,9 @@ exports.DiagAPI = DiagAPI;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.MetricsAPI = void 0;
-const NoopMeterProvider_1 = __nccwpck_require__(336);
-const global_utils_1 = __nccwpck_require__(283);
-const diag_1 = __nccwpck_require__(294);
+const NoopMeterProvider_1 = __nccwpck_require__(783);
+const global_utils_1 = __nccwpck_require__(96);
+const diag_1 = __nccwpck_require__(631);
 const API_NAME = 'metrics';
 /**
  * Singleton object which represents the entry point to the OpenTelemetry Metrics API
@@ -226,10 +234,10 @@ class MetricsAPI {
 exports.MetricsAPI = MetricsAPI;
 //# sourceMappingURL=metrics.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 55:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 388
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -238,12 +246,12 @@ exports.MetricsAPI = MetricsAPI;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.PropagationAPI = void 0;
-const global_utils_1 = __nccwpck_require__(283);
-const NoopTextMapPropagator_1 = __nccwpck_require__(417);
-const TextMapPropagator_1 = __nccwpck_require__(289);
-const context_helpers_1 = __nccwpck_require__(148);
-const utils_1 = __nccwpck_require__(382);
-const diag_1 = __nccwpck_require__(294);
+const global_utils_1 = __nccwpck_require__(96);
+const NoopTextMapPropagator_1 = __nccwpck_require__(734);
+const TextMapPropagator_1 = __nccwpck_require__(998);
+const context_helpers_1 = __nccwpck_require__(307);
+const utils_1 = __nccwpck_require__(481);
+const diag_1 = __nccwpck_require__(631);
 const API_NAME = 'propagation';
 const NOOP_TEXT_MAP_PROPAGATOR = new NoopTextMapPropagator_1.NoopTextMapPropagator();
 /**
@@ -312,10 +320,10 @@ class PropagationAPI {
 exports.PropagationAPI = PropagationAPI;
 //# sourceMappingURL=propagation.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 828:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 647
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -324,11 +332,11 @@ exports.PropagationAPI = PropagationAPI;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TraceAPI = void 0;
-const global_utils_1 = __nccwpck_require__(283);
-const ProxyTracerProvider_1 = __nccwpck_require__(187);
-const spancontext_utils_1 = __nccwpck_require__(775);
-const context_utils_1 = __nccwpck_require__(371);
-const diag_1 = __nccwpck_require__(294);
+const global_utils_1 = __nccwpck_require__(96);
+const ProxyTracerProvider_1 = __nccwpck_require__(759);
+const spancontext_utils_1 = __nccwpck_require__(964);
+const context_utils_1 = __nccwpck_require__(580);
+const diag_1 = __nccwpck_require__(631);
 const API_NAME = 'trace';
 /**
  * Singleton object which represents the entry point to the OpenTelemetry Tracing API
@@ -388,10 +396,10 @@ class TraceAPI {
 exports.TraceAPI = TraceAPI;
 //# sourceMappingURL=trace.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 148:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 307
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -400,8 +408,8 @@ exports.TraceAPI = TraceAPI;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.deleteBaggage = exports.setBaggage = exports.getActiveBaggage = exports.getBaggage = void 0;
-const context_1 = __nccwpck_require__(254);
-const context_2 = __nccwpck_require__(793);
+const context_1 = __nccwpck_require__(541);
+const context_2 = __nccwpck_require__(338);
 /**
  * Baggage key
  */
@@ -446,10 +454,10 @@ function deleteBaggage(context) {
 exports.deleteBaggage = deleteBaggage;
 //# sourceMappingURL=context-helpers.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 370:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 934
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -496,10 +504,10 @@ class BaggageImpl {
 exports.BaggageImpl = BaggageImpl;
 //# sourceMappingURL=baggage-impl.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 725:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 354
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -514,10 +522,10 @@ exports.baggageEntryMetadataSymbol = void 0;
 exports.baggageEntryMetadataSymbol = Symbol('BaggageEntryMetadata');
 //# sourceMappingURL=symbol.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 382:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 481
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -526,9 +534,9 @@ exports.baggageEntryMetadataSymbol = Symbol('BaggageEntryMetadata');
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.baggageEntryMetadataFromString = exports.createBaggage = void 0;
-const diag_1 = __nccwpck_require__(294);
-const baggage_impl_1 = __nccwpck_require__(370);
-const symbol_1 = __nccwpck_require__(725);
+const diag_1 = __nccwpck_require__(631);
+const baggage_impl_1 = __nccwpck_require__(934);
+const symbol_1 = __nccwpck_require__(354);
 const diag = diag_1.DiagAPI.instance();
 /**
  * Create a new Baggage with optional entries
@@ -561,10 +569,10 @@ function baggageEntryMetadataFromString(str) {
 exports.baggageEntryMetadataFromString = baggageEntryMetadataFromString;
 //# sourceMappingURL=utils.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 892:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 239
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -575,7 +583,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.context = void 0;
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const context_1 = __nccwpck_require__(254);
+const context_1 = __nccwpck_require__(541);
 /**
  * Entrypoint for context API
  * @since 1.0.0
@@ -583,10 +591,10 @@ const context_1 = __nccwpck_require__(254);
 exports.context = context_1.ContextAPI.getInstance();
 //# sourceMappingURL=context-api.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 2:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 955
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -595,7 +603,7 @@ exports.context = context_1.ContextAPI.getInstance();
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.NoopContextManager = void 0;
-const context_1 = __nccwpck_require__(793);
+const context_1 = __nccwpck_require__(338);
 class NoopContextManager {
     active() {
         return context_1.ROOT_CONTEXT;
@@ -616,10 +624,10 @@ class NoopContextManager {
 exports.NoopContextManager = NoopContextManager;
 //# sourceMappingURL=NoopContextManager.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 793:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 338
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -674,10 +682,10 @@ class BaseContext {
 exports.ROOT_CONTEXT = new BaseContext();
 //# sourceMappingURL=context.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 110:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 431
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -688,7 +696,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.diag = void 0;
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const diag_1 = __nccwpck_require__(294);
+const diag_1 = __nccwpck_require__(631);
 /**
  * Entrypoint for Diag API.
  * Defines Diagnostic handler used for internal diagnostic logging operations.
@@ -700,10 +708,10 @@ const diag_1 = __nccwpck_require__(294);
 exports.diag = diag_1.DiagAPI.instance();
 //# sourceMappingURL=diag-api.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 731:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 766
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -712,7 +720,7 @@ exports.diag = diag_1.DiagAPI.instance();
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.DiagComponentLogger = void 0;
-const global_utils_1 = __nccwpck_require__(283);
+const global_utils_1 = __nccwpck_require__(96);
 /**
  * Component Logger which is meant to be used as part of any component which
  * will add automatically additional namespace in front of the log message.
@@ -753,10 +761,10 @@ function logProxy(funcName, namespace, args) {
 }
 //# sourceMappingURL=ComponentLogger.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 1:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 356
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -832,10 +840,10 @@ class DiagConsoleLogger {
 exports.DiagConsoleLogger = DiagConsoleLogger;
 //# sourceMappingURL=consoleLogger.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 458:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 415
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -844,7 +852,7 @@ exports.DiagConsoleLogger = DiagConsoleLogger;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createLogLevelDiagLogger = void 0;
-const types_1 = __nccwpck_require__(125);
+const types_1 = __nccwpck_require__(604);
 function createLogLevelDiagLogger(maxLevel, logger) {
     if (maxLevel < types_1.DiagLogLevel.NONE) {
         maxLevel = types_1.DiagLogLevel.NONE;
@@ -872,10 +880,10 @@ function createLogLevelDiagLogger(maxLevel, logger) {
 exports.createLogLevelDiagLogger = createLogLevelDiagLogger;
 //# sourceMappingURL=logLevelLogger.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 125:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 604
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -911,10 +919,10 @@ var DiagLogLevel;
 })(DiagLogLevel = exports.DiagLogLevel || (exports.DiagLogLevel = {}));
 //# sourceMappingURL=types.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 322:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 409
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 var __webpack_unused_export__;
 
@@ -924,60 +932,60 @@ var __webpack_unused_export__;
  */
 __webpack_unused_export__ = ({ value: true });
 exports.uP = exports.$f = exports.qd = __webpack_unused_export__ = exports._O = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = exports.YA = __webpack_unused_export__ = __webpack_unused_export__ = exports.sY = exports.v8 = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = exports.U = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = __webpack_unused_export__ = void 0;
-var utils_1 = __nccwpck_require__(382);
+var utils_1 = __nccwpck_require__(481);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return utils_1.baggageEntryMetadataFromString; } });
 // Context APIs
-var context_1 = __nccwpck_require__(793);
+var context_1 = __nccwpck_require__(338);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return context_1.createContextKey; } });
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return context_1.ROOT_CONTEXT; } });
 // Diag APIs
-var consoleLogger_1 = __nccwpck_require__(1);
+var consoleLogger_1 = __nccwpck_require__(356);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return consoleLogger_1.DiagConsoleLogger; } });
-var types_1 = __nccwpck_require__(125);
+var types_1 = __nccwpck_require__(604);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return types_1.DiagLogLevel; } });
 // Metrics APIs
-var NoopMeter_1 = __nccwpck_require__(769);
+var NoopMeter_1 = __nccwpck_require__(922);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return NoopMeter_1.createNoopMeter; } });
-var Metric_1 = __nccwpck_require__(942);
+var Metric_1 = __nccwpck_require__(411);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return Metric_1.ValueType; } });
 // Propagation APIs
-var TextMapPropagator_1 = __nccwpck_require__(289);
+var TextMapPropagator_1 = __nccwpck_require__(998);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return TextMapPropagator_1.defaultTextMapGetter; } });
 Object.defineProperty(exports, "U", ({ enumerable: true, get: function () { return TextMapPropagator_1.defaultTextMapSetter; } }));
-var ProxyTracer_1 = __nccwpck_require__(553);
+var ProxyTracer_1 = __nccwpck_require__(66);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return ProxyTracer_1.ProxyTracer; } });
 // TODO: Remove ProxyTracerProvider export in the next major version.
-var ProxyTracerProvider_1 = __nccwpck_require__(187);
+var ProxyTracerProvider_1 = __nccwpck_require__(759);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return ProxyTracerProvider_1.ProxyTracerProvider; } });
-var SamplingResult_1 = __nccwpck_require__(602);
+var SamplingResult_1 = __nccwpck_require__(339);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return SamplingResult_1.SamplingDecision; } });
-var span_kind_1 = __nccwpck_require__(323);
+var span_kind_1 = __nccwpck_require__(200);
 Object.defineProperty(exports, "v8", ({ enumerable: true, get: function () { return span_kind_1.SpanKind; } }));
-var status_1 = __nccwpck_require__(84);
+var status_1 = __nccwpck_require__(517);
 Object.defineProperty(exports, "sY", ({ enumerable: true, get: function () { return status_1.SpanStatusCode; } }));
-var trace_flags_1 = __nccwpck_require__(893);
+var trace_flags_1 = __nccwpck_require__(846);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return trace_flags_1.TraceFlags; } });
-var utils_2 = __nccwpck_require__(657);
+var utils_2 = __nccwpck_require__(492);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return utils_2.createTraceState; } });
-var spancontext_utils_1 = __nccwpck_require__(775);
+var spancontext_utils_1 = __nccwpck_require__(964);
 Object.defineProperty(exports, "YA", ({ enumerable: true, get: function () { return spancontext_utils_1.isSpanContextValid; } }));
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return spancontext_utils_1.isValidTraceId; } });
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return spancontext_utils_1.isValidSpanId; } });
-var invalid_span_constants_1 = __nccwpck_require__(568);
+var invalid_span_constants_1 = __nccwpck_require__(597);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_SPANID; } });
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_TRACEID; } });
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return invalid_span_constants_1.INVALID_SPAN_CONTEXT; } });
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const context_api_1 = __nccwpck_require__(892);
+const context_api_1 = __nccwpck_require__(239);
 Object.defineProperty(exports, "_O", ({ enumerable: true, get: function () { return context_api_1.context; } }));
-const diag_api_1 = __nccwpck_require__(110);
+const diag_api_1 = __nccwpck_require__(431);
 __webpack_unused_export__ = ({ enumerable: true, get: function () { return diag_api_1.diag; } });
-const metrics_api_1 = __nccwpck_require__(114);
+const metrics_api_1 = __nccwpck_require__(893);
 Object.defineProperty(exports, "qd", ({ enumerable: true, get: function () { return metrics_api_1.metrics; } }));
-const propagation_api_1 = __nccwpck_require__(493);
+const propagation_api_1 = __nccwpck_require__(870);
 Object.defineProperty(exports, "$f", ({ enumerable: true, get: function () { return propagation_api_1.propagation; } }));
-const trace_api_1 = __nccwpck_require__(182);
+const trace_api_1 = __nccwpck_require__(821);
 Object.defineProperty(exports, "uP", ({ enumerable: true, get: function () { return trace_api_1.trace; } }));
 // Default export.
 __webpack_unused_export__ = {
@@ -989,10 +997,10 @@ __webpack_unused_export__ = {
 };
 //# sourceMappingURL=index.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 283:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 96
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1001,8 +1009,8 @@ __webpack_unused_export__ = {
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.unregisterGlobal = exports.getGlobal = exports.registerGlobal = void 0;
-const version_1 = __nccwpck_require__(910);
-const semver_1 = __nccwpck_require__(232);
+const version_1 = __nccwpck_require__(553);
+const semver_1 = __nccwpck_require__(331);
 const major = version_1.VERSION.split('.')[0];
 const GLOBAL_OPENTELEMETRY_API_KEY = Symbol.for(`opentelemetry.js.api.${major}`);
 const _global = (typeof globalThis === 'object'
@@ -1055,10 +1063,10 @@ function unregisterGlobal(type, diag) {
 exports.unregisterGlobal = unregisterGlobal;
 //# sourceMappingURL=global-utils.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 232:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 331
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1067,7 +1075,7 @@ exports.unregisterGlobal = unregisterGlobal;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isCompatible = exports._makeCompatibilityCheck = void 0;
-const version_1 = __nccwpck_require__(910);
+const version_1 = __nccwpck_require__(553);
 const re = /^(\d+)\.(\d+)\.(\d+)(-(.+))?$/;
 /**
  * Create a function to test an API version to see if it is compatible with the provided ownVersion.
@@ -1172,10 +1180,10 @@ exports._makeCompatibilityCheck = _makeCompatibilityCheck;
 exports.isCompatible = _makeCompatibilityCheck(version_1.VERSION);
 //# sourceMappingURL=semver.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 114:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 893
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1186,7 +1194,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.metrics = void 0;
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const metrics_1 = __nccwpck_require__(508);
+const metrics_1 = __nccwpck_require__(131);
 /**
  * Entrypoint for metrics API
  *
@@ -1195,10 +1203,10 @@ const metrics_1 = __nccwpck_require__(508);
 exports.metrics = metrics_1.MetricsAPI.getInstance();
 //# sourceMappingURL=metrics-api.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 942:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 411
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -1219,10 +1227,10 @@ var ValueType;
 })(ValueType = exports.ValueType || (exports.ValueType = {}));
 //# sourceMappingURL=Metric.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 769:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 922
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -1343,10 +1351,10 @@ function createNoopMeter() {
 exports.createNoopMeter = createNoopMeter;
 //# sourceMappingURL=NoopMeter.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 336:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 783
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1355,7 +1363,7 @@ exports.createNoopMeter = createNoopMeter;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.NOOP_METER_PROVIDER = exports.NoopMeterProvider = void 0;
-const NoopMeter_1 = __nccwpck_require__(769);
+const NoopMeter_1 = __nccwpck_require__(922);
 /**
  * An implementation of the {@link MeterProvider} which returns an impotent Meter
  * for all calls to `getMeter`
@@ -1369,10 +1377,10 @@ exports.NoopMeterProvider = NoopMeterProvider;
 exports.NOOP_METER_PROVIDER = new NoopMeterProvider();
 //# sourceMappingURL=NoopMeterProvider.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 493:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 870
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1383,7 +1391,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.propagation = void 0;
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const propagation_1 = __nccwpck_require__(55);
+const propagation_1 = __nccwpck_require__(388);
 /**
  * Entrypoint for propagation API
  *
@@ -1392,10 +1400,10 @@ const propagation_1 = __nccwpck_require__(55);
 exports.propagation = propagation_1.PropagationAPI.getInstance();
 //# sourceMappingURL=propagation-api.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 417:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 734
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -1421,10 +1429,10 @@ class NoopTextMapPropagator {
 exports.NoopTextMapPropagator = NoopTextMapPropagator;
 //# sourceMappingURL=NoopTextMapPropagator.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 289:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 998
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -1463,10 +1471,10 @@ exports.defaultTextMapSetter = {
 };
 //# sourceMappingURL=TextMapPropagator.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 182:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 821
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1477,7 +1485,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.trace = void 0;
 // Split module-level variable definition into separate files to allow
 // tree-shaking on each api instance.
-const trace_1 = __nccwpck_require__(828);
+const trace_1 = __nccwpck_require__(647);
 /**
  * Entrypoint for trace API
  *
@@ -1486,10 +1494,10 @@ const trace_1 = __nccwpck_require__(828);
 exports.trace = trace_1.TraceAPI.getInstance();
 //# sourceMappingURL=trace-api.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 512:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 273
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1498,7 +1506,7 @@ exports.trace = trace_1.TraceAPI.getInstance();
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.NonRecordingSpan = void 0;
-const invalid_span_constants_1 = __nccwpck_require__(568);
+const invalid_span_constants_1 = __nccwpck_require__(597);
 /**
  * The NonRecordingSpan is the default {@link Span} that is used when no Span
  * implementation is available. All operations are no-op including context
@@ -1550,10 +1558,10 @@ class NonRecordingSpan {
 exports.NonRecordingSpan = NonRecordingSpan;
 //# sourceMappingURL=NonRecordingSpan.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 83:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 706
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1562,10 +1570,10 @@ exports.NonRecordingSpan = NonRecordingSpan;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.NoopTracer = void 0;
-const context_1 = __nccwpck_require__(254);
-const context_utils_1 = __nccwpck_require__(371);
-const NonRecordingSpan_1 = __nccwpck_require__(512);
-const spancontext_utils_1 = __nccwpck_require__(775);
+const context_1 = __nccwpck_require__(541);
+const context_utils_1 = __nccwpck_require__(580);
+const NonRecordingSpan_1 = __nccwpck_require__(273);
+const spancontext_utils_1 = __nccwpck_require__(964);
 const contextApi = context_1.ContextAPI.getInstance();
 /**
  * No-op implementations of {@link Tracer}.
@@ -1624,10 +1632,10 @@ function isSpanContext(spanContext) {
 }
 //# sourceMappingURL=NoopTracer.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 338:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 743
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1636,7 +1644,7 @@ function isSpanContext(spanContext) {
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.NoopTracerProvider = void 0;
-const NoopTracer_1 = __nccwpck_require__(83);
+const NoopTracer_1 = __nccwpck_require__(706);
 /**
  * An implementation of the {@link TracerProvider} which returns an impotent
  * Tracer for all calls to `getTracer`.
@@ -1651,10 +1659,10 @@ class NoopTracerProvider {
 exports.NoopTracerProvider = NoopTracerProvider;
 //# sourceMappingURL=NoopTracerProvider.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 553:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 66
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1663,7 +1671,7 @@ exports.NoopTracerProvider = NoopTracerProvider;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ProxyTracer = void 0;
-const NoopTracer_1 = __nccwpck_require__(83);
+const NoopTracer_1 = __nccwpck_require__(706);
 const NOOP_TRACER = new NoopTracer_1.NoopTracer();
 /**
  * Proxy tracer provided by the proxy tracer provider
@@ -1703,10 +1711,10 @@ class ProxyTracer {
 exports.ProxyTracer = ProxyTracer;
 //# sourceMappingURL=ProxyTracer.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 187:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 759
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1715,8 +1723,8 @@ exports.ProxyTracer = ProxyTracer;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ProxyTracerProvider = void 0;
-const ProxyTracer_1 = __nccwpck_require__(553);
-const NoopTracerProvider_1 = __nccwpck_require__(338);
+const ProxyTracer_1 = __nccwpck_require__(66);
+const NoopTracerProvider_1 = __nccwpck_require__(743);
 const NOOP_TRACER_PROVIDER = new NoopTracerProvider_1.NoopTracerProvider();
 /**
  * Tracer provider which provides {@link ProxyTracer}s.
@@ -1755,10 +1763,10 @@ class ProxyTracerProvider {
 exports.ProxyTracerProvider = ProxyTracerProvider;
 //# sourceMappingURL=ProxyTracerProvider.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 602:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 339
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -1794,10 +1802,10 @@ var SamplingDecision;
 })(SamplingDecision = exports.SamplingDecision || (exports.SamplingDecision = {}));
 //# sourceMappingURL=SamplingResult.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 371:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 580
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1806,9 +1814,9 @@ var SamplingDecision;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.getSpanContext = exports.setSpanContext = exports.deleteSpan = exports.setSpan = exports.getActiveSpan = exports.getSpan = void 0;
-const context_1 = __nccwpck_require__(793);
-const NonRecordingSpan_1 = __nccwpck_require__(512);
-const context_2 = __nccwpck_require__(254);
+const context_1 = __nccwpck_require__(338);
+const NonRecordingSpan_1 = __nccwpck_require__(273);
+const context_2 = __nccwpck_require__(541);
 /**
  * span key
  */
@@ -1871,10 +1879,10 @@ function getSpanContext(context) {
 exports.getSpanContext = getSpanContext;
 //# sourceMappingURL=context-utils.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 175:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 602
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -1883,7 +1891,7 @@ exports.getSpanContext = getSpanContext;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.TraceStateImpl = void 0;
-const tracestate_validators_1 = __nccwpck_require__(490);
+const tracestate_validators_1 = __nccwpck_require__(135);
 const MAX_TRACE_STATE_ITEMS = 32;
 const MAX_TRACE_STATE_LEN = 512;
 const LIST_MEMBERS_SEPARATOR = ',';
@@ -1971,10 +1979,10 @@ class TraceStateImpl {
 exports.TraceStateImpl = TraceStateImpl;
 //# sourceMappingURL=tracestate-impl.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 490:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 135
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -2012,10 +2020,10 @@ function validateValue(value) {
 exports.validateValue = validateValue;
 //# sourceMappingURL=tracestate-validators.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 657:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 492
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -2024,7 +2032,7 @@ exports.validateValue = validateValue;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createTraceState = void 0;
-const tracestate_impl_1 = __nccwpck_require__(175);
+const tracestate_impl_1 = __nccwpck_require__(602);
 /**
  * @since 1.1.0
  */
@@ -2034,10 +2042,10 @@ function createTraceState(rawTraceState) {
 exports.createTraceState = createTraceState;
 //# sourceMappingURL=utils.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 568:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 597
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 /*
@@ -2046,7 +2054,7 @@ exports.createTraceState = createTraceState;
  */
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.INVALID_SPAN_CONTEXT = exports.INVALID_TRACEID = exports.INVALID_SPANID = void 0;
-const trace_flags_1 = __nccwpck_require__(893);
+const trace_flags_1 = __nccwpck_require__(846);
 /**
  * @since 1.0.0
  */
@@ -2065,10 +2073,10 @@ exports.INVALID_SPAN_CONTEXT = {
 };
 //# sourceMappingURL=invalid-span-constants.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 323:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 200
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -2109,10 +2117,10 @@ var SpanKind;
 })(SpanKind = exports.SpanKind || (exports.SpanKind = {}));
 //# sourceMappingURL=span_kind.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 775:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ 964
+(__unused_webpack_module, exports, __nccwpck_require__) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -2121,8 +2129,8 @@ exports.wrapSpanContext = exports.isSpanContextValid = exports.isValidSpanId = e
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
-const invalid_span_constants_1 = __nccwpck_require__(568);
-const NonRecordingSpan_1 = __nccwpck_require__(512);
+const invalid_span_constants_1 = __nccwpck_require__(597);
+const NonRecordingSpan_1 = __nccwpck_require__(273);
 // Valid characters (0-9, a-f, A-F) are marked as 1.
 const isHex = new Uint8Array([
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -2181,10 +2189,10 @@ function wrapSpanContext(spanContext) {
 exports.wrapSpanContext = wrapSpanContext;
 //# sourceMappingURL=spancontext-utils.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 84:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 517
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -2216,10 +2224,10 @@ var SpanStatusCode;
 })(SpanStatusCode = exports.SpanStatusCode || (exports.SpanStatusCode = {}));
 //# sourceMappingURL=status.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 893:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 846
+(__unused_webpack_module, exports) {
 
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
@@ -2240,10 +2248,10 @@ var TraceFlags;
 })(TraceFlags = exports.TraceFlags || (exports.TraceFlags = {}));
 //# sourceMappingURL=trace_flags.js.map
 
-/***/ }),
+/***/ },
 
-/***/ 910:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ 553
+(__unused_webpack_module, exports) {
 
 
 /*
@@ -2256,7 +2264,7 @@ exports.VERSION = void 0;
 exports.VERSION = '1.9.1';
 //# sourceMappingURL=version.js.map
 
-/***/ })
+/***/ }
 
 /******/ });
 /************************************************************************/
@@ -2294,46 +2302,15 @@ exports.VERSION = '1.9.1';
 /******/ /* webpack/runtime/asset-relocator-loader */
 /******/ if (typeof __nccwpck_require__ !== 'undefined') __nccwpck_require__.ab = decodeURIComponent(new URL('.', import.meta.url).pathname).slice(import.meta.url.match(/^file:\/\/\/\w:/) ? 1 : 0, -1) + "/";
 /******/ 
-/******/ /* webpack/runtime/compat get default export */
-/******/ (() => {
-/******/ 	// getDefaultExport function for compatibility with non-harmony modules
-/******/ 	__nccwpck_require__.n = (module) => {
-/******/ 		var getter = module && module.__esModule ?
-/******/ 			() => (module['default']) :
-/******/ 			() => (module);
-/******/ 		__nccwpck_require__.d(getter, { a: getter });
-/******/ 		return getter;
-/******/ 	};
-/******/ })();
-/******/ 
-/******/ /* webpack/runtime/define property getters */
-/******/ (() => {
-/******/ 	// define getter functions for harmony exports
-/******/ 	__nccwpck_require__.d = (exports, definition) => {
-/******/ 		for(var key in definition) {
-/******/ 			if(__nccwpck_require__.o(definition, key) && !__nccwpck_require__.o(exports, key)) {
-/******/ 				Object.defineProperty(exports, key, { enumerable: true, get: definition[key] });
-/******/ 			}
-/******/ 		}
-/******/ 	};
-/******/ })();
-/******/ 
-/******/ /* webpack/runtime/hasOwnProperty shorthand */
-/******/ (() => {
-/******/ 	__nccwpck_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
-/******/ })();
-/******/ 
 /************************************************************************/
-var __webpack_exports__ = {};
 
-;// CONCATENATED MODULE: external "node:fs"
-const external_node_fs_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs");
-;// CONCATENATED MODULE: external "node:path"
-const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:path");
-var external_node_path_default = /*#__PURE__*/__nccwpck_require__.n(external_node_path_namespaceObject);
-;// CONCATENATED MODULE: external "node:url"
-const external_node_url_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:url");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
+;// external "node:fs"
+
+;// external "node:path"
+
+;// external "node:url"
+
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/chunk-vYduTEsO.mjs
 //#region rolldown:runtime
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -2376,7 +2353,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 //#endregion
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/dialects-CDpMbily.mjs
 //#region ../core-internal/src/validators/dialects.ts
 /**
 * Canonical `$schema` URIs per supported dialect (http + https variants, trailing-`#` stripped).
@@ -2411,7 +2388,7 @@ function declaredDialect(schema, remedy) {
 //#endregion
 
 //# sourceMappingURL=dialects-CDpMbily.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
 
 // functions
 function assertEqual(val) {
@@ -2732,14 +2709,14 @@ const getParsedType = (data) => {
     }
 };
 const propertyKeyTypes = /* @__PURE__*/ new Set(["string", "number", "symbol"]);
-const primitiveTypes = /* @__PURE__*/ new Set([
+const primitiveTypes = /* @__PURE__*/ (/* unused pure expression or super */ null && (new Set([
     "string",
     "number",
     "bigint",
     "boolean",
     "symbol",
     "undefined",
-]);
+])));
 function escapeRegex(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -3286,13 +3263,13 @@ function constantCatch(value) {
     return fn;
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/core.js
 var _a;
 
 /** A special constant with type `never` */
-const NEVER = /*@__PURE__*/ Object.freeze({
+const NEVER = /*@__PURE__*/ (/* unused pure expression or super */ null && (Object.freeze({
     status: "aborted",
-});
+})));
 /* Shared descriptor for installing `_zod`; defineProperty reads it
  * synchronously, so reusing one object avoids a per-instance allocation. */
 const _zodDesc = { value: undefined, enumerable: false };
@@ -3429,7 +3406,7 @@ function config(newConfig) {
     return globalConfig;
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/memoizer.js
 
 class $ZodCyclicError extends Error {
     constructor() {
@@ -3742,7 +3719,8 @@ function isBackEdge(ctx, value) {
     return backEdges !== undefined && isRef(value) && backEdges.has(value);
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/regexes.js
+/* unused harmony import specifier */ var util;
 
 /**
  * @deprecated CUID v1 is deprecated by its authors due to information leakage
@@ -3900,7 +3878,9 @@ const sha512_hex = /^[0-9a-fA-F]{128}$/;
 const sha512_base64 = /*@__PURE__*/ (/* unused pure expression or super */ null && (fixedBase64(86, "==")));
 const sha512_base64url = /*@__PURE__*/ (/* unused pure expression or super */ null && (fixedBase64url(86)));
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/checks.js
+/* unused harmony import specifier */ var core;
+/* unused harmony import specifier */ var checks_util;
 // import { $ZodType } from "./schemas.js";
 
 
@@ -3914,7 +3894,7 @@ const $ZodCheck = /*@__PURE__*/ $constructor("$ZodCheck", (inst, def) => {
 /** Default `when` for size-based checks: run only on non-nullish values with a `size`. */
 const _whenHasSize = (payload) => {
     const val = payload.value;
-    return !util.nullish(val) && val.size !== undefined;
+    return !checks_util.nullish(val) && val.size !== undefined;
 };
 /** Default `when` for length-based checks: run only on non-nullish values with a `length`. */
 const _whenHasLength = (payload) => {
@@ -4077,7 +4057,7 @@ const $ZodCheckNumberFormat = /*@__PURE__*/ $constructor("$ZodCheckNumberFormat"
 });
 const $ZodCheckBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckBigIntFormat", (inst, def) => {
     $ZodCheck.init(inst, def); // no format checks
-    const [minimum, maximum] = util.BIGINT_FORMAT_RANGES[def.format];
+    const [minimum, maximum] = checks_util.BIGINT_FORMAT_RANGES[def.format];
     inst._zod.check = (payload) => {
         const input = payload.value;
         if (input < minimum) {
@@ -4114,7 +4094,7 @@ const $ZodCheckMaxSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         if (size <= def.maximum)
             return;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             code: "too_big",
             maximum: def.maximum,
             inclusive: true,
@@ -4134,7 +4114,7 @@ const $ZodCheckMinSize = /*@__PURE__*/ (/* unused pure expression or super */ nu
         if (size >= def.minimum)
             return;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             code: "too_small",
             minimum: def.minimum,
             inclusive: true,
@@ -4155,7 +4135,7 @@ const $ZodCheckSizeEquals = /*@__PURE__*/ (/* unused pure expression or super */
             return;
         const tooBig = size > def.size;
         payload.issues.push({
-            origin: util.getSizableOrigin(input),
+            origin: checks_util.getSizableOrigin(input),
             ...(tooBig ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size }),
             inclusive: true,
             exact: true,
@@ -4348,7 +4328,7 @@ const $ZodCheckEndsWith = /*@__PURE__*/ $constructor("$ZodCheckEndsWith", (inst,
 ///////////////////////////////////
 function handleCheckPropertyResult(result, payload, property) {
     if (result.issues.length) {
-        payload.issues.push(...prefixIssues(property, result.issues));
+        payload.issues.push(...checks_util.prefixIssues(property, result.issues));
     }
 }
 const $ZodCheckProperty = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckProperty", (inst, def) => {
@@ -4365,9 +4345,9 @@ const $ZodCheckProperty = /*@__PURE__*/ (/* unused pure expression or super */ n
         return;
     };
 })));
-const $ZodCheckProperties = /*@__PURE__*/ $constructor("$ZodCheckProperties", (inst, def) => {
+const $ZodCheckProperties = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckProperties", (inst, def) => {
     $ZodCheck.init(inst, def);
-    hide(inst, Symbol.iterator, function* () {
+    checks_util.hide(inst, Symbol.iterator, function* () {
         yield inst;
     });
     // key and schema snapshotted together: reading one live and the other cached lets a later mutation of the caller's shape object pair a stale key with a missing schema
@@ -4395,7 +4375,7 @@ const $ZodCheckProperties = /*@__PURE__*/ $constructor("$ZodCheckProperties", (i
             return Promise.all(proms).then(() => undefined);
         return undefined;
     };
-});
+})));
 const $ZodCheckMimeType = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCheckMimeType", (inst, def) => {
     $ZodCheck.init(inst, def);
     const mimeSet = new Set(def.mime);
@@ -4418,7 +4398,7 @@ const $ZodCheckOverwrite = /*@__PURE__*/ $constructor("$ZodCheckOverwrite", (ins
     };
 });
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/doc.js
 class Doc {
     constructor(args = [], closed = {}) {
         this.content = [];
@@ -4458,14 +4438,20 @@ class Doc {
     }
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/versions.js
 const version = {
     major: 4,
     minor: 6,
     patch: 7,
 };
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/schemas.js
+/* unused harmony import specifier */ var checks;
+/* unused harmony import specifier */ var schemas_core;
+/* unused harmony import specifier */ var parse;
+/* unused harmony import specifier */ var parseAsync;
+/* unused harmony import specifier */ var regexes;
+/* unused harmony import specifier */ var schemas_util;
 
 
 
@@ -4874,7 +4860,7 @@ const $ZodIPv6 = /*@__PURE__*/ $constructor("$ZodIPv6", (inst, def) => {
         }
     };
 });
-const $ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodMAC", (inst, def) => {
+const $ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodMAC", (inst, def) => {
     def.pattern ?? (def.pattern = regexes.mac(def.delimiter));
     $ZodStringFormat.init(inst, def);
 })));
@@ -4994,7 +4980,7 @@ function isValidCreditCard(input) {
         return false;
     return isLuhnAlgo(input.replace(CC_SANITIZE, ""));
 }
-const $ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCreditCard", (inst, def) => {
+const $ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCreditCard", (inst, def) => {
     // Shape only — the Luhn check below is not expressible as a pattern, so consumers of `pattern` (JSON Schema, template literals) get the length and separator rules alone.
     def.pattern ?? (def.pattern = regexes.creditCard);
     $ZodStringFormat.init(inst, def);
@@ -5030,7 +5016,7 @@ function isValidIBAN(input) {
         return false;
     return isIso7064Mod97(input);
 }
-const $ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodIBAN", (inst, def) => {
+const $ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodIBAN", (inst, def) => {
     // shape only — checksum is not expressible as a pattern
     def.pattern ?? (def.pattern = regexes.iban);
     $ZodStringFormat.init(inst, def);
@@ -5083,7 +5069,7 @@ const $ZodJWT = /*@__PURE__*/ $constructor("$ZodJWT", (inst, def) => {
         });
     };
 });
-const $ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCustomStringFormat", (inst, def) => {
+const $ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCustomStringFormat", (inst, def) => {
     $ZodStringFormat.init(inst, def);
     inst._zod.check = (payload) => {
         if (def.fn(payload.value))
@@ -5152,9 +5138,9 @@ const $ZodBoolean = /*@__PURE__*/ $constructor("$ZodBoolean", (inst, def) => {
         return payload;
     };
 });
-const $ZodBigInt = /*@__PURE__*/ $constructor("$ZodBigInt", (inst, def) => {
+const $ZodBigInt = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodBigInt", (inst, def) => {
     $ZodType.init(inst, def);
-    inst._zod.pattern = bigint;
+    inst._zod.pattern = regexes.bigint;
     inst._zod.parse = (payload, _ctx) => {
         if (def.coerce)
             try {
@@ -5171,12 +5157,12 @@ const $ZodBigInt = /*@__PURE__*/ $constructor("$ZodBigInt", (inst, def) => {
         });
         return payload;
     };
-});
-const $ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodBigIntFormat", (inst, def) => {
+})));
+const $ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodBigIntFormat", (inst, def) => {
     checks.$ZodCheckBigIntFormat.init(inst, def);
     $ZodBigInt.init(inst, def); // no format checks
 })));
-const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSymbol", (inst, def) => {
+const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSymbol", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -5191,7 +5177,7 @@ const $ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && 
         return payload;
     };
 })));
-const $ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodUndefined", (inst, def) => {
+const $ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodUndefined", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.pattern = regexes.undefined;
     inst._zod.values = new Set([undefined]);
@@ -5225,10 +5211,10 @@ const $ZodNull = /*@__PURE__*/ $constructor("$ZodNull", (inst, def) => {
         return payload;
     };
 });
-const $ZodAny = /*@__PURE__*/ $constructor("$ZodAny", (inst, def) => {
+const $ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodAny", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload) => payload;
-});
+})));
 const $ZodUnknown = /*@__PURE__*/ $constructor("$ZodUnknown", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload) => payload;
@@ -5245,7 +5231,7 @@ const $ZodNever = /*@__PURE__*/ $constructor("$ZodNever", (inst, def) => {
         return payload;
     };
 });
-const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodVoid", (inst, def) => {
+const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodVoid", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -5260,7 +5246,7 @@ const $ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (c
         return payload;
     };
 })));
-const $ZodDate = /*@__PURE__*/ $constructor("$ZodDate", (inst, def) => {
+const $ZodDate = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodDate", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         if (def.coerce) {
@@ -5283,7 +5269,7 @@ const $ZodDate = /*@__PURE__*/ $constructor("$ZodDate", (inst, def) => {
         });
         return payload;
     };
-});
+})));
 // an oversized container fails its leading size checks before any element is parsed
 function capSize(inst, size) {
     const caps = sizeCaps(inst._zod.def.checks);
@@ -5774,7 +5760,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
             code: "invalid_union",
             input: final.value,
             inst,
-            errors: results.map((result) => result.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config()))),
+            errors: results.map((result) => result.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config()))),
         });
     }
     else {
@@ -5790,7 +5776,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
     }
     return final;
 }
-const $ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodXor", (inst, def) => {
+const $ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodXor", (inst, def) => {
     $ZodUnion.init(inst, def);
     def.inclusive = false;
     const first = def.options.length === 1 ? def.options[0]._zod.run : null;
@@ -6046,10 +6032,10 @@ function handleIntersectionResults(result, left, right) {
     result.value = merged.data;
     return result;
 }
-const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
+const $ZodTuple = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodTuple", (inst, def) => {
     $ZodType.init(inst, def);
     const items = def.items;
-    const memo = globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -6104,7 +6090,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
             else {
                 itemResults[i] = r;
                 if (abortEarly && !itemAborted && r.issues.length)
-                    itemAborted = aborted(r);
+                    itemAborted = schemas_util.aborted(r);
             }
         }
         // sound because rest is non-empty exactly when every fixed index is present, the one case handleTupleResults cannot discard an item's issues
@@ -6114,7 +6100,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
             let seen = payload.issues.length;
             for (const el of rest) {
                 if (abortEarly && payload.issues.length !== seen) {
-                    if (aborted(payload, seen))
+                    if (schemas_util.aborted(payload, seen))
                         break;
                     seen = payload.issues.length;
                 }
@@ -6133,7 +6119,7 @@ const $ZodTuple = /*@__PURE__*/ $constructor("$ZodTuple", (inst, def) => {
         }
         return handleTupleResults(itemResults, payload, items, input, optoutStart);
     };
-});
+})));
 function getTupleOptStart(items, key) {
     for (let i = items.length - 1; i >= 0; i--) {
         // optin is a three-rung ladder so any rung above `undefined` permits an absent slot; optout stays two-valued.
@@ -6145,7 +6131,7 @@ function getTupleOptStart(items, key) {
 }
 function handleTupleResult(result, final, index) {
     if (result.issues.length) {
-        final.issues.push(...prefixIssues(index, result.issues));
+        final.issues.push(...schemas_util.prefixIssues(index, result.issues));
     }
     final.value[index] = result.value;
 }
@@ -6164,7 +6150,7 @@ function handleTupleResults(itemResults, final, items, input, optoutStart) {
                 final.value.length = i;
                 break;
             }
-            final.issues.push(...prefixIssues(i, r.issues));
+            final.issues.push(...schemas_util.prefixIssues(i, r.issues));
         }
         final.value[i] = r.value;
     }
@@ -6354,9 +6340,9 @@ const $ZodRecord = /*@__PURE__*/ $constructor("$ZodRecord", (inst, def) => {
         return payload;
     };
 });
-const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodMap", (inst, def) => {
+const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodMap", (inst, def) => {
     $ZodType.init(inst, def);
-    const memo = core.globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -6375,7 +6361,7 @@ const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
         let seen = payload.issues.length;
         for (const [key, value] of input) {
             if (abortEarly && payload.issues.length !== seen) {
-                if (util.aborted(payload, seen))
+                if (schemas_util.aborted(payload, seen))
                     break;
                 seen = payload.issues.length;
             }
@@ -6398,8 +6384,8 @@ const $ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
 })));
 function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
     if (keyResult.issues.length) {
-        if (util.propertyKeyTypes.has(typeof key)) {
-            final.issues.push(...util.prefixIssues(key, keyResult.issues));
+        if (schemas_util.propertyKeyTypes.has(typeof key)) {
+            final.issues.push(...schemas_util.prefixIssues(key, keyResult.issues));
         }
         else {
             final.issues.push({
@@ -6407,13 +6393,13 @@ function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
                 origin: "map",
                 input,
                 inst,
-                issues: keyResult.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config())),
+                issues: keyResult.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config())),
             });
         }
     }
     if (valueResult.issues.length) {
-        if (util.propertyKeyTypes.has(typeof key)) {
-            final.issues.push(...util.prefixIssues(key, valueResult.issues));
+        if (schemas_util.propertyKeyTypes.has(typeof key)) {
+            final.issues.push(...schemas_util.prefixIssues(key, valueResult.issues));
         }
         else {
             final.issues.push({
@@ -6422,15 +6408,15 @@ function handleMapResult(keyResult, valueResult, final, key, input, inst, ctx) {
                 input,
                 inst,
                 key: key,
-                issues: valueResult.issues.map((iss) => util.finalizeIssue(iss, ctx, core.config())),
+                issues: valueResult.issues.map((iss) => schemas_util.finalizeIssue(iss, ctx, schemas_core.config())),
             });
         }
     }
     final.value.set(keyResult.value, valueResult.value);
 }
-const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSet", (inst, def) => {
+const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSet", (inst, def) => {
     $ZodType.init(inst, def);
-    const memo = core.globalConfig.memoizer;
+    const memo = schemas_core.globalConfig.memoizer;
     memo?.attach(inst);
     inst._zod.parse = (payload, ctx) => {
         const input = payload.value;
@@ -6449,7 +6435,7 @@ const $ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (co
         let seen = payload.issues.length;
         for (const item of input) {
             if (abortEarly && payload.issues.length !== seen) {
-                if (util.aborted(payload, seen))
+                if (schemas_util.aborted(payload, seen))
                     break;
                 seen = payload.issues.length;
             }
@@ -6523,7 +6509,7 @@ const $ZodLiteral = /*@__PURE__*/ $constructor("$ZodLiteral", (inst, def) => {
         return payload;
     };
 });
-const $ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodFile", (inst, def) => {
+const $ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodFile", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
@@ -6694,11 +6680,11 @@ function handleNonOptionalResult(payload, inst) {
     }
     return payload;
 }
-const $ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodSuccess", (inst, def) => {
+const $ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodSuccess", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, ctx) => {
         if (ctx.direction === "backward") {
-            throw new core.$ZodEncodeError("ZodSuccess");
+            throw new schemas_core.$ZodEncodeError("ZodSuccess");
         }
         const result = def.innerType._zod.run(payload, ctx);
         if (result instanceof Promise) {
@@ -6747,7 +6733,7 @@ const $ZodCatch = /*@__PURE__*/ $constructor("$ZodCatch", (inst, def) => {
         return handleCatchResult(payload, result, def, ctx);
     };
 });
-const $ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodNaN", (inst, def) => {
+const $ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodNaN", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, _ctx) => {
         if (typeof payload.value !== "number" || !Number.isNaN(payload.value)) {
@@ -6792,12 +6778,12 @@ function handlePipeResult(left, next, ctx) {
     }
     return next._zod.run({ value: left.value, issues: left.issues }, ctx);
 }
-const $ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodCodec", (inst, def) => {
+const $ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodCodec", (inst, def) => {
     $ZodType.init(inst, def);
-    util.defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
-    util.defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
-    util.defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
-    util.defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
+    schemas_util.defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
+    schemas_util.defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
+    schemas_util.defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
+    schemas_util.defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
     inst._zod.parse = (payload, ctx) => {
         const direction = ctx.direction || "forward";
         if (direction === "forward") {
@@ -6911,18 +6897,18 @@ function partPattern(schema) {
         const before = inner._zod.pattern?.source;
         const after = partPattern(inner);
         if (own && before && after && after !== before) {
-            return own.replace(util.cleanRegex(before), () => util.cleanRegex(after));
+            return own.replace(schemas_util.cleanRegex(before), () => schemas_util.cleanRegex(after));
         }
         return own;
     }
     if (def.options) {
         const sources = def.options.map(partPattern);
         if (sources.every(Boolean))
-            return `^(${sources.map((s) => util.cleanRegex(s)).join("|")})$`;
+            return `^(${sources.map((s) => schemas_util.cleanRegex(s)).join("|")})$`;
     }
     return leafPattern(schema);
 }
-const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodTemplateLiteral", (inst, def) => {
+const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodTemplateLiteral", (inst, def) => {
     $ZodType.init(inst, def);
     const regexParts = [];
     for (const part of def.parts) {
@@ -6932,10 +6918,10 @@ const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */
             if (!source) {
                 throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
             }
-            regexParts.push(util.cleanRegex(source));
+            regexParts.push(schemas_util.cleanRegex(source));
         }
-        else if (part === null || util.primitiveTypes.has(typeof part)) {
-            regexParts.push(util.escapeRegex(`${part}`));
+        else if (part === null || schemas_util.primitiveTypes.has(typeof part)) {
+            regexParts.push(schemas_util.escapeRegex(`${part}`));
         }
         else {
             throw new Error(`Invalid template literal part: ${part}`);
@@ -6966,7 +6952,7 @@ const $ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */
         return payload;
     };
 })));
-const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodFunction", (inst, def) => {
+const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodFunction", (inst, def) => {
     $ZodType.init(inst, def);
     // Defined, not assigned: the classic prototype exposes `_def` as a getter with no setter.
     Object.defineProperty(inst, "_def", { value: def });
@@ -7047,7 +7033,7 @@ const $ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null &
     };
     return inst;
 })));
-const $ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("$ZodPromise", (inst, def) => {
+const $ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (schemas_core.$constructor("$ZodPromise", (inst, def) => {
     $ZodType.init(inst, def);
     inst._zod.parse = (payload, ctx) => {
         return Promise.resolve(payload.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
@@ -7103,7 +7089,7 @@ function handleRefineResult(result, payload, input, inst) {
     }
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/registries.js
 var registries_a;
 const $output = /*@__PURE__*/ (/* unused pure expression or super */ null && (Symbol("ZodOutput")));
 const $input = /*@__PURE__*/ (/* unused pure expression or super */ null && (Symbol("ZodInput")));
@@ -7156,7 +7142,10 @@ function registry() {
 (registries_a = globalThis).__zod_globalRegistry ?? (registries_a.__zod_globalRegistry = registry());
 const globalRegistry = globalThis.__zod_globalRegistry;
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/api.js
+/* unused harmony import specifier */ var api_checks;
+/* unused harmony import specifier */ var schemas;
+/* unused harmony import specifier */ var api_util;
 
 
 
@@ -7172,7 +7161,7 @@ function _string(Class, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _coercedString(Class, params) {
-    return new Class(snapshotChecks({ type: "string", coerce: true, ...util.normalizeParams(params) }));
+    return new Class(snapshotChecks({ type: "string", coerce: true, ...api_util.normalizeParams(params) }));
 }
 // @__NO_SIDE_EFFECTS__
 function _email(Class, params) {
@@ -7349,7 +7338,7 @@ function _mac(Class, params) {
         format: "mac",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7409,7 +7398,7 @@ function _creditCard(Class, params) {
         format: "credit_card",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7419,7 +7408,7 @@ function _iban(Class, params) {
         format: "iban",
         check: "string_format",
         abort: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7432,13 +7421,13 @@ function _jwt(Class, params) {
         ...normalizeParams(params),
     });
 }
-const TimePrecision = {
+const TimePrecision = (/* unused pure expression or super */ null && ({
     Any: null,
     Minute: -1,
     Second: 0,
     Millisecond: 3,
     Microsecond: 6,
-};
+}));
 // @__NO_SIDE_EFFECTS__
 function _isoDateTime(Class, params) {
     return new Class({
@@ -7485,7 +7474,7 @@ function _number(Class, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _coercedNumber(Class, params) {
-    return new Class(snapshotChecks({ type: "number", coerce: true, checks: [], ...normalizeParams(params) }));
+    return new Class(snapshotChecks({ type: "number", coerce: true, checks: [], ...api_util.normalizeParams(params) }));
 }
 // @__NO_SIDE_EFFECTS__
 function _int(Class, params) {
@@ -7504,7 +7493,7 @@ function _float32(Class, params) {
         check: "number_format",
         abort: false,
         format: "float32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7514,7 +7503,7 @@ function _float64(Class, params) {
         check: "number_format",
         abort: false,
         format: "float64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7524,7 +7513,7 @@ function _int32(Class, params) {
         check: "number_format",
         abort: false,
         format: "int32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7534,7 +7523,7 @@ function _uint32(Class, params) {
         check: "number_format",
         abort: false,
         format: "uint32",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7549,14 +7538,14 @@ function _coercedBoolean(Class, params) {
     return new Class({
         type: "boolean",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _bigint(Class, params) {
     return new Class({
         type: "bigint",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7564,7 +7553,7 @@ function _coercedBigint(Class, params) {
     return new Class({
         type: "bigint",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7574,7 +7563,7 @@ function _int64(Class, params) {
         check: "bigint_format",
         abort: false,
         format: "int64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7584,21 +7573,21 @@ function _uint64(Class, params) {
         check: "bigint_format",
         abort: false,
         format: "uint64",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _symbol(Class, params) {
     return new Class({
         type: "symbol",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function api_undefined(Class, params) {
     return new Class({
         type: "undefined",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7631,14 +7620,14 @@ function _never(Class, params) {
 function _void(Class, params) {
     return new Class({
         type: "void",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _date(Class, params) {
     return new Class({
         type: "date",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7646,14 +7635,14 @@ function _coercedDate(Class, params) {
     return new Class({
         type: "date",
         coerce: true,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _nan(Class, params) {
     return new Class({
         type: "nan",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7723,25 +7712,25 @@ function _multipleOf(value, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _maxSize(maximum, params) {
-    return new checks.$ZodCheckMaxSize({
+    return new api_checks.$ZodCheckMaxSize({
         check: "max_size",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         maximum,
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _minSize(minimum, params) {
-    return new checks.$ZodCheckMinSize({
+    return new api_checks.$ZodCheckMinSize({
         check: "min_size",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         minimum,
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _size(size, params) {
-    return new checks.$ZodCheckSizeEquals({
+    return new api_checks.$ZodCheckSizeEquals({
         check: "size_equals",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
         size,
     });
 }
@@ -7824,27 +7813,27 @@ function _endsWith(suffix, params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _property(property, schema, params) {
-    return new checks.$ZodCheckProperty({
+    return new api_checks.$ZodCheckProperty({
         check: "property",
         property,
         schema,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _properties(shape, params) {
-    return new $ZodCheckProperties({
+    return new api_checks.$ZodCheckProperties({
         check: "properties",
         shape,
-        ...normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _mime(types, params) {
-    return new checks.$ZodCheckMimeType({
+    return new api_checks.$ZodCheckMimeType({
         check: "mime_type",
         mime: types,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7895,7 +7884,7 @@ function _union(Class, options, params) {
     return new Class({
         type: "union",
         options,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 function _xor(Class, options, params) {
@@ -7903,7 +7892,7 @@ function _xor(Class, options, params) {
         type: "union",
         options,
         inclusive: false,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7912,7 +7901,7 @@ function _discriminatedUnion(Class, discriminator, options, params) {
         type: "union",
         options: options,
         discriminator,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7937,7 +7926,7 @@ function _tuple(Class, items, _paramsOrRest, _params) {
         type: "tuple",
         items,
         rest,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7946,7 +7935,7 @@ function _record(Class, keyType, valueType, params) {
         type: "record",
         keyType,
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7955,7 +7944,7 @@ function _map(Class, keyType, valueType, params) {
         type: "map",
         keyType,
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7963,7 +7952,7 @@ function _set(Class, valueType, params) {
     return new Class({
         type: "set",
         valueType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7983,7 +7972,7 @@ function _enum(Class, values, params) {
     return new Class({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -7998,7 +7987,7 @@ function _nativeEnum(Class, entries, params) {
     return new Class({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -8006,14 +7995,14 @@ function _literal(Class, value, params) {
     return new Class({
         type: "literal",
         values: Array.isArray(value) ? value : [value],
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
 function _file(Class, params) {
     return new Class({
         type: "file",
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -8043,7 +8032,7 @@ function _default(Class, innerType, defaultValue) {
         type: "default",
         innerType,
         get defaultValue() {
-            return typeof defaultValue === "function" ? defaultValue() : util.shallowClone(defaultValue);
+            return typeof defaultValue === "function" ? defaultValue() : api_util.shallowClone(defaultValue);
         },
     });
 }
@@ -8052,7 +8041,7 @@ function _nonoptional(Class, innerType, params) {
     return new Class({
         type: "nonoptional",
         innerType,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -8067,7 +8056,7 @@ function _catch(Class, innerType, catchValue) {
     return new Class({
         type: "catch",
         innerType,
-        catchValue: (typeof catchValue === "function" ? catchValue : util.constantCatch(catchValue)),
+        catchValue: (typeof catchValue === "function" ? catchValue : api_util.constantCatch(catchValue)),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -8090,7 +8079,7 @@ function _templateLiteral(Class, parts, params) {
     return new Class({
         type: "template_literal",
         parts,
-        ...util.normalizeParams(params),
+        ...api_util.normalizeParams(params),
     });
 }
 // @__NO_SIDE_EFFECTS__
@@ -8109,7 +8098,7 @@ function _promise(Class, innerType) {
 }
 // @__NO_SIDE_EFFECTS__
 function _custom(Class, fn, _params) {
-    const norm = util.normalizeParams(_params);
+    const norm = api_util.normalizeParams(_params);
     norm.abort ?? (norm.abort = true); // default to abort:false
     const schema = new Class({
         type: "custom",
@@ -8189,7 +8178,7 @@ function meta(metadata) {
 }
 // @__NO_SIDE_EFFECTS__
 function _stringbool(Classes, _params) {
-    const params = util.normalizeParams(_params);
+    const params = api_util.normalizeParams(_params);
     let truthyArray = params.truthy ?? ["true", "1", "yes", "on", "y", "enabled"];
     let falsyArray = params.falsy ?? ["false", "0", "no", "off", "n", "disabled"];
     if (params.case !== "sensitive") {
@@ -8246,7 +8235,7 @@ function _stringbool(Classes, _params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _stringFormat(Class, format, fnOrRegex, _params = {}) {
-    const params = util.normalizeParams(_params);
+    const params = api_util.normalizeParams(_params);
     const def = {
         check: "string_format",
         type: "string",
@@ -8261,7 +8250,7 @@ function _stringFormat(Class, format, fnOrRegex, _params = {}) {
     return inst;
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
 
 
 function assignProps(target, ...sources) {
@@ -8914,7 +8903,7 @@ const createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params)
     return finalize(ctx, schema);
 };
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/json-schema-processors.js
 
 
 
@@ -9759,7 +9748,7 @@ function toJSONSchema(input, params) {
     return finalize(ctx, input);
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/en.js
 
 const error = () => {
     const Sizable = {
@@ -9886,7 +9875,7 @@ const error = () => {
     };
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/errors.js
 
 
 /* Computing the message eagerly is expensive (pretty-printed JSON of all
@@ -10155,7 +10144,7 @@ function prettifyError(error) {
     return lines.join("\n");
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/parse.js
 
 
 
@@ -10332,7 +10321,8 @@ const _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 const safeDecodeAsync = /* @__PURE__*/ _safeDecodeAsync($ZodRealError);
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/errors.js
+/* unused harmony import specifier */ var errors_core;
 
 
 
@@ -10384,14 +10374,14 @@ const errors_initializer = (inst, issues) => {
         },
     });
 };
-const ZodError = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodError", errors_initializer)));
+const ZodError = /*@__PURE__*/ (/* unused pure expression or super */ null && (errors_core.$constructor("ZodError", errors_initializer)));
 const ZodRealError = /*@__PURE__*/ $constructor("ZodError", errors_initializer, undefined, {
     Parent: Error,
 });
 // /** @deprecated Use `z.core.$ZodErrorMapCtx` instead. */
 // export type ErrorMapCtx = core.$ZodErrorMapCtx;
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
 
 
 const classic_parse_parse = /* @__PURE__ */ _parse(ZodRealError);
@@ -10409,7 +10399,12 @@ const parse_safeDecode = /* @__PURE__ */ _safeDecode(ZodRealError);
 const parse_safeEncodeAsync = /* @__PURE__ */ _safeEncodeAsync(ZodRealError);
 const parse_safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync(ZodRealError);
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/schemas.js
+/* unused harmony import specifier */ var classic_schemas_core;
+/* unused harmony import specifier */ var classic_schemas_util;
+/* unused harmony import specifier */ var processors;
+/* unused harmony import specifier */ var schemas_regexes;
+/* unused harmony import specifier */ var schemas_checks;
 
 
 
@@ -10738,10 +10733,10 @@ const ZodString = /*@__PURE__*/ $constructor("ZodString", (inst, def) => {
         return this.check(_isoDate(ZodISODate, params));
     },
     time(params) {
-        return this.check(_isoTime(schemas_ZodISOTime, params));
+        return this.check(_isoTime(ZodISOTime, params));
     },
     duration(params) {
-        return this.check(_isoDuration(schemas_ZodISODuration, params));
+        return this.check(_isoDuration(ZodISODuration, params));
     },
 });
 function schemas_string(params) {
@@ -10759,11 +10754,11 @@ const ZodISODate = /*@__PURE__*/ $constructor("ZodISODate", (inst, def) => {
     $ZodISODate.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
-const schemas_ZodISOTime = /*@__PURE__*/ $constructor("ZodISOTime", (inst, def) => {
+const ZodISOTime = /*@__PURE__*/ $constructor("ZodISOTime", (inst, def) => {
     $ZodISOTime.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
-const schemas_ZodISODuration = /*@__PURE__*/ $constructor("ZodISODuration", (inst, def) => {
+const ZodISODuration = /*@__PURE__*/ $constructor("ZodISODuration", (inst, def) => {
     $ZodISODuration.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
@@ -10773,7 +10768,7 @@ const ZodEmail = /*@__PURE__*/ $constructor("ZodEmail", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_email(params) {
-    return _email(ZodEmail, params);
+    return classic_schemas_core._email(ZodEmail, params);
 }
 const ZodGUID = /*@__PURE__*/ $constructor("ZodGUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10781,7 +10776,7 @@ const ZodGUID = /*@__PURE__*/ $constructor("ZodGUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_guid(params) {
-    return core._guid(ZodGUID, params);
+    return classic_schemas_core._guid(ZodGUID, params);
 }
 const ZodUUID = /*@__PURE__*/ $constructor("ZodUUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10789,18 +10784,18 @@ const ZodUUID = /*@__PURE__*/ $constructor("ZodUUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_uuid(params) {
-    return core._uuid(ZodUUID, params);
+    return classic_schemas_core._uuid(ZodUUID, params);
 }
 function uuidv4(params) {
-    return core._uuidv4(ZodUUID, params);
+    return classic_schemas_core._uuidv4(ZodUUID, params);
 }
 // ZodUUIDv6
 function uuidv6(params) {
-    return core._uuidv6(ZodUUID, params);
+    return classic_schemas_core._uuidv6(ZodUUID, params);
 }
 // ZodUUIDv7
 function uuidv7(params) {
-    return core._uuidv7(ZodUUID, params);
+    return classic_schemas_core._uuidv7(ZodUUID, params);
 }
 const ZodURL = /*@__PURE__*/ $constructor("ZodURL", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10808,13 +10803,13 @@ const ZodURL = /*@__PURE__*/ $constructor("ZodURL", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function url(params) {
-    return _url(ZodURL, params);
+    return classic_schemas_core._url(ZodURL, params);
 }
 function httpUrl(params) {
-    return core._url(ZodURL, {
-        protocol: regexes.httpProtocol,
-        hostname: regexes.domain,
-        ...util.normalizeParams(params),
+    return classic_schemas_core._url(ZodURL, {
+        protocol: schemas_regexes.httpProtocol,
+        hostname: schemas_regexes.domain,
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodEmoji = /*@__PURE__*/ $constructor("ZodEmoji", (inst, def) => {
@@ -10823,7 +10818,7 @@ const ZodEmoji = /*@__PURE__*/ $constructor("ZodEmoji", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_emoji(params) {
-    return core._emoji(ZodEmoji, params);
+    return classic_schemas_core._emoji(ZodEmoji, params);
 }
 const ZodNanoID = /*@__PURE__*/ $constructor("ZodNanoID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10831,7 +10826,7 @@ const ZodNanoID = /*@__PURE__*/ $constructor("ZodNanoID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_nanoid(params) {
-    return core._nanoid(ZodNanoID, params);
+    return classic_schemas_core._nanoid(ZodNanoID, params);
 }
 /**
  * @deprecated CUID v1 is deprecated by its authors due to information leakage
@@ -10851,7 +10846,7 @@ const ZodCUID = /*@__PURE__*/ $constructor("ZodCUID", (inst, def) => {
  * See https://github.com/paralleldrive/cuid.
  */
 function schemas_cuid(params) {
-    return core._cuid(ZodCUID, params);
+    return classic_schemas_core._cuid(ZodCUID, params);
 }
 const ZodCUID2 = /*@__PURE__*/ $constructor("ZodCUID2", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10859,7 +10854,7 @@ const ZodCUID2 = /*@__PURE__*/ $constructor("ZodCUID2", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_cuid2(params) {
-    return core._cuid2(ZodCUID2, params);
+    return classic_schemas_core._cuid2(ZodCUID2, params);
 }
 const ZodULID = /*@__PURE__*/ $constructor("ZodULID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10867,7 +10862,7 @@ const ZodULID = /*@__PURE__*/ $constructor("ZodULID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ulid(params) {
-    return core._ulid(ZodULID, params);
+    return classic_schemas_core._ulid(ZodULID, params);
 }
 const ZodXID = /*@__PURE__*/ $constructor("ZodXID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10875,7 +10870,7 @@ const ZodXID = /*@__PURE__*/ $constructor("ZodXID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_xid(params) {
-    return core._xid(ZodXID, params);
+    return classic_schemas_core._xid(ZodXID, params);
 }
 const ZodKSUID = /*@__PURE__*/ $constructor("ZodKSUID", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10883,7 +10878,7 @@ const ZodKSUID = /*@__PURE__*/ $constructor("ZodKSUID", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ksuid(params) {
-    return core._ksuid(ZodKSUID, params);
+    return classic_schemas_core._ksuid(ZodKSUID, params);
 }
 const ZodIPv4 = /*@__PURE__*/ $constructor("ZodIPv4", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10891,15 +10886,15 @@ const ZodIPv4 = /*@__PURE__*/ $constructor("ZodIPv4", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ipv4(params) {
-    return core._ipv4(ZodIPv4, params);
+    return classic_schemas_core._ipv4(ZodIPv4, params);
 }
-const ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodMAC", (inst, def) => {
+const ZodMAC = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodMAC", (inst, def) => {
     // ZodStringFormat.init(inst, def);
-    core.$ZodMAC.init(inst, def);
+    classic_schemas_core.$ZodMAC.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_mac(params) {
-    return core._mac(ZodMAC, params);
+    return classic_schemas_core._mac(ZodMAC, params);
 }
 const ZodIPv6 = /*@__PURE__*/ $constructor("ZodIPv6", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10907,21 +10902,21 @@ const ZodIPv6 = /*@__PURE__*/ $constructor("ZodIPv6", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_ipv6(params) {
-    return core._ipv6(ZodIPv6, params);
+    return classic_schemas_core._ipv6(ZodIPv6, params);
 }
 const ZodCIDRv4 = /*@__PURE__*/ $constructor("ZodCIDRv4", (inst, def) => {
     $ZodCIDRv4.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
 function schemas_cidrv4(params) {
-    return core._cidrv4(ZodCIDRv4, params);
+    return classic_schemas_core._cidrv4(ZodCIDRv4, params);
 }
 const ZodCIDRv6 = /*@__PURE__*/ $constructor("ZodCIDRv6", (inst, def) => {
     $ZodCIDRv6.init(inst, def);
     ZodStringFormat.init(inst, def);
 });
 function schemas_cidrv6(params) {
-    return core._cidrv6(ZodCIDRv6, params);
+    return classic_schemas_core._cidrv6(ZodCIDRv6, params);
 }
 const ZodBase64 = /*@__PURE__*/ $constructor("ZodBase64", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10929,7 +10924,7 @@ const ZodBase64 = /*@__PURE__*/ $constructor("ZodBase64", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_base64(params) {
-    return core._base64(ZodBase64, params);
+    return classic_schemas_core._base64(ZodBase64, params);
 }
 const ZodBase64URL = /*@__PURE__*/ $constructor("ZodBase64URL", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10937,7 +10932,7 @@ const ZodBase64URL = /*@__PURE__*/ $constructor("ZodBase64URL", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_base64url(params) {
-    return core._base64url(ZodBase64URL, params);
+    return classic_schemas_core._base64url(ZodBase64URL, params);
 }
 const ZodE164 = /*@__PURE__*/ $constructor("ZodE164", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10945,21 +10940,21 @@ const ZodE164 = /*@__PURE__*/ $constructor("ZodE164", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function schemas_e164(params) {
-    return core._e164(ZodE164, params);
+    return classic_schemas_core._e164(ZodE164, params);
 }
-const ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCreditCard", (inst, def) => {
-    core.$ZodCreditCard.init(inst, def);
+const ZodCreditCard = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCreditCard", (inst, def) => {
+    classic_schemas_core.$ZodCreditCard.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_creditCard(params) {
-    return core._creditCard(ZodCreditCard, params);
+    return classic_schemas_core._creditCard(ZodCreditCard, params);
 }
-const ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodIBAN", (inst, def) => {
-    core.$ZodIBAN.init(inst, def);
+const ZodIBAN = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodIBAN", (inst, def) => {
+    classic_schemas_core.$ZodIBAN.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function schemas_iban(params) {
-    return core._iban(ZodIBAN, params);
+    return classic_schemas_core._iban(ZodIBAN, params);
 }
 const ZodJWT = /*@__PURE__*/ $constructor("ZodJWT", (inst, def) => {
     // ZodStringFormat.init(inst, def);
@@ -10967,32 +10962,32 @@ const ZodJWT = /*@__PURE__*/ $constructor("ZodJWT", (inst, def) => {
     ZodStringFormat.init(inst, def);
 });
 function jwt(params) {
-    return core._jwt(ZodJWT, params);
+    return classic_schemas_core._jwt(ZodJWT, params);
 }
-const ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCustomStringFormat", (inst, def) => {
+const ZodCustomStringFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCustomStringFormat", (inst, def) => {
     // ZodStringFormat.init(inst, def);
-    core.$ZodCustomStringFormat.init(inst, def);
+    classic_schemas_core.$ZodCustomStringFormat.init(inst, def);
     ZodStringFormat.init(inst, def);
 })));
 function stringFormat(format, fnOrRegex, _params = {}) {
-    return core._stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
 }
 function schemas_hostname(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "hostname", regexes.hostname, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "hostname", schemas_regexes.hostname, _params);
 }
 function schemas_hex(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "hex", regexes.hex, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "hex", schemas_regexes.hex, _params);
 }
 function schemas_currencyCode(_params) {
-    return core._stringFormat(ZodCustomStringFormat, "currency_code", regexes.currencyCode, _params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, "currency_code", schemas_regexes.currencyCode, _params);
 }
 function hash(alg, params) {
     const enc = params?.enc ?? "hex";
     const format = `${alg}_${enc}`;
-    const regex = core.regexes[format];
+    const regex = classic_schemas_core.regexes[format];
     if (!regex)
         throw new Error(`Unrecognized hash format: ${format}`);
-    return core._stringFormat(ZodCustomStringFormat, format, regex, params);
+    return classic_schemas_core._stringFormat(ZodCustomStringFormat, format, regex, params);
 }
 const ZodNumber = /*@__PURE__*/ $constructor("ZodNumber", (inst, def) => {
     $ZodNumber.init(inst, def);
@@ -11072,16 +11067,16 @@ function schemas_int(params) {
     return _int(ZodNumberFormat, params);
 }
 function float32(params) {
-    return core._float32(ZodNumberFormat, params);
+    return classic_schemas_core._float32(ZodNumberFormat, params);
 }
 function float64(params) {
-    return core._float64(ZodNumberFormat, params);
+    return classic_schemas_core._float64(ZodNumberFormat, params);
 }
 function int32(params) {
-    return core._int32(ZodNumberFormat, params);
+    return classic_schemas_core._int32(ZodNumberFormat, params);
 }
 function uint32(params) {
-    return core._uint32(ZodNumberFormat, params);
+    return classic_schemas_core._uint32(ZodNumberFormat, params);
 }
 const ZodBoolean = /*@__PURE__*/ $constructor("ZodBoolean", (inst, def) => {
     $ZodBoolean.init(inst, def);
@@ -11091,78 +11086,78 @@ const ZodBoolean = /*@__PURE__*/ $constructor("ZodBoolean", (inst, def) => {
 function schemas_boolean(params) {
     return _boolean(ZodBoolean, params);
 }
-const ZodBigInt = /*@__PURE__*/ $constructor("ZodBigInt", (inst, def) => {
-    $ZodBigInt.init(inst, def);
+const ZodBigInt = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodBigInt", (inst, def) => {
+    classic_schemas_core.$ZodBigInt.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => bigintProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.bigintProcessor(inst, ctx, json, params);
 }, 
-/*@__PURE__*/ derived({
-    minValue: (inst) => aggregateChecks(inst).minimum ?? null,
-    maxValue: (inst) => aggregateChecks(inst).maximum ?? null,
-    format: (inst) => aggregateChecks(inst).format ?? null,
+/*@__PURE__*/ classic_schemas_util.derived({
+    minValue: (inst) => processors.aggregateChecks(inst).minimum ?? null,
+    maxValue: (inst) => processors.aggregateChecks(inst).maximum ?? null,
+    format: (inst) => processors.aggregateChecks(inst).format ?? null,
 }, {
     gte(value, params) {
-        return this.check(_gte(value, params));
+        return this.check(schemas_checks.gte(value, params));
     },
     min(value, params) {
-        return this.check(_gte(value, params));
+        return this.check(schemas_checks.gte(value, params));
     },
     gt(value, params) {
-        return this.check(_gt(value, params));
+        return this.check(schemas_checks.gt(value, params));
     },
     lt(value, params) {
-        return this.check(_lt(value, params));
+        return this.check(schemas_checks.lt(value, params));
     },
     lte(value, params) {
-        return this.check(_lte(value, params));
+        return this.check(schemas_checks.lte(value, params));
     },
     max(value, params) {
-        return this.check(_lte(value, params));
+        return this.check(schemas_checks.lte(value, params));
     },
     positive(params) {
-        return this.check(_gt(BigInt(0), params));
+        return this.check(schemas_checks.gt(BigInt(0), params));
     },
     negative(params) {
-        return this.check(_lt(BigInt(0), params));
+        return this.check(schemas_checks.lt(BigInt(0), params));
     },
     nonpositive(params) {
-        return this.check(_lte(BigInt(0), params));
+        return this.check(schemas_checks.lte(BigInt(0), params));
     },
     nonnegative(params) {
-        return this.check(_gte(BigInt(0), params));
+        return this.check(schemas_checks.gte(BigInt(0), params));
     },
     multipleOf(value, params) {
-        return this.check(_multipleOf(value, params));
+        return this.check(schemas_checks.multipleOf(value, params));
     },
-}));
+}))));
 function schemas_bigint(params) {
-    return core._bigint(ZodBigInt, params);
+    return classic_schemas_core._bigint(ZodBigInt, params);
 }
-const ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodBigIntFormat", (inst, def) => {
-    core.$ZodBigIntFormat.init(inst, def);
+const ZodBigIntFormat = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodBigIntFormat", (inst, def) => {
+    classic_schemas_core.$ZodBigIntFormat.init(inst, def);
     ZodBigInt.init(inst, def);
 })));
 function int64(params) {
-    return core._int64(ZodBigIntFormat, params);
+    return classic_schemas_core._int64(ZodBigIntFormat, params);
 }
 function uint64(params) {
-    return core._uint64(ZodBigIntFormat, params);
+    return classic_schemas_core._uint64(ZodBigIntFormat, params);
 }
-const ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSymbol", (inst, def) => {
-    core.$ZodSymbol.init(inst, def);
+const ZodSymbol = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSymbol", (inst, def) => {
+    classic_schemas_core.$ZodSymbol.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.symbolProcessor(inst, ctx, json, params);
 })));
 function symbol(params) {
-    return core._symbol(ZodSymbol, params);
+    return classic_schemas_core._symbol(ZodSymbol, params);
 }
-const ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodUndefined", (inst, def) => {
-    core.$ZodUndefined.init(inst, def);
+const ZodUndefined = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodUndefined", (inst, def) => {
+    classic_schemas_core.$ZodUndefined.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.undefinedProcessor(inst, ctx, json, params);
 })));
 function schemas_undefined(params) {
-    return core._undefined(ZodUndefined, params);
+    return classic_schemas_core._undefined(ZodUndefined, params);
 }
 
 const ZodNull = /*@__PURE__*/ $constructor("ZodNull", (inst, def) => {
@@ -11174,13 +11169,13 @@ function schemas_null(params) {
     return api_null(ZodNull, params);
 }
 
-const ZodAny = /*@__PURE__*/ $constructor("ZodAny", (inst, def) => {
-    $ZodAny.init(inst, def);
+const ZodAny = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodAny", (inst, def) => {
+    classic_schemas_core.$ZodAny.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => anyProcessor(inst, ctx, json, params);
-});
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.anyProcessor(inst, ctx, json, params);
+})));
 function any() {
-    return _any(ZodAny);
+    return classic_schemas_core._any(ZodAny);
 }
 const ZodUnknown = /*@__PURE__*/ $constructor("ZodUnknown", (inst, def) => {
     $ZodUnknown.init(inst, def);
@@ -11198,34 +11193,34 @@ const ZodNever = /*@__PURE__*/ $constructor("ZodNever", (inst, def) => {
 function never(params) {
     return _never(ZodNever, params);
 }
-const ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodVoid", (inst, def) => {
-    core.$ZodVoid.init(inst, def);
+const ZodVoid = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodVoid", (inst, def) => {
+    classic_schemas_core.$ZodVoid.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.voidProcessor(inst, ctx, json, params);
 })));
 function schemas_void(params) {
-    return core._void(ZodVoid, params);
+    return classic_schemas_core._void(ZodVoid, params);
 }
 
-const ZodDate = /*@__PURE__*/ $constructor("ZodDate", (inst, def) => {
-    $ZodDate.init(inst, def);
+const ZodDate = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodDate", (inst, def) => {
+    classic_schemas_core.$ZodDate.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => dateProcessor(inst, ctx, json, params);
-    inst.min = (value, params) => inst.check(_gte(value, params));
-    inst.max = (value, params) => inst.check(_lte(value, params));
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.dateProcessor(inst, ctx, json, params);
+    inst.min = (value, params) => inst.check(schemas_checks.gte(value, params));
+    inst.max = (value, params) => inst.check(schemas_checks.lte(value, params));
 }, 
-/*@__PURE__*/ derived({
+/*@__PURE__*/ classic_schemas_util.derived({
     minDate: (inst) => {
-        const { minimum } = aggregateChecks(inst);
+        const { minimum } = processors.aggregateChecks(inst);
         return minimum ? new Date(minimum) : null;
     },
     maxDate: (inst) => {
-        const { maximum } = aggregateChecks(inst);
+        const { maximum } = processors.aggregateChecks(inst);
         return maximum ? new Date(maximum) : null;
     },
-}, {}));
+}, {}))));
 function schemas_date(params) {
-    return core._date(ZodDate, params);
+    return classic_schemas_core._date(ZodDate, params);
 }
 const ZodArray = /*@__PURE__*/ $constructor("ZodArray", (inst, def) => {
     _ensureDefaultMemoizer();
@@ -11323,7 +11318,7 @@ function strictObject(shape, params) {
         type: "object",
         shape,
         catchall: never(),
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 // looseObject
@@ -11348,9 +11343,9 @@ function union(options, params) {
         ...normalizeParams(params),
     });
 }
-const ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodXor", (inst, def) => {
+const ZodXor = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodXor", (inst, def) => {
     ZodUnion.init(inst, def);
-    core.$ZodXor.init(inst, def);
+    classic_schemas_core.$ZodXor.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.unionProcessor(inst, ctx, json, params);
     inst.options = def.options;
 })));
@@ -11362,7 +11357,7 @@ function xor(options, params) {
         type: "union",
         options: options,
         inclusive: false,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodDiscriminatedUnion = /*@__PURE__*/ $constructor("ZodDiscriminatedUnion", (inst, def) => {
@@ -11390,11 +11385,11 @@ function intersection(left, right) {
         right: right,
     });
 }
-const ZodTuple = /*@__PURE__*/ $constructor("ZodTuple", (inst, def) => {
+const ZodTuple = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodTuple", (inst, def) => {
     _ensureDefaultMemoizer();
-    $ZodTuple.init(inst, def);
+    classic_schemas_core.$ZodTuple.init(inst, def);
     ZodType.init(inst, def);
-    inst._zod.processJSONSchema = (ctx, json, params) => tupleProcessor(inst, ctx, json, params);
+    inst._zod.processJSONSchema = (ctx, json, params) => processors.tupleProcessor(inst, ctx, json, params);
 }, {
     rest(rest) {
         return this.clone({
@@ -11412,16 +11407,16 @@ const ZodTuple = /*@__PURE__*/ $constructor("ZodTuple", (inst, def) => {
             items: def.items.map((item) => new ZodOptional({ type: "optional", innerType: item })),
         });
     },
-});
+})));
 function tuple(items, _paramsOrRest, _params) {
-    const hasRest = _paramsOrRest instanceof core.$ZodType;
+    const hasRest = _paramsOrRest instanceof classic_schemas_core.$ZodType;
     const params = hasRest ? _params : _paramsOrRest;
     const rest = hasRest ? _paramsOrRest : null;
     return new ZodTuple({
         type: "tuple",
         items: items,
         rest,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodRecord = /*@__PURE__*/ $constructor("ZodRecord", (inst, def) => {
@@ -11455,7 +11450,7 @@ function partialRecord(keyType, valueType, params) {
         type: "record",
         keyType,
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
         partial: true,
     });
 }
@@ -11465,44 +11460,44 @@ function looseRecord(keyType, valueType, params) {
         keyType,
         valueType: valueType,
         mode: "loose",
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodMap", (inst, def) => {
+const ZodMap = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodMap", (inst, def) => {
     _ensureDefaultMemoizer();
-    core.$ZodMap.init(inst, def);
+    classic_schemas_core.$ZodMap.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.mapProcessor(inst, ctx, json, params);
     inst.keyType = def.keyType;
     inst.valueType = def.valueType;
-    inst.min = (...args) => inst.check(core._minSize(...args));
-    inst.nonempty = (params) => inst.check(core._minSize(1, params));
-    inst.max = (...args) => inst.check(core._maxSize(...args));
-    inst.size = (...args) => inst.check(core._size(...args));
+    inst.min = (...args) => inst.check(classic_schemas_core._minSize(...args));
+    inst.nonempty = (params) => inst.check(classic_schemas_core._minSize(1, params));
+    inst.max = (...args) => inst.check(classic_schemas_core._maxSize(...args));
+    inst.size = (...args) => inst.check(classic_schemas_core._size(...args));
 })));
 function map(keyType, valueType, params) {
     return new ZodMap({
         type: "map",
         keyType: keyType,
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
-const ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSet", (inst, def) => {
+const ZodSet = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSet", (inst, def) => {
     _ensureDefaultMemoizer();
-    core.$ZodSet.init(inst, def);
+    classic_schemas_core.$ZodSet.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.setProcessor(inst, ctx, json, params);
-    inst.min = (...args) => inst.check(core._minSize(...args));
-    inst.nonempty = (params) => inst.check(core._minSize(1, params));
-    inst.max = (...args) => inst.check(core._maxSize(...args));
-    inst.size = (...args) => inst.check(core._size(...args));
+    inst.min = (...args) => inst.check(classic_schemas_core._minSize(...args));
+    inst.nonempty = (params) => inst.check(classic_schemas_core._minSize(1, params));
+    inst.max = (...args) => inst.check(classic_schemas_core._maxSize(...args));
+    inst.size = (...args) => inst.check(classic_schemas_core._size(...args));
 })));
 function set(valueType, params) {
     return new ZodSet({
         type: "set",
         valueType: valueType,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodEnum = /*@__PURE__*/ $constructor("ZodEnum", (inst, def) => {
@@ -11566,7 +11561,7 @@ function nativeEnum(entries, params) {
     return new ZodEnum({
         type: "enum",
         entries,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodLiteral = /*@__PURE__*/ $constructor("ZodLiteral", (inst, def) => {
@@ -11590,16 +11585,16 @@ function literal(value, params) {
         ...normalizeParams(params),
     });
 }
-const ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodFile", (inst, def) => {
-    core.$ZodFile.init(inst, def);
+const ZodFile = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodFile", (inst, def) => {
+    classic_schemas_core.$ZodFile.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.fileProcessor(inst, ctx, json, params);
-    inst.min = (size, params) => inst.check(core._minSize(size, params));
-    inst.max = (size, params) => inst.check(core._maxSize(size, params));
-    inst.mime = (types, params) => inst.check(core._mime(Array.isArray(types) ? types : [types], params));
+    inst.min = (size, params) => inst.check(classic_schemas_core._minSize(size, params));
+    inst.max = (size, params) => inst.check(classic_schemas_core._maxSize(size, params));
+    inst.mime = (types, params) => inst.check(classic_schemas_core._mime(Array.isArray(types) ? types : [types], params));
 })));
 function file(params) {
-    return core._file(ZodFile, params);
+    return classic_schemas_core._file(ZodFile, params);
 }
 const ZodTransform = /*@__PURE__*/ $constructor("ZodTransform", (inst, def) => {
     _ensureDefaultMemoizer();
@@ -11728,8 +11723,8 @@ function nonoptional(innerType, params) {
         ...normalizeParams(params),
     });
 }
-const ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodSuccess", (inst, def) => {
-    core.$ZodSuccess.init(inst, def);
+const ZodSuccess = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodSuccess", (inst, def) => {
+    classic_schemas_core.$ZodSuccess.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.successProcessor(inst, ctx, json, params);
     inst.unwrap = () => inst._zod.def.innerType;
@@ -11755,13 +11750,13 @@ function schemas_catch(innerType, catchValue) {
     });
 }
 
-const ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodNaN", (inst, def) => {
-    core.$ZodNaN.init(inst, def);
+const ZodNaN = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodNaN", (inst, def) => {
+    classic_schemas_core.$ZodNaN.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.nanProcessor(inst, ctx, json, params);
 })));
 function nan(params) {
-    return core._nan(ZodNaN, params);
+    return classic_schemas_core._nan(ZodNaN, params);
 }
 const ZodPipe = /*@__PURE__*/ $constructor("ZodPipe", (inst, def) => {
     $ZodPipe.init(inst, def);
@@ -11778,9 +11773,9 @@ function pipe(in_, out) {
         // ...util.normalizeParams(params),
     });
 }
-const ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodCodec", (inst, def) => {
+const ZodCodec = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodCodec", (inst, def) => {
     ZodPipe.init(inst, def);
-    core.$ZodCodec.init(inst, def);
+    classic_schemas_core.$ZodCodec.init(inst, def);
 })));
 function codec(in_, out, params) {
     return new ZodCodec({
@@ -11817,8 +11812,8 @@ function readonly(innerType) {
         innerType: innerType,
     });
 }
-const ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodTemplateLiteral", (inst, def) => {
-    core.$ZodTemplateLiteral.init(inst, def);
+const ZodTemplateLiteral = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodTemplateLiteral", (inst, def) => {
+    classic_schemas_core.$ZodTemplateLiteral.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.templateLiteralProcessor(inst, ctx, json, params);
 })));
@@ -11826,7 +11821,7 @@ function templateLiteral(parts, params) {
     return new ZodTemplateLiteral({
         type: "template_literal",
         parts,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
 }
 const ZodLazy = /*@__PURE__*/ $constructor("ZodLazy", (inst, def) => {
@@ -11841,8 +11836,8 @@ function lazy(getter) {
         getter: getter,
     });
 }
-const ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodPromise", (inst, def) => {
-    core.$ZodPromise.init(inst, def);
+const ZodPromise = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodPromise", (inst, def) => {
+    classic_schemas_core.$ZodPromise.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.promiseProcessor(inst, ctx, json, params);
     inst.unwrap = () => inst._zod.def.innerType;
@@ -11853,8 +11848,8 @@ function promise(innerType) {
         innerType: innerType,
     });
 }
-const ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (core.$constructor("ZodFunction", (inst, def) => {
-    core.$ZodFunction.init(inst, def);
+const ZodFunction = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodFunction", (inst, def) => {
+    classic_schemas_core.$ZodFunction.init(inst, def);
     ZodType.init(inst, def);
     inst._zod.processJSONSchema = (ctx, json, params) => processors.functionProcessor(inst, ctx, json, params);
 })));
@@ -11873,7 +11868,7 @@ const ZodCustom = /*@__PURE__*/ $constructor("ZodCustom", (inst, def) => {
 });
 // custom checks
 function check(fn) {
-    const ch = new core.$ZodCheck({
+    const ch = new classic_schemas_core.$ZodCheck({
         check: "custom",
         // ...util.normalizeParams(params),
     });
@@ -11881,7 +11876,7 @@ function check(fn) {
     return ch;
 }
 function custom(fn, _params) {
-    return core._custom(ZodCustom, fn ?? (() => true), _params);
+    return classic_schemas_core._custom(ZodCustom, fn ?? (() => true), _params);
 }
 function refine(fn, _params = {}) {
     return _refine(ZodCustom, fn, _params);
@@ -11893,21 +11888,21 @@ function superRefine(fn, params) {
 // Re-export describe and meta from core
 const schemas_describe = describe;
 const schemas_meta = meta;
-const ZodInstanceOf = /*@__PURE__*/ $constructor("ZodInstanceOf", (inst, def) => {
+const ZodInstanceOf = /*@__PURE__*/ (/* unused pure expression or super */ null && (classic_schemas_core.$constructor("ZodInstanceOf", (inst, def) => {
     ZodCustom.init(inst, def);
 }, {
     properties(shape, params) {
         // asserts in place, so the narrowed output type is truthful without a wrapper
-        return this.check(_properties(shape, params));
+        return this.check(classic_schemas_core._properties(shape, params));
     },
-});
+})));
 function _instanceof(cls, params = {}) {
     const inst = new ZodInstanceOf({
         type: "custom",
         check: "custom",
         fn: (data) => data instanceof cls,
         abort: true,
-        ...util.normalizeParams(params),
+        ...classic_schemas_util.normalizeParams(params),
     });
     inst._zod.bag.Class = cls;
     // Override check to emit invalid_type instead of custom
@@ -11926,7 +11921,7 @@ function _instanceof(cls, params = {}) {
 }
 
 // stringbool
-const stringbool = (...args) => core._stringbool({
+const stringbool = (...args) => classic_schemas_core._stringbool({
     Codec: ZodCodec,
     Boolean: ZodBoolean,
     String: ZodString,
@@ -11946,7 +11941,11 @@ function preprocess(fn, schema) {
     });
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/iso.js
+;// ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/iso.js
+/* unused harmony import specifier */ var iso_core;
+/* unused harmony import specifier */ var iso_ZodISODate;
+/* unused harmony import specifier */ var iso_ZodISOTime;
+/* unused harmony import specifier */ var iso_ZodISODuration;
 
 
 
@@ -11954,16 +11953,16 @@ function iso_datetime(params) {
     return _isoDateTime(ZodISODateTime, params);
 }
 function iso_date(params) {
-    return _isoDate(ZodISODate, params);
+    return iso_core._isoDate(iso_ZodISODate, params);
 }
 function iso_time(params) {
-    return core._isoTime(ZodISOTime, params);
+    return iso_core._isoTime(iso_ZodISOTime, params);
 }
 function iso_duration(params) {
-    return core._isoDuration(ZodISODuration, params);
+    return iso_core._isoDuration(iso_ZodISODuration, params);
 }
 
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
+;// ./node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/schemas-DscsoNZN.mjs
 
 
 //#region src/constants.ts
@@ -11987,7 +11986,7 @@ const RELATED_TASK_META_KEY = "io.modelcontextprotocol/related-task";
 *
 * For the HTTP transport, the value must match the `MCP-Protocol-Version` header.
 */
-const schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
+const PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 /**
 * `_meta` key identifying the client software making a request.
 *
@@ -12109,7 +12108,7 @@ const BaseRequestParamsSchema = object({ _meta: RequestMetaSchema.optional() });
 *
 * @deprecated 2025-11-25 wire vocabulary with no SDK runtime; kept importable for interoperability only.
 */
-const schemas_DscsoNZN_TaskAugmentedRequestParamsSchema = BaseRequestParamsSchema.extend({ task: TaskMetadataSchema.optional() });
+const TaskAugmentedRequestParamsSchema = BaseRequestParamsSchema.extend({ task: TaskMetadataSchema.optional() });
 const RequestSchema = object({
 	method: schemas_string(),
 	params: BaseRequestParamsSchema.loose().optional()
@@ -12171,13 +12170,13 @@ const JSONRPCErrorResponseSchema = object({
 		data: unknown().optional()
 	})
 }).strict();
-const schemas_DscsoNZN_JSONRPCMessageSchema = union([
+const JSONRPCMessageSchema = union([
 	JSONRPCRequestSchema,
 	JSONRPCNotificationSchema,
 	JSONRPCResultResponseSchema,
 	JSONRPCErrorResponseSchema
 ]);
-const schemas_DscsoNZN_JSONRPCResponseSchema = union([JSONRPCResultResponseSchema, JSONRPCErrorResponseSchema]);
+const JSONRPCResponseSchema = union([JSONRPCResultResponseSchema, JSONRPCErrorResponseSchema]);
 /**
 * A response that indicates success but carries no data.
 */
@@ -12283,7 +12282,7 @@ const InitializeRequestParamsSchema = BaseRequestParamsSchema.extend({
 /**
 * This request is sent from the client to the server when it first connects, asking it to begin initialization.
 */
-const schemas_DscsoNZN_InitializeRequestSchema = RequestSchema.extend({
+const InitializeRequestSchema = RequestSchema.extend({
 	method: literal("initialize"),
 	params: InitializeRequestParamsSchema
 });
@@ -12315,7 +12314,7 @@ const InitializeResultSchema = ResultSchema.extend({
 /**
 * This notification is sent from the client to the server after initialization has finished.
 */
-const schemas_DscsoNZN_InitializedNotificationSchema = NotificationSchema.extend({
+const InitializedNotificationSchema = NotificationSchema.extend({
 	method: literal("notifications/initialized"),
 	params: NotificationsParamsSchema.optional()
 });
@@ -12722,7 +12721,7 @@ const ListToolsResultSchema = PaginatedResultSchema.extend({ tools: array(ToolSc
 /**
 * The server's response to a tool call.
 */
-const schemas_DscsoNZN_CallToolResultSchema = ResultSchema.extend({
+const CallToolResultSchema = ResultSchema.extend({
 	content: array(ContentBlockSchema).default([]),
 	structuredContent: unknown().optional(),
 	isError: schemas_boolean().optional()
@@ -12730,11 +12729,11 @@ const schemas_DscsoNZN_CallToolResultSchema = ResultSchema.extend({
 /**
 * {@linkcode CallToolResultSchema} extended with backwards compatibility to protocol version 2024-10-07.
 */
-const CompatibilityCallToolResultSchema = schemas_DscsoNZN_CallToolResultSchema.or(ResultSchema.extend({ toolResult: unknown() }));
+const CompatibilityCallToolResultSchema = CallToolResultSchema.or(ResultSchema.extend({ toolResult: unknown() }));
 /**
 * Parameters for a `tools/call` request.
 */
-const CallToolRequestParamsSchema = schemas_DscsoNZN_TaskAugmentedRequestParamsSchema.extend({
+const CallToolRequestParamsSchema = TaskAugmentedRequestParamsSchema.extend({
 	name: schemas_string(),
 	arguments: record(schemas_string(), unknown()).optional()
 });
@@ -12915,7 +12914,7 @@ const SamplingMessageSchema = object({
 * in the specification for at least twelve months. Migrate to calling LLM
 * provider APIs directly.
 */
-const CreateMessageRequestParamsSchema = schemas_DscsoNZN_TaskAugmentedRequestParamsSchema.extend({
+const CreateMessageRequestParamsSchema = TaskAugmentedRequestParamsSchema.extend({
 	messages: array(SamplingMessageSchema),
 	modelPreferences: ModelPreferencesSchema.optional(),
 	systemPrompt: schemas_string().optional(),
@@ -13107,7 +13106,7 @@ const PrimitiveSchemaDefinitionSchema = union([
 /**
 * Parameters for an `elicitation/create` request for form-based elicitation.
 */
-const ElicitRequestFormParamsSchema = schemas_DscsoNZN_TaskAugmentedRequestParamsSchema.extend({
+const ElicitRequestFormParamsSchema = TaskAugmentedRequestParamsSchema.extend({
 	mode: literal("form").optional(),
 	message: schemas_string(),
 	requestedSchema: object({
@@ -13119,7 +13118,7 @@ const ElicitRequestFormParamsSchema = schemas_DscsoNZN_TaskAugmentedRequestParam
 /**
 * Parameters for an {@linkcode ElicitRequest | elicitation/create} request for URL-based elicitation.
 */
-const ElicitRequestURLParamsSchema = schemas_DscsoNZN_TaskAugmentedRequestParamsSchema.extend({
+const ElicitRequestURLParamsSchema = TaskAugmentedRequestParamsSchema.extend({
 	mode: literal("url"),
 	message: schemas_string(),
 	elicitationId: schemas_string(),
@@ -13377,7 +13376,7 @@ const CancelTaskRequestSchema = RequestSchema.extend({
 const CancelTaskResultSchema = ResultSchema.merge(TaskSchema);
 const ClientRequestSchema = union([
 	PingRequestSchema,
-	schemas_DscsoNZN_InitializeRequestSchema,
+	InitializeRequestSchema,
 	DiscoverRequestSchema,
 	CompleteRequestSchema,
 	SetLevelRequestSchema,
@@ -13395,7 +13394,7 @@ const ClientRequestSchema = union([
 const ClientNotificationSchema = union([
 	CancelledNotificationSchema,
 	ProgressNotificationSchema,
-	schemas_DscsoNZN_InitializedNotificationSchema,
+	InitializedNotificationSchema,
 	RootsListChangedNotificationSchema
 ]);
 const ClientResultSchema = union([
@@ -13432,7 +13431,7 @@ const ServerResultSchema = union([
 	ListResourcesResultSchema,
 	ListResourceTemplatesResultSchema,
 	ReadResourceResultSchema,
-	schemas_DscsoNZN_CallToolResultSchema,
+	CallToolResultSchema,
 	ListToolsResultSchema,
 	SubscriptionsListenResultSchema
 ]);
@@ -13440,271 +13439,190 @@ const ServerResultSchema = union([
 //#endregion
 
 //# sourceMappingURL=schemas-DscsoNZN.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/compat.js
-// Zod 3 compat layer
-
-/** @deprecated Use the raw string literal codes instead, e.g. "invalid_type". */
-const ZodIssueCode = {
-    invalid_type: "invalid_type",
-    too_big: "too_big",
-    too_small: "too_small",
-    invalid_format: "invalid_format",
-    not_multiple_of: "not_multiple_of",
-    unrecognized_keys: "unrecognized_keys",
-    invalid_union: "invalid_union",
-    invalid_key: "invalid_key",
-    invalid_element: "invalid_element",
-    invalid_value: "invalid_value",
-    custom: "custom",
-};
-
-/** @deprecated Use `z.config(params)` instead. */
-function setErrorMap(map) {
-    core.config({
-        customError: map,
-    });
-}
-/** @deprecated Use `z.config()` instead. */
-function getErrorMap() {
-    return core.config().customError;
-}
-/** @deprecated Do not use. Stub definition, only included for zod-to-json-schema compatibility. */
-var ZodFirstPartyTypeKind;
-(function (ZodFirstPartyTypeKind) {
-})(ZodFirstPartyTypeKind || (ZodFirstPartyTypeKind = {}));
-
-;// CONCATENATED MODULE: ./node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/coerce.js
-
-
-function coerce_string(params) {
-    return core._coercedString(schemas.ZodString, params);
-}
-function coerce_number(params) {
-    return _coercedNumber(ZodNumber, params);
-}
-function coerce_boolean(params) {
-    return core._coercedBoolean(schemas.ZodBoolean, params);
-}
-function coerce_bigint(params) {
-    return core._coercedBigint(schemas.ZodBigInt, params);
-}
-function coerce_date(params) {
-    return core._coercedDate(schemas.ZodDate, params);
-}
-
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+core@2.5.0/node_modules/@modelcontextprotocol/core/dist/auth-UMQCo-ad.mjs
-
-
-//#region src/auth.ts
-/**
-* Reusable URL validation that disallows `javascript:` scheme
-*/
-const SafeUrlSchema = url().superRefine((val, ctx) => {
-	if (!URL.canParse(val)) {
-		ctx.addIssue({
-			code: ZodIssueCode.custom,
-			message: "URL must be parseable",
-			fatal: true
-		});
-		return NEVER;
-	}
-}).refine((url) => {
-	const u = new URL(url);
-	return u.protocol !== "javascript:" && u.protocol !== "data:" && u.protocol !== "vbscript:";
-}, { message: "URL cannot use javascript:, data:, or vbscript: scheme" });
-/**
-* RFC 9728 OAuth Protected Resource Metadata
-*/
-const OAuthProtectedResourceMetadataSchema = looseObject({
-	resource: schemas_string().url(),
-	authorization_servers: array(SafeUrlSchema).optional(),
-	jwks_uri: schemas_string().url().optional(),
-	scopes_supported: array(schemas_string()).optional(),
-	bearer_methods_supported: array(schemas_string()).optional(),
-	resource_signing_alg_values_supported: array(schemas_string()).optional(),
-	resource_name: schemas_string().optional(),
-	resource_documentation: schemas_string().optional(),
-	resource_policy_uri: schemas_string().url().optional(),
-	resource_tos_uri: schemas_string().url().optional(),
-	tls_client_certificate_bound_access_tokens: schemas_boolean().optional(),
-	authorization_details_types_supported: array(schemas_string()).optional(),
-	dpop_signing_alg_values_supported: array(schemas_string()).optional(),
-	dpop_bound_access_tokens_required: schemas_boolean().optional()
-});
-/**
-* RFC 8414 OAuth 2.0 Authorization Server Metadata
-*/
-const OAuthMetadataSchema = looseObject({
-	issuer: schemas_string(),
-	authorization_endpoint: SafeUrlSchema,
-	token_endpoint: SafeUrlSchema,
-	registration_endpoint: SafeUrlSchema.optional(),
-	scopes_supported: array(schemas_string()).optional(),
-	response_types_supported: array(schemas_string()),
-	response_modes_supported: array(schemas_string()).optional(),
-	grant_types_supported: array(schemas_string()).optional(),
-	token_endpoint_auth_methods_supported: array(schemas_string()).optional(),
-	token_endpoint_auth_signing_alg_values_supported: array(schemas_string()).optional(),
-	service_documentation: SafeUrlSchema.optional(),
-	revocation_endpoint: SafeUrlSchema.optional(),
-	revocation_endpoint_auth_methods_supported: array(schemas_string()).optional(),
-	revocation_endpoint_auth_signing_alg_values_supported: array(schemas_string()).optional(),
-	introspection_endpoint: schemas_string().optional(),
-	introspection_endpoint_auth_methods_supported: array(schemas_string()).optional(),
-	introspection_endpoint_auth_signing_alg_values_supported: array(schemas_string()).optional(),
-	code_challenge_methods_supported: array(schemas_string()).optional(),
-	client_id_metadata_document_supported: schemas_boolean().optional(),
-	authorization_response_iss_parameter_supported: schemas_boolean().optional().catch(void 0),
-	dpop_signing_alg_values_supported: array(schemas_string()).optional()
-});
-/**
-* OpenID Connect Discovery 1.0 Provider Metadata
-*
-* @see https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata
-*/
-const OpenIdProviderMetadataSchema = looseObject({
-	issuer: schemas_string(),
-	authorization_endpoint: SafeUrlSchema,
-	token_endpoint: SafeUrlSchema,
-	userinfo_endpoint: SafeUrlSchema.optional(),
-	jwks_uri: SafeUrlSchema,
-	registration_endpoint: SafeUrlSchema.optional(),
-	scopes_supported: array(schemas_string()).optional(),
-	response_types_supported: array(schemas_string()),
-	response_modes_supported: array(schemas_string()).optional(),
-	grant_types_supported: array(schemas_string()).optional(),
-	acr_values_supported: array(schemas_string()).optional(),
-	subject_types_supported: array(schemas_string()),
-	id_token_signing_alg_values_supported: array(schemas_string()),
-	id_token_encryption_alg_values_supported: array(schemas_string()).optional(),
-	id_token_encryption_enc_values_supported: array(schemas_string()).optional(),
-	userinfo_signing_alg_values_supported: array(schemas_string()).optional(),
-	userinfo_encryption_alg_values_supported: array(schemas_string()).optional(),
-	userinfo_encryption_enc_values_supported: array(schemas_string()).optional(),
-	request_object_signing_alg_values_supported: array(schemas_string()).optional(),
-	request_object_encryption_alg_values_supported: array(schemas_string()).optional(),
-	request_object_encryption_enc_values_supported: array(schemas_string()).optional(),
-	token_endpoint_auth_methods_supported: array(schemas_string()).optional(),
-	token_endpoint_auth_signing_alg_values_supported: array(schemas_string()).optional(),
-	display_values_supported: array(schemas_string()).optional(),
-	claim_types_supported: array(schemas_string()).optional(),
-	claims_supported: array(schemas_string()).optional(),
-	service_documentation: schemas_string().optional(),
-	claims_locales_supported: array(schemas_string()).optional(),
-	ui_locales_supported: array(schemas_string()).optional(),
-	claims_parameter_supported: schemas_boolean().optional(),
-	request_parameter_supported: schemas_boolean().optional(),
-	request_uri_parameter_supported: schemas_boolean().optional(),
-	require_request_uri_registration: schemas_boolean().optional(),
-	op_policy_uri: SafeUrlSchema.optional(),
-	op_tos_uri: SafeUrlSchema.optional(),
-	client_id_metadata_document_supported: schemas_boolean().optional(),
-	authorization_response_iss_parameter_supported: schemas_boolean().optional().catch(void 0)
-});
-/**
-* OpenID Connect Discovery metadata that may include OAuth 2.0 fields
-* This schema represents the real-world scenario where OIDC providers
-* return a mix of OpenID Connect and OAuth 2.0 metadata fields
-*/
-const OpenIdProviderDiscoveryMetadataSchema = object({
-	...OpenIdProviderMetadataSchema.shape,
-	...OAuthMetadataSchema.pick({ code_challenge_methods_supported: true }).shape
-});
-/**
-* OAuth 2.1 token response
-*/
-const OAuthTokensSchema = object({
-	access_token: schemas_string(),
-	id_token: schemas_string().optional(),
-	token_type: schemas_string(),
-	expires_in: coerce_number().optional(),
-	scope: schemas_string().optional(),
-	refresh_token: schemas_string().optional(),
-	issuer: schemas_string().optional().catch(void 0)
-}).strip();
-/**
-* RFC 8693 §2.2.1 Token Exchange response for ID-JAG tokens.
-*
-* `token_type` is intentionally optional: per RFC 8693 §2.2.1 it is informational when
-* the issued token is not an access token, and per RFC 6749 §5.1 it is case-insensitive,
-* so strict checking rejects conformant IdPs.
-*/
-const IdJagTokenExchangeResponseSchema = object({
-	issued_token_type: literal("urn:ietf:params:oauth:token-type:id-jag"),
-	access_token: schemas_string(),
-	token_type: schemas_string().optional(),
-	expires_in: schemas_number().optional(),
-	scope: schemas_string().optional()
-}).strip();
-/**
-* OAuth 2.1 error response
-*/
-const OAuthErrorResponseSchema = object({
-	error: schemas_string(),
-	error_description: schemas_string().optional(),
-	error_uri: schemas_string().optional()
-});
-/**
-* Optional version of {@linkcode SafeUrlSchema} that allows empty string for backward compatibility on `tos_uri` and `logo_uri`
-*/
-const OptionalSafeUrlSchema = SafeUrlSchema.optional().or(literal("").transform(() => void 0));
-/**
-* RFC 7591 OAuth 2.0 Dynamic Client Registration metadata
-*/
-const OAuthClientMetadataSchema = object({
-	redirect_uris: array(SafeUrlSchema),
-	token_endpoint_auth_method: schemas_string().optional(),
-	grant_types: array(schemas_string()).optional(),
-	response_types: array(schemas_string()).optional(),
-	application_type: schemas_string().optional(),
-	client_name: schemas_string().optional(),
-	client_uri: SafeUrlSchema.optional(),
-	logo_uri: OptionalSafeUrlSchema,
-	scope: schemas_string().optional(),
-	contacts: array(schemas_string()).optional(),
-	tos_uri: OptionalSafeUrlSchema,
-	policy_uri: schemas_string().optional(),
-	jwks_uri: SafeUrlSchema.optional(),
-	jwks: any().optional(),
-	software_id: schemas_string().optional(),
-	software_version: schemas_string().optional(),
-	software_statement: schemas_string().optional()
-}).strip();
-/**
-* RFC 7591 OAuth 2.0 Dynamic Client Registration client information
-*/
-const OAuthClientInformationSchema = object({
-	client_id: schemas_string(),
-	client_secret: schemas_string().optional(),
-	client_id_issued_at: schemas_number().optional(),
-	client_secret_expires_at: schemas_number().optional(),
-	issuer: schemas_string().optional().catch(void 0)
-}).strip();
-/**
-* RFC 7591 OAuth 2.0 Dynamic Client Registration full response (client information plus metadata)
-*/
-const OAuthClientInformationFullSchema = OAuthClientMetadataSchema.merge(OAuthClientInformationSchema);
-/**
-* RFC 7591 OAuth 2.0 Dynamic Client Registration error response
-*/
-const OAuthClientRegistrationErrorSchema = object({
-	error: schemas_string(),
-	error_description: schemas_string().optional()
-}).strip();
-/**
-* RFC 7009 OAuth 2.0 Token Revocation request
-*/
-const OAuthTokenRevocationRequestSchema = object({
-	token: schemas_string(),
-	token_type_hint: schemas_string().optional()
-}).strip();
-
-//#endregion
-
-//# sourceMappingURL=auth-UMQCo-ad.mjs.map
 // EXTERNAL MODULE: ./node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/src/index.js
-var src = __nccwpck_require__(322);
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/src-DVkcFPAa.mjs
+var src = __nccwpck_require__(409);
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/src-DVkcFPAa.mjs
+/* unused harmony import specifier */ var src_DVkcFPAa_exportAll;
+/* unused harmony import specifier */ var src_DVkcFPAa_PROTOCOL_VERSION_META_KEY;
+/* unused harmony import specifier */ var src_DVkcFPAa_AnnotationsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_AudioContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_BaseMetadataSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_BaseRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_BlobResourceContentsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_BooleanSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CallToolRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CallToolRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CallToolResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CancelTaskRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CancelTaskResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CancelledNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CancelledNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ClientCapabilitiesSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ClientNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ClientRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ClientResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ClientTasksCapabilitySchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CompatibilityCallToolResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CompleteRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CompleteRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CompleteResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ContentBlockSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CreateMessageRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CreateMessageRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CreateMessageResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CreateMessageResultWithToolsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CreateTaskResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_CursorSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_DiscoverRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_DiscoverResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitRequestFormParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitRequestURLParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitationCompleteNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ElicitationCompleteNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_EmbeddedResourceSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_EmptyResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_EnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetPromptRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetPromptRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetPromptResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetTaskPayloadRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetTaskPayloadResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetTaskRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_GetTaskResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_IconSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_IconsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ImageContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ImplementationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_InitializeRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_InitializeRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_InitializeResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_InitializedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONArraySchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONObjectSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCErrorResponseSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCMessageSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCResponseSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONRPCResultResponseSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_JSONValueSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_LegacyTitledEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListChangedOptionsBaseSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListPromptsRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListPromptsResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListResourceTemplatesRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListResourceTemplatesResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListResourcesRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListResourcesResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListRootsRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListRootsResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListTasksRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListTasksResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListToolsRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ListToolsResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_LoggingLevelSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_LoggingMessageNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_LoggingMessageNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ModelHintSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ModelPreferencesSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_MultiSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_NotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_NotificationsParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_NumberSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PaginatedRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PaginatedRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PaginatedResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PingRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PrimitiveSchemaDefinitionSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ProgressNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ProgressNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ProgressSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ProgressTokenSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PromptArgumentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PromptListChangedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PromptMessageSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PromptReferenceSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_PromptSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ReadResourceRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ReadResourceRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ReadResourceResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RelatedTaskMetadataSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RequestIdSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RequestMetaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceContentsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceLinkSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceListChangedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceTemplateReferenceSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceTemplateSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceUpdatedNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResourceUpdatedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResultMetaObjectSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RoleSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RootSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_RootsListChangedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SamplingContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SamplingMessageContentBlockSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SamplingMessageSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ServerCapabilitiesSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ServerNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ServerRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ServerResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ServerTasksCapabilitySchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SetLevelRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SetLevelRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SingleSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_StringSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscribeRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscribeRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionFilterSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsAcknowledgedNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsAcknowledgedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsListenRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsListenRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsListenResultMetaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_SubscriptionsListenResultSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskAugmentedRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskCreationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskMetadataSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskStatusNotificationParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskStatusNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TaskStatusSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TextContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TextResourceContentsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TitledMultiSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_TitledSingleSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolAnnotationsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolChoiceSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolExecutionSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolListChangedNotificationSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolResultContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_ToolUseContentSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_UnsubscribeRequestParamsSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_UnsubscribeRequestSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_UntitledMultiSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var src_DVkcFPAa_UntitledSingleSelectEnumSchemaSchema;
+/* unused harmony import specifier */ var IdJagTokenExchangeResponseSchema;
+/* unused harmony import specifier */ var OAuthClientInformationFullSchema;
+/* unused harmony import specifier */ var OAuthClientInformationSchema;
+/* unused harmony import specifier */ var OAuthClientMetadataSchema;
+/* unused harmony import specifier */ var OAuthClientRegistrationErrorSchema;
+/* unused harmony import specifier */ var OAuthErrorResponseSchema;
+/* unused harmony import specifier */ var OAuthMetadataSchema;
+/* unused harmony import specifier */ var OAuthProtectedResourceMetadataSchema;
+/* unused harmony import specifier */ var OAuthTokenRevocationRequestSchema;
+/* unused harmony import specifier */ var OAuthTokensSchema;
+/* unused harmony import specifier */ var OpenIdProviderDiscoveryMetadataSchema;
+/* unused harmony import specifier */ var OpenIdProviderMetadataSchema;
+/* unused harmony import specifier */ var z;
 
 
 
@@ -13808,7 +13726,7 @@ function brandedHasInstance(cls, value) {
 * OAuth error codes as defined by {@link https://datatracker.ietf.org/doc/html/rfc6749#section-5.2 | RFC 6749}
 * and extensions.
 */
-let src_DVkcFPAa_OAuthErrorCode = /* @__PURE__ */ function(OAuthErrorCode$1) {
+let OAuthErrorCode = /* @__PURE__ */ (/* unused pure expression or super */ null && (function(OAuthErrorCode$1) {
 	/**
 	* The request is missing a required parameter, includes an invalid parameter value,
 	* includes a parameter more than once, or is otherwise malformed.
@@ -13895,11 +13813,11 @@ let src_DVkcFPAa_OAuthErrorCode = /* @__PURE__ */ function(OAuthErrorCode$1) {
 	*/
 	OAuthErrorCode$1["UseDpopNonce"] = "use_dpop_nonce";
 	return OAuthErrorCode$1;
-}({});
+}({})));
 /**
 * OAuth error class for all OAuth-related errors.
 */
-var src_DVkcFPAa_OAuthError = class OAuthError extends Error {
+var OAuthError = class OAuthError extends Error {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.OAuthError" });
 	}
@@ -14180,7 +14098,7 @@ function checkResourceAllowed({ requestedResource, configuredResource }) {
 * tool that needs sampling) are not expressible as a static method table and
 * are enforced at the point the requirement arises instead.
 */
-const REQUIRED_CLIENT_CAPABILITIES_BY_METHOD = {};
+const REQUIRED_CLIENT_CAPABILITIES_BY_METHOD = (/* unused pure expression or super */ null && ({}));
 /**
 * The client capabilities a request method structurally requires, or
 * `undefined` when the method has no static requirement.
@@ -14279,7 +14197,7 @@ const FIRST_MODERN_PROTOCOL_VERSION = "2026-07-28";
 * `initialize` list), so adding a revision here can never leak a modern version
 * string into a 2025-era handshake. Internal — not part of the public API surface.
 */
-const src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION];
+const SUPPORTED_MODERN_PROTOCOL_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION];
 /** Whether the given protocol revision belongs to the modern (2026-07-28+) era. */
 function isModernProtocolVersion(version) {
 	return version >= FIRST_MODERN_PROTOCOL_VERSION;
@@ -16592,7 +16510,7 @@ function build() {
 	*/
 	const RequestMetaEnvelopeSchema = looseObject({
 		progressToken: ProgressTokenSchema$1.optional(),
-		[schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY]: schemas_string(),
+		[PROTOCOL_VERSION_META_KEY]: schemas_string(),
 		[CLIENT_INFO_META_KEY]: ImplementationSchema$1.optional(),
 		[CLIENT_CAPABILITIES_META_KEY]: ClientCapabilities2026Schema,
 		[LOG_LEVEL_META_KEY]: LoggingLevelSchema$1.optional()
@@ -17247,7 +17165,7 @@ function assertValidCacheHint(hint, context$1) {
 * Error codes for protocol errors that cross the wire as JSON-RPC error responses.
 * These follow the JSON-RPC specification and MCP-specific extensions.
 */
-let src_DVkcFPAa_ProtocolErrorCode = /* @__PURE__ */ function(ProtocolErrorCode$1) {
+let ProtocolErrorCode = /* @__PURE__ */ function(ProtocolErrorCode$1) {
 	ProtocolErrorCode$1[ProtocolErrorCode$1["ParseError"] = -32700] = "ParseError";
 	ProtocolErrorCode$1[ProtocolErrorCode$1["InvalidRequest"] = -32600] = "InvalidRequest";
 	ProtocolErrorCode$1[ProtocolErrorCode$1["MethodNotFound"] = -32601] = "MethodNotFound";
@@ -17321,22 +17239,22 @@ var ProtocolError = class ProtocolError extends Error {
 	* Factory method to create the appropriate error type based on the error code and data
 	*/
 	static fromError(code, message, data) {
-		if (code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired && data) {
+		if (code === ProtocolErrorCode.UrlElicitationRequired && data) {
 			const errorData = data;
 			if (errorData.elicitations) return new UrlElicitationRequiredError(errorData.elicitations, message);
 		}
-		if (code === src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion && data) {
+		if (code === ProtocolErrorCode.UnsupportedProtocolVersion && data) {
 			const errorData = data;
-			if (Array.isArray(errorData.supported) && typeof errorData.requested === "string") return new src_DVkcFPAa_UnsupportedProtocolVersionError({
+			if (Array.isArray(errorData.supported) && typeof errorData.requested === "string") return new UnsupportedProtocolVersionError({
 				supported: errorData.supported,
 				requested: errorData.requested
 			}, message);
 		}
-		if (code === src_DVkcFPAa_ProtocolErrorCode.InvalidParams || code === src_DVkcFPAa_ProtocolErrorCode.ResourceNotFound) {
+		if (code === ProtocolErrorCode.InvalidParams || code === ProtocolErrorCode.ResourceNotFound) {
 			const errorData = data;
-			if (typeof errorData?.uri === "string" && (code === src_DVkcFPAa_ProtocolErrorCode.ResourceNotFound || Object.keys(errorData).length === 1)) return new ResourceNotFoundError(errorData.uri, message);
+			if (typeof errorData?.uri === "string" && (code === ProtocolErrorCode.ResourceNotFound || Object.keys(errorData).length === 1)) return new ResourceNotFoundError(errorData.uri, message);
 		}
-		if (code === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability && data) {
+		if (code === ProtocolErrorCode.MissingRequiredClientCapability && data) {
 			const errorData = data;
 			if (errorData.requiredCapabilities !== null && typeof errorData.requiredCapabilities === "object" && !Array.isArray(errorData.requiredCapabilities)) return new MissingRequiredClientCapabilityError({ requiredCapabilities: errorData.requiredCapabilities }, message);
 		}
@@ -17364,7 +17282,7 @@ var ResourceNotFoundError = class extends ProtocolError {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.ResourceNotFoundError" });
 	}
 	constructor(uri, message = `Resource not found: ${uri}`) {
-		super(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, message, { uri });
+		super(ProtocolErrorCode.InvalidParams, message, { uri });
 	}
 	/** The URI that was requested and not found. */
 	get uri() {
@@ -17380,7 +17298,7 @@ var UrlElicitationRequiredError = class extends ProtocolError {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.UrlElicitationRequiredError" });
 	}
 	constructor(elicitations, message = `URL elicitation${elicitations.length > 1 ? "s" : ""} required`) {
-		super(src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired, message, { elicitations });
+		super(ProtocolErrorCode.UrlElicitationRequired, message, { elicitations });
 	}
 	get elicitations() {
 		return this.data?.elicitations ?? [];
@@ -17395,12 +17313,12 @@ var UrlElicitationRequiredError = class extends ProtocolError {
 * so the sender can choose a mutually supported version and retry, and echoes the
 * version that was requested (`requested`).
 */
-var src_DVkcFPAa_UnsupportedProtocolVersionError = class extends ProtocolError {
+var UnsupportedProtocolVersionError = class extends ProtocolError {
 	static {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.UnsupportedProtocolVersionError" });
 	}
 	constructor(data, message = `Unsupported protocol version: ${data.requested}`) {
-		super(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, message, data);
+		super(ProtocolErrorCode.UnsupportedProtocolVersion, message, data);
 	}
 	/**
 	* Protocol versions the receiver supports.
@@ -17434,7 +17352,7 @@ var MissingRequiredClientCapabilityError = class extends ProtocolError {
 		Object.defineProperty(this, "mcpBrand", { value: "mcp.MissingRequiredClientCapabilityError" });
 	}
 	constructor(data, message = `Missing required client capabilities: ${Object.keys(data.requiredCapabilities).join(", ")}`) {
-		super(src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability, message, data);
+		super(ProtocolErrorCode.MissingRequiredClientCapability, message, data);
 	}
 	/**
 	* The capabilities the server requires from the client to process the
@@ -17487,7 +17405,7 @@ function stampResultType(method, result) {
 	};
 	if (provided === "complete") return result;
 	if (EXTENDED_RESULT_TYPE_METHODS.includes(method)) return result;
-	throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
+	throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
 }
 /**
 * Step 2 of the encode contract: fill the required `ttlMs`/`cacheScope` fields
@@ -17718,7 +17636,7 @@ const NOT_IN_ERA = {
 * request without it is accepted (a present-but-malformed value still fails
 * the envelope schema parse below).
 */
-const REQUIRED_ENVELOPE_KEYS = [schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY, CLIENT_CAPABILITIES_META_KEY];
+const REQUIRED_ENVELOPE_KEYS = [PROTOCOL_VERSION_META_KEY, CLIENT_CAPABILITIES_META_KEY];
 /** Strip the known deleted-field set from an outbound result (Q1-SD3 iii). */
 function enforceDeletedFields(method, result) {
 	let next = result;
@@ -17758,7 +17676,7 @@ const rev2026Codec = {
 	samplingResultVariant: () => NOT_IN_ERA,
 	outboundEnvelope(material) {
 		return {
-			[schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY]: material.protocolVersion,
+			[PROTOCOL_VERSION_META_KEY]: material.protocolVersion,
 			[CLIENT_INFO_META_KEY]: material.clientInfo,
 			[CLIENT_CAPABILITIES_META_KEY]: material.clientCapabilities,
 			...material.logLevel !== void 0 && { [LOG_LEVEL_META_KEY]: material.logLevel }
@@ -17972,7 +17890,7 @@ function isPlainObject$3(value) {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 /** The `_meta` object of a message's params, when present. */
-function src_DVkcFPAa_requestMetaOf(params) {
+function requestMetaOf(params) {
 	if (!isPlainObject$3(params)) return void 0;
 	const meta = params["_meta"];
 	return isPlainObject$3(meta) ? meta : void 0;
@@ -17982,9 +17900,9 @@ function src_DVkcFPAa_requestMetaOf(params) {
 * reserved protocol-version `_meta` key is present (regardless of whether the
 * rest of the envelope is valid — validation is a separate, later step).
 */
-function src_DVkcFPAa_hasEnvelopeClaim(params) {
-	const meta = src_DVkcFPAa_requestMetaOf(params);
-	return meta !== void 0 && PROTOCOL_VERSION_META_KEY in meta;
+function hasEnvelopeClaim(params) {
+	const meta = requestMetaOf(params);
+	return meta !== void 0 && src_DVkcFPAa_PROTOCOL_VERSION_META_KEY in meta;
 }
 /**
 * The protocol version named by a message's envelope claim, when the claim is
@@ -17992,8 +17910,8 @@ function src_DVkcFPAa_hasEnvelopeClaim(params) {
 * still counts as a claim ({@linkcode hasEnvelopeClaim}); it surfaces as a
 * validation issue instead of a version.
 */
-function src_DVkcFPAa_envelopeClaimVersion(params) {
-	const value = src_DVkcFPAa_requestMetaOf(params)?.[PROTOCOL_VERSION_META_KEY];
+function envelopeClaimVersion(params) {
+	const value = requestMetaOf(params)?.[src_DVkcFPAa_PROTOCOL_VERSION_META_KEY];
 	return typeof value === "string" ? value : void 0;
 }
 /**
@@ -18004,7 +17922,7 @@ function src_DVkcFPAa_envelopeClaimVersion(params) {
 * reported first (as `problem: 'missing'`), then schema violations inside
 * present keys, in a stable order.
 */
-function src_DVkcFPAa_validateEnvelopeMeta(meta) {
+function validateEnvelopeMeta(meta) {
 	return codecForVersion(MODERN_WIRE_REVISION).validateEnvelopeMeta(meta);
 }
 
@@ -18016,7 +17934,7 @@ function extensionStateOf(protocol) {
 	return states.get(protocol);
 }
 /** Settles once every extension `setup` on `protocol` has finished; rejects if one failed. */
-async function src_DVkcFPAa_extensionsSettled(protocol) {
+async function extensionsSettled(protocol) {
 	const ready = states.get(protocol)?.ready;
 	if (ready !== void 0) await ready;
 }
@@ -18120,174 +18038,174 @@ function setExtensionRequestHandler(protocol, extension, name, schemas, handler)
 
 //#endregion
 //#region ../core-internal/src/types/schemas.ts
-var schemas_exports = /* @__PURE__ */ __exportAll({
-	AnnotationsSchema: () => AnnotationsSchema,
-	AudioContentSchema: () => AudioContentSchema,
-	BaseMetadataSchema: () => BaseMetadataSchema,
-	BaseRequestParamsSchema: () => BaseRequestParamsSchema,
-	BlobResourceContentsSchema: () => BlobResourceContentsSchema,
-	BooleanSchemaSchema: () => BooleanSchemaSchema,
-	CallToolRequestParamsSchema: () => CallToolRequestParamsSchema,
-	CallToolRequestSchema: () => CallToolRequestSchema,
-	CallToolResultSchema: () => schemas_DscsoNZN_CallToolResultSchema,
-	CancelTaskRequestSchema: () => CancelTaskRequestSchema,
-	CancelTaskResultSchema: () => CancelTaskResultSchema,
-	CancelledNotificationParamsSchema: () => CancelledNotificationParamsSchema,
-	CancelledNotificationSchema: () => CancelledNotificationSchema,
-	ClientCapabilitiesSchema: () => ClientCapabilitiesSchema,
-	ClientNotificationSchema: () => ClientNotificationSchema,
-	ClientRequestSchema: () => ClientRequestSchema,
-	ClientResultSchema: () => ClientResultSchema,
-	ClientTasksCapabilitySchema: () => ClientTasksCapabilitySchema,
-	CompatibilityCallToolResultSchema: () => CompatibilityCallToolResultSchema,
-	CompleteRequestParamsSchema: () => CompleteRequestParamsSchema,
-	CompleteRequestSchema: () => CompleteRequestSchema,
-	CompleteResultSchema: () => CompleteResultSchema,
-	ContentBlockSchema: () => ContentBlockSchema,
-	CreateMessageRequestParamsSchema: () => CreateMessageRequestParamsSchema,
-	CreateMessageRequestSchema: () => CreateMessageRequestSchema,
-	CreateMessageResultSchema: () => CreateMessageResultSchema,
-	CreateMessageResultWithToolsSchema: () => CreateMessageResultWithToolsSchema,
-	CreateTaskResultSchema: () => CreateTaskResultSchema,
-	CursorSchema: () => CursorSchema,
-	DiscoverRequestSchema: () => DiscoverRequestSchema,
-	DiscoverResultSchema: () => DiscoverResultSchema,
-	ElicitRequestFormParamsSchema: () => ElicitRequestFormParamsSchema,
-	ElicitRequestParamsSchema: () => ElicitRequestParamsSchema,
-	ElicitRequestSchema: () => ElicitRequestSchema,
-	ElicitRequestURLParamsSchema: () => ElicitRequestURLParamsSchema,
-	ElicitResultSchema: () => ElicitResultSchema,
-	ElicitationCompleteNotificationParamsSchema: () => ElicitationCompleteNotificationParamsSchema,
-	ElicitationCompleteNotificationSchema: () => ElicitationCompleteNotificationSchema,
-	EmbeddedResourceSchema: () => EmbeddedResourceSchema,
-	EmptyResultSchema: () => EmptyResultSchema,
-	EnumSchemaSchema: () => EnumSchemaSchema,
-	GetPromptRequestParamsSchema: () => GetPromptRequestParamsSchema,
-	GetPromptRequestSchema: () => GetPromptRequestSchema,
-	GetPromptResultSchema: () => GetPromptResultSchema,
-	GetTaskPayloadRequestSchema: () => GetTaskPayloadRequestSchema,
-	GetTaskPayloadResultSchema: () => GetTaskPayloadResultSchema,
-	GetTaskRequestSchema: () => GetTaskRequestSchema,
-	GetTaskResultSchema: () => GetTaskResultSchema,
-	IconSchema: () => IconSchema,
-	IconsSchema: () => IconsSchema,
-	ImageContentSchema: () => ImageContentSchema,
-	ImplementationSchema: () => ImplementationSchema,
-	InitializeRequestParamsSchema: () => InitializeRequestParamsSchema,
-	InitializeRequestSchema: () => schemas_DscsoNZN_InitializeRequestSchema,
-	InitializeResultSchema: () => InitializeResultSchema,
-	InitializedNotificationSchema: () => schemas_DscsoNZN_InitializedNotificationSchema,
-	JSONArraySchema: () => JSONArraySchema,
-	JSONObjectSchema: () => JSONObjectSchema,
-	JSONRPCErrorResponseSchema: () => JSONRPCErrorResponseSchema,
-	JSONRPCMessageSchema: () => schemas_DscsoNZN_JSONRPCMessageSchema,
-	JSONRPCNotificationSchema: () => JSONRPCNotificationSchema,
-	JSONRPCRequestSchema: () => JSONRPCRequestSchema,
-	JSONRPCResponseSchema: () => schemas_DscsoNZN_JSONRPCResponseSchema,
-	JSONRPCResultResponseSchema: () => JSONRPCResultResponseSchema,
-	JSONValueSchema: () => JSONValueSchema,
-	LegacyTitledEnumSchemaSchema: () => LegacyTitledEnumSchemaSchema,
-	ListChangedOptionsBaseSchema: () => ListChangedOptionsBaseSchema,
-	ListPromptsRequestSchema: () => ListPromptsRequestSchema,
-	ListPromptsResultSchema: () => ListPromptsResultSchema,
-	ListResourceTemplatesRequestSchema: () => ListResourceTemplatesRequestSchema,
-	ListResourceTemplatesResultSchema: () => ListResourceTemplatesResultSchema,
-	ListResourcesRequestSchema: () => ListResourcesRequestSchema,
-	ListResourcesResultSchema: () => ListResourcesResultSchema,
-	ListRootsRequestSchema: () => ListRootsRequestSchema,
-	ListRootsResultSchema: () => ListRootsResultSchema,
-	ListTasksRequestSchema: () => ListTasksRequestSchema,
-	ListTasksResultSchema: () => ListTasksResultSchema,
-	ListToolsRequestSchema: () => ListToolsRequestSchema,
-	ListToolsResultSchema: () => ListToolsResultSchema,
-	LoggingLevelSchema: () => LoggingLevelSchema,
-	LoggingMessageNotificationParamsSchema: () => LoggingMessageNotificationParamsSchema,
-	LoggingMessageNotificationSchema: () => LoggingMessageNotificationSchema,
-	ModelHintSchema: () => ModelHintSchema,
-	ModelPreferencesSchema: () => ModelPreferencesSchema,
-	MultiSelectEnumSchemaSchema: () => MultiSelectEnumSchemaSchema,
-	NotificationSchema: () => NotificationSchema,
-	NotificationsParamsSchema: () => NotificationsParamsSchema,
-	NumberSchemaSchema: () => NumberSchemaSchema,
-	PaginatedRequestParamsSchema: () => PaginatedRequestParamsSchema,
-	PaginatedRequestSchema: () => PaginatedRequestSchema,
-	PaginatedResultSchema: () => PaginatedResultSchema,
-	PingRequestSchema: () => PingRequestSchema,
-	PrimitiveSchemaDefinitionSchema: () => PrimitiveSchemaDefinitionSchema,
-	ProgressNotificationParamsSchema: () => ProgressNotificationParamsSchema,
-	ProgressNotificationSchema: () => ProgressNotificationSchema,
-	ProgressSchema: () => ProgressSchema,
-	ProgressTokenSchema: () => ProgressTokenSchema,
-	PromptArgumentSchema: () => PromptArgumentSchema,
-	PromptListChangedNotificationSchema: () => PromptListChangedNotificationSchema,
-	PromptMessageSchema: () => PromptMessageSchema,
-	PromptReferenceSchema: () => PromptReferenceSchema,
-	PromptSchema: () => PromptSchema,
-	ReadResourceRequestParamsSchema: () => ReadResourceRequestParamsSchema,
-	ReadResourceRequestSchema: () => ReadResourceRequestSchema,
-	ReadResourceResultSchema: () => ReadResourceResultSchema,
-	RelatedTaskMetadataSchema: () => RelatedTaskMetadataSchema,
-	RequestIdSchema: () => RequestIdSchema,
-	RequestMetaSchema: () => RequestMetaSchema,
-	RequestSchema: () => RequestSchema,
-	ResourceContentsSchema: () => ResourceContentsSchema,
-	ResourceLinkSchema: () => ResourceLinkSchema,
-	ResourceListChangedNotificationSchema: () => ResourceListChangedNotificationSchema,
-	ResourceRequestParamsSchema: () => ResourceRequestParamsSchema,
-	ResourceSchema: () => ResourceSchema,
-	ResourceTemplateReferenceSchema: () => ResourceTemplateReferenceSchema,
-	ResourceTemplateSchema: () => ResourceTemplateSchema,
-	ResourceUpdatedNotificationParamsSchema: () => ResourceUpdatedNotificationParamsSchema,
-	ResourceUpdatedNotificationSchema: () => ResourceUpdatedNotificationSchema,
-	ResultMetaObjectSchema: () => ResultMetaObjectSchema,
-	ResultSchema: () => ResultSchema,
-	RoleSchema: () => RoleSchema,
-	RootSchema: () => RootSchema,
-	RootsListChangedNotificationSchema: () => RootsListChangedNotificationSchema,
-	SamplingContentSchema: () => SamplingContentSchema,
-	SamplingMessageContentBlockSchema: () => SamplingMessageContentBlockSchema,
-	SamplingMessageSchema: () => SamplingMessageSchema,
-	ServerCapabilitiesSchema: () => ServerCapabilitiesSchema,
-	ServerNotificationSchema: () => ServerNotificationSchema,
-	ServerRequestSchema: () => ServerRequestSchema,
-	ServerResultSchema: () => ServerResultSchema,
-	ServerTasksCapabilitySchema: () => ServerTasksCapabilitySchema,
-	SetLevelRequestParamsSchema: () => SetLevelRequestParamsSchema,
-	SetLevelRequestSchema: () => SetLevelRequestSchema,
-	SingleSelectEnumSchemaSchema: () => SingleSelectEnumSchemaSchema,
-	StringSchemaSchema: () => StringSchemaSchema,
-	SubscribeRequestParamsSchema: () => SubscribeRequestParamsSchema,
-	SubscribeRequestSchema: () => SubscribeRequestSchema,
-	SubscriptionFilterSchema: () => SubscriptionFilterSchema,
-	SubscriptionsAcknowledgedNotificationParamsSchema: () => SubscriptionsAcknowledgedNotificationParamsSchema,
-	SubscriptionsAcknowledgedNotificationSchema: () => SubscriptionsAcknowledgedNotificationSchema,
-	SubscriptionsListenRequestParamsSchema: () => SubscriptionsListenRequestParamsSchema,
-	SubscriptionsListenRequestSchema: () => SubscriptionsListenRequestSchema,
-	SubscriptionsListenResultMetaSchema: () => SubscriptionsListenResultMetaSchema,
-	SubscriptionsListenResultSchema: () => SubscriptionsListenResultSchema,
-	TaskAugmentedRequestParamsSchema: () => schemas_DscsoNZN_TaskAugmentedRequestParamsSchema,
-	TaskCreationParamsSchema: () => TaskCreationParamsSchema,
-	TaskMetadataSchema: () => TaskMetadataSchema,
-	TaskSchema: () => TaskSchema,
-	TaskStatusNotificationParamsSchema: () => TaskStatusNotificationParamsSchema,
-	TaskStatusNotificationSchema: () => TaskStatusNotificationSchema,
-	TaskStatusSchema: () => TaskStatusSchema,
-	TextContentSchema: () => TextContentSchema,
-	TextResourceContentsSchema: () => TextResourceContentsSchema,
-	TitledMultiSelectEnumSchemaSchema: () => TitledMultiSelectEnumSchemaSchema,
-	TitledSingleSelectEnumSchemaSchema: () => TitledSingleSelectEnumSchemaSchema,
-	ToolAnnotationsSchema: () => ToolAnnotationsSchema,
-	ToolChoiceSchema: () => ToolChoiceSchema,
-	ToolExecutionSchema: () => ToolExecutionSchema,
-	ToolListChangedNotificationSchema: () => ToolListChangedNotificationSchema,
-	ToolResultContentSchema: () => ToolResultContentSchema,
-	ToolSchema: () => ToolSchema,
-	ToolUseContentSchema: () => ToolUseContentSchema,
-	UnsubscribeRequestParamsSchema: () => UnsubscribeRequestParamsSchema,
-	UnsubscribeRequestSchema: () => UnsubscribeRequestSchema,
-	UntitledMultiSelectEnumSchemaSchema: () => UntitledMultiSelectEnumSchemaSchema,
-	UntitledSingleSelectEnumSchemaSchema: () => UntitledSingleSelectEnumSchemaSchema
-});
+var schemas_exports = /* @__PURE__ */ (/* unused pure expression or super */ null && (src_DVkcFPAa_exportAll({
+	AnnotationsSchema: () => src_DVkcFPAa_AnnotationsSchema,
+	AudioContentSchema: () => src_DVkcFPAa_AudioContentSchema,
+	BaseMetadataSchema: () => src_DVkcFPAa_BaseMetadataSchema,
+	BaseRequestParamsSchema: () => src_DVkcFPAa_BaseRequestParamsSchema,
+	BlobResourceContentsSchema: () => src_DVkcFPAa_BlobResourceContentsSchema,
+	BooleanSchemaSchema: () => src_DVkcFPAa_BooleanSchemaSchema,
+	CallToolRequestParamsSchema: () => src_DVkcFPAa_CallToolRequestParamsSchema,
+	CallToolRequestSchema: () => src_DVkcFPAa_CallToolRequestSchema,
+	CallToolResultSchema: () => src_DVkcFPAa_CallToolResultSchema,
+	CancelTaskRequestSchema: () => src_DVkcFPAa_CancelTaskRequestSchema,
+	CancelTaskResultSchema: () => src_DVkcFPAa_CancelTaskResultSchema,
+	CancelledNotificationParamsSchema: () => src_DVkcFPAa_CancelledNotificationParamsSchema,
+	CancelledNotificationSchema: () => src_DVkcFPAa_CancelledNotificationSchema,
+	ClientCapabilitiesSchema: () => src_DVkcFPAa_ClientCapabilitiesSchema,
+	ClientNotificationSchema: () => src_DVkcFPAa_ClientNotificationSchema,
+	ClientRequestSchema: () => src_DVkcFPAa_ClientRequestSchema,
+	ClientResultSchema: () => src_DVkcFPAa_ClientResultSchema,
+	ClientTasksCapabilitySchema: () => src_DVkcFPAa_ClientTasksCapabilitySchema,
+	CompatibilityCallToolResultSchema: () => src_DVkcFPAa_CompatibilityCallToolResultSchema,
+	CompleteRequestParamsSchema: () => src_DVkcFPAa_CompleteRequestParamsSchema,
+	CompleteRequestSchema: () => src_DVkcFPAa_CompleteRequestSchema,
+	CompleteResultSchema: () => src_DVkcFPAa_CompleteResultSchema,
+	ContentBlockSchema: () => src_DVkcFPAa_ContentBlockSchema,
+	CreateMessageRequestParamsSchema: () => src_DVkcFPAa_CreateMessageRequestParamsSchema,
+	CreateMessageRequestSchema: () => src_DVkcFPAa_CreateMessageRequestSchema,
+	CreateMessageResultSchema: () => src_DVkcFPAa_CreateMessageResultSchema,
+	CreateMessageResultWithToolsSchema: () => src_DVkcFPAa_CreateMessageResultWithToolsSchema,
+	CreateTaskResultSchema: () => src_DVkcFPAa_CreateTaskResultSchema,
+	CursorSchema: () => src_DVkcFPAa_CursorSchema,
+	DiscoverRequestSchema: () => src_DVkcFPAa_DiscoverRequestSchema,
+	DiscoverResultSchema: () => src_DVkcFPAa_DiscoverResultSchema,
+	ElicitRequestFormParamsSchema: () => src_DVkcFPAa_ElicitRequestFormParamsSchema,
+	ElicitRequestParamsSchema: () => src_DVkcFPAa_ElicitRequestParamsSchema,
+	ElicitRequestSchema: () => src_DVkcFPAa_ElicitRequestSchema,
+	ElicitRequestURLParamsSchema: () => src_DVkcFPAa_ElicitRequestURLParamsSchema,
+	ElicitResultSchema: () => src_DVkcFPAa_ElicitResultSchema,
+	ElicitationCompleteNotificationParamsSchema: () => src_DVkcFPAa_ElicitationCompleteNotificationParamsSchema,
+	ElicitationCompleteNotificationSchema: () => src_DVkcFPAa_ElicitationCompleteNotificationSchema,
+	EmbeddedResourceSchema: () => src_DVkcFPAa_EmbeddedResourceSchema,
+	EmptyResultSchema: () => src_DVkcFPAa_EmptyResultSchema,
+	EnumSchemaSchema: () => src_DVkcFPAa_EnumSchemaSchema,
+	GetPromptRequestParamsSchema: () => src_DVkcFPAa_GetPromptRequestParamsSchema,
+	GetPromptRequestSchema: () => src_DVkcFPAa_GetPromptRequestSchema,
+	GetPromptResultSchema: () => src_DVkcFPAa_GetPromptResultSchema,
+	GetTaskPayloadRequestSchema: () => src_DVkcFPAa_GetTaskPayloadRequestSchema,
+	GetTaskPayloadResultSchema: () => src_DVkcFPAa_GetTaskPayloadResultSchema,
+	GetTaskRequestSchema: () => src_DVkcFPAa_GetTaskRequestSchema,
+	GetTaskResultSchema: () => src_DVkcFPAa_GetTaskResultSchema,
+	IconSchema: () => src_DVkcFPAa_IconSchema,
+	IconsSchema: () => src_DVkcFPAa_IconsSchema,
+	ImageContentSchema: () => src_DVkcFPAa_ImageContentSchema,
+	ImplementationSchema: () => src_DVkcFPAa_ImplementationSchema,
+	InitializeRequestParamsSchema: () => src_DVkcFPAa_InitializeRequestParamsSchema,
+	InitializeRequestSchema: () => src_DVkcFPAa_InitializeRequestSchema,
+	InitializeResultSchema: () => src_DVkcFPAa_InitializeResultSchema,
+	InitializedNotificationSchema: () => src_DVkcFPAa_InitializedNotificationSchema,
+	JSONArraySchema: () => src_DVkcFPAa_JSONArraySchema,
+	JSONObjectSchema: () => src_DVkcFPAa_JSONObjectSchema,
+	JSONRPCErrorResponseSchema: () => src_DVkcFPAa_JSONRPCErrorResponseSchema,
+	JSONRPCMessageSchema: () => src_DVkcFPAa_JSONRPCMessageSchema,
+	JSONRPCNotificationSchema: () => src_DVkcFPAa_JSONRPCNotificationSchema,
+	JSONRPCRequestSchema: () => src_DVkcFPAa_JSONRPCRequestSchema,
+	JSONRPCResponseSchema: () => src_DVkcFPAa_JSONRPCResponseSchema,
+	JSONRPCResultResponseSchema: () => src_DVkcFPAa_JSONRPCResultResponseSchema,
+	JSONValueSchema: () => src_DVkcFPAa_JSONValueSchema,
+	LegacyTitledEnumSchemaSchema: () => src_DVkcFPAa_LegacyTitledEnumSchemaSchema,
+	ListChangedOptionsBaseSchema: () => src_DVkcFPAa_ListChangedOptionsBaseSchema,
+	ListPromptsRequestSchema: () => src_DVkcFPAa_ListPromptsRequestSchema,
+	ListPromptsResultSchema: () => src_DVkcFPAa_ListPromptsResultSchema,
+	ListResourceTemplatesRequestSchema: () => src_DVkcFPAa_ListResourceTemplatesRequestSchema,
+	ListResourceTemplatesResultSchema: () => src_DVkcFPAa_ListResourceTemplatesResultSchema,
+	ListResourcesRequestSchema: () => src_DVkcFPAa_ListResourcesRequestSchema,
+	ListResourcesResultSchema: () => src_DVkcFPAa_ListResourcesResultSchema,
+	ListRootsRequestSchema: () => src_DVkcFPAa_ListRootsRequestSchema,
+	ListRootsResultSchema: () => src_DVkcFPAa_ListRootsResultSchema,
+	ListTasksRequestSchema: () => src_DVkcFPAa_ListTasksRequestSchema,
+	ListTasksResultSchema: () => src_DVkcFPAa_ListTasksResultSchema,
+	ListToolsRequestSchema: () => src_DVkcFPAa_ListToolsRequestSchema,
+	ListToolsResultSchema: () => src_DVkcFPAa_ListToolsResultSchema,
+	LoggingLevelSchema: () => src_DVkcFPAa_LoggingLevelSchema,
+	LoggingMessageNotificationParamsSchema: () => src_DVkcFPAa_LoggingMessageNotificationParamsSchema,
+	LoggingMessageNotificationSchema: () => src_DVkcFPAa_LoggingMessageNotificationSchema,
+	ModelHintSchema: () => src_DVkcFPAa_ModelHintSchema,
+	ModelPreferencesSchema: () => src_DVkcFPAa_ModelPreferencesSchema,
+	MultiSelectEnumSchemaSchema: () => src_DVkcFPAa_MultiSelectEnumSchemaSchema,
+	NotificationSchema: () => src_DVkcFPAa_NotificationSchema,
+	NotificationsParamsSchema: () => src_DVkcFPAa_NotificationsParamsSchema,
+	NumberSchemaSchema: () => src_DVkcFPAa_NumberSchemaSchema,
+	PaginatedRequestParamsSchema: () => src_DVkcFPAa_PaginatedRequestParamsSchema,
+	PaginatedRequestSchema: () => src_DVkcFPAa_PaginatedRequestSchema,
+	PaginatedResultSchema: () => src_DVkcFPAa_PaginatedResultSchema,
+	PingRequestSchema: () => src_DVkcFPAa_PingRequestSchema,
+	PrimitiveSchemaDefinitionSchema: () => src_DVkcFPAa_PrimitiveSchemaDefinitionSchema,
+	ProgressNotificationParamsSchema: () => src_DVkcFPAa_ProgressNotificationParamsSchema,
+	ProgressNotificationSchema: () => src_DVkcFPAa_ProgressNotificationSchema,
+	ProgressSchema: () => src_DVkcFPAa_ProgressSchema,
+	ProgressTokenSchema: () => src_DVkcFPAa_ProgressTokenSchema,
+	PromptArgumentSchema: () => src_DVkcFPAa_PromptArgumentSchema,
+	PromptListChangedNotificationSchema: () => src_DVkcFPAa_PromptListChangedNotificationSchema,
+	PromptMessageSchema: () => src_DVkcFPAa_PromptMessageSchema,
+	PromptReferenceSchema: () => src_DVkcFPAa_PromptReferenceSchema,
+	PromptSchema: () => src_DVkcFPAa_PromptSchema,
+	ReadResourceRequestParamsSchema: () => src_DVkcFPAa_ReadResourceRequestParamsSchema,
+	ReadResourceRequestSchema: () => src_DVkcFPAa_ReadResourceRequestSchema,
+	ReadResourceResultSchema: () => src_DVkcFPAa_ReadResourceResultSchema,
+	RelatedTaskMetadataSchema: () => src_DVkcFPAa_RelatedTaskMetadataSchema,
+	RequestIdSchema: () => src_DVkcFPAa_RequestIdSchema,
+	RequestMetaSchema: () => src_DVkcFPAa_RequestMetaSchema,
+	RequestSchema: () => src_DVkcFPAa_RequestSchema,
+	ResourceContentsSchema: () => src_DVkcFPAa_ResourceContentsSchema,
+	ResourceLinkSchema: () => src_DVkcFPAa_ResourceLinkSchema,
+	ResourceListChangedNotificationSchema: () => src_DVkcFPAa_ResourceListChangedNotificationSchema,
+	ResourceRequestParamsSchema: () => src_DVkcFPAa_ResourceRequestParamsSchema,
+	ResourceSchema: () => src_DVkcFPAa_ResourceSchema,
+	ResourceTemplateReferenceSchema: () => src_DVkcFPAa_ResourceTemplateReferenceSchema,
+	ResourceTemplateSchema: () => src_DVkcFPAa_ResourceTemplateSchema,
+	ResourceUpdatedNotificationParamsSchema: () => src_DVkcFPAa_ResourceUpdatedNotificationParamsSchema,
+	ResourceUpdatedNotificationSchema: () => src_DVkcFPAa_ResourceUpdatedNotificationSchema,
+	ResultMetaObjectSchema: () => src_DVkcFPAa_ResultMetaObjectSchema,
+	ResultSchema: () => src_DVkcFPAa_ResultSchema,
+	RoleSchema: () => src_DVkcFPAa_RoleSchema,
+	RootSchema: () => src_DVkcFPAa_RootSchema,
+	RootsListChangedNotificationSchema: () => src_DVkcFPAa_RootsListChangedNotificationSchema,
+	SamplingContentSchema: () => src_DVkcFPAa_SamplingContentSchema,
+	SamplingMessageContentBlockSchema: () => src_DVkcFPAa_SamplingMessageContentBlockSchema,
+	SamplingMessageSchema: () => src_DVkcFPAa_SamplingMessageSchema,
+	ServerCapabilitiesSchema: () => src_DVkcFPAa_ServerCapabilitiesSchema,
+	ServerNotificationSchema: () => src_DVkcFPAa_ServerNotificationSchema,
+	ServerRequestSchema: () => src_DVkcFPAa_ServerRequestSchema,
+	ServerResultSchema: () => src_DVkcFPAa_ServerResultSchema,
+	ServerTasksCapabilitySchema: () => src_DVkcFPAa_ServerTasksCapabilitySchema,
+	SetLevelRequestParamsSchema: () => src_DVkcFPAa_SetLevelRequestParamsSchema,
+	SetLevelRequestSchema: () => src_DVkcFPAa_SetLevelRequestSchema,
+	SingleSelectEnumSchemaSchema: () => src_DVkcFPAa_SingleSelectEnumSchemaSchema,
+	StringSchemaSchema: () => src_DVkcFPAa_StringSchemaSchema,
+	SubscribeRequestParamsSchema: () => src_DVkcFPAa_SubscribeRequestParamsSchema,
+	SubscribeRequestSchema: () => src_DVkcFPAa_SubscribeRequestSchema,
+	SubscriptionFilterSchema: () => src_DVkcFPAa_SubscriptionFilterSchema,
+	SubscriptionsAcknowledgedNotificationParamsSchema: () => src_DVkcFPAa_SubscriptionsAcknowledgedNotificationParamsSchema,
+	SubscriptionsAcknowledgedNotificationSchema: () => src_DVkcFPAa_SubscriptionsAcknowledgedNotificationSchema,
+	SubscriptionsListenRequestParamsSchema: () => src_DVkcFPAa_SubscriptionsListenRequestParamsSchema,
+	SubscriptionsListenRequestSchema: () => src_DVkcFPAa_SubscriptionsListenRequestSchema,
+	SubscriptionsListenResultMetaSchema: () => src_DVkcFPAa_SubscriptionsListenResultMetaSchema,
+	SubscriptionsListenResultSchema: () => src_DVkcFPAa_SubscriptionsListenResultSchema,
+	TaskAugmentedRequestParamsSchema: () => src_DVkcFPAa_TaskAugmentedRequestParamsSchema,
+	TaskCreationParamsSchema: () => src_DVkcFPAa_TaskCreationParamsSchema,
+	TaskMetadataSchema: () => src_DVkcFPAa_TaskMetadataSchema,
+	TaskSchema: () => src_DVkcFPAa_TaskSchema,
+	TaskStatusNotificationParamsSchema: () => src_DVkcFPAa_TaskStatusNotificationParamsSchema,
+	TaskStatusNotificationSchema: () => src_DVkcFPAa_TaskStatusNotificationSchema,
+	TaskStatusSchema: () => src_DVkcFPAa_TaskStatusSchema,
+	TextContentSchema: () => src_DVkcFPAa_TextContentSchema,
+	TextResourceContentsSchema: () => src_DVkcFPAa_TextResourceContentsSchema,
+	TitledMultiSelectEnumSchemaSchema: () => src_DVkcFPAa_TitledMultiSelectEnumSchemaSchema,
+	TitledSingleSelectEnumSchemaSchema: () => src_DVkcFPAa_TitledSingleSelectEnumSchemaSchema,
+	ToolAnnotationsSchema: () => src_DVkcFPAa_ToolAnnotationsSchema,
+	ToolChoiceSchema: () => src_DVkcFPAa_ToolChoiceSchema,
+	ToolExecutionSchema: () => src_DVkcFPAa_ToolExecutionSchema,
+	ToolListChangedNotificationSchema: () => src_DVkcFPAa_ToolListChangedNotificationSchema,
+	ToolResultContentSchema: () => src_DVkcFPAa_ToolResultContentSchema,
+	ToolSchema: () => src_DVkcFPAa_ToolSchema,
+	ToolUseContentSchema: () => src_DVkcFPAa_ToolUseContentSchema,
+	UnsubscribeRequestParamsSchema: () => src_DVkcFPAa_UnsubscribeRequestParamsSchema,
+	UnsubscribeRequestSchema: () => src_DVkcFPAa_UnsubscribeRequestSchema,
+	UntitledMultiSelectEnumSchemaSchema: () => src_DVkcFPAa_UntitledMultiSelectEnumSchemaSchema,
+	UntitledSingleSelectEnumSchemaSchema: () => src_DVkcFPAa_UntitledSingleSelectEnumSchemaSchema
+})));
 
 //#endregion
 //#region ../core-internal/src/types/guards.ts
@@ -18302,31 +18220,31 @@ var schemas_exports = /* @__PURE__ */ __exportAll({
 * @throws If validation fails.
 */
 function parseJSONRPCMessage(value) {
-	return JSONRPCMessageSchema.parse(value);
+	return src_DVkcFPAa_JSONRPCMessageSchema.parse(value);
 }
-const src_DVkcFPAa_isJSONRPCRequest = (value) => JSONRPCRequestSchema.safeParse(value).success;
-const src_DVkcFPAa_isJSONRPCNotification = (value) => JSONRPCNotificationSchema.safeParse(value).success;
+const isJSONRPCRequest = (value) => JSONRPCRequestSchema.safeParse(value).success;
+const isJSONRPCNotification = (value) => JSONRPCNotificationSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCResultResponse}.
 * @param value - The value to check.
 *
 * @returns True if the value is a valid {@linkcode JSONRPCResultResponse}, false otherwise.
 */
-const src_DVkcFPAa_isJSONRPCResultResponse = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
+const isJSONRPCResultResponse = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCErrorResponse}.
 * @param value - The value to check.
 *
 * @returns True if the value is a valid {@linkcode JSONRPCErrorResponse}, false otherwise.
 */
-const src_DVkcFPAa_isJSONRPCErrorResponse = (value) => JSONRPCErrorResponseSchema.safeParse(value).success;
+const isJSONRPCErrorResponse = (value) => JSONRPCErrorResponseSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode JSONRPCResponse} (either a result or error response).
 * @param value - The value to check.
 *
 * @returns True if the value is a valid {@linkcode JSONRPCResponse}, false otherwise.
 */
-const isJSONRPCResponse = (value) => JSONRPCResponseSchema.safeParse(value).success;
+const isJSONRPCResponse = (value) => src_DVkcFPAa_JSONRPCResponseSchema.safeParse(value).success;
 /**
 * Checks if a value is a valid {@linkcode CallToolResult}.
 *
@@ -18341,7 +18259,7 @@ const isJSONRPCResponse = (value) => JSONRPCResponseSchema.safeParse(value).succ
 */
 const isCallToolResult = (value) => {
 	if (typeof value !== "object" || value === null || value.content === void 0) return false;
-	return CallToolResultSchema.safeParse(value).success;
+	return src_DVkcFPAa_CallToolResultSchema.safeParse(value).success;
 };
 /**
 * Checks whether a value is an input-required result (protocol revision
@@ -18365,9 +18283,9 @@ const isInputRequiredResult = (value) => typeof value === "object" && value !== 
 * @deprecated Recognizes 2025-11-25 task wire vocabulary, which has no SDK
 * runtime; kept importable for interoperability only.
 */
-const isTaskAugmentedRequestParams = (value) => TaskAugmentedRequestParamsSchema.safeParse(value).success;
-const isInitializeRequest = (value) => InitializeRequestSchema.safeParse(value).success;
-const isInitializedNotification = (value) => InitializedNotificationSchema.safeParse(value).success;
+const isTaskAugmentedRequestParams = (value) => src_DVkcFPAa_TaskAugmentedRequestParamsSchema.safeParse(value).success;
+const isInitializeRequest = (value) => src_DVkcFPAa_InitializeRequestSchema.safeParse(value).success;
+const isInitializedNotification = (value) => src_DVkcFPAa_InitializedNotificationSchema.safeParse(value).success;
 function assertCompleteRequestPrompt(request) {
 	if (request.params.ref.type !== "ref/prompt") throw new TypeError(`Expected CompleteRequestPrompt, but got ${request.params.ref.type}`);
 }
@@ -18722,11 +18640,11 @@ const HEADER_MISMATCH_ERROR_CODE = -32020;
 * handler-produced invalid-params error is always in-band.
 */
 const LADDER_ERROR_HTTP_STATUS = {
-	[src_DVkcFPAa_ProtocolErrorCode.ParseError]: 400,
-	[src_DVkcFPAa_ProtocolErrorCode.InvalidRequest]: 400,
-	[src_DVkcFPAa_ProtocolErrorCode.MethodNotFound]: 404,
-	[src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion]: 400,
-	[src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability]: 400,
+	[ProtocolErrorCode.ParseError]: 400,
+	[ProtocolErrorCode.InvalidRequest]: 400,
+	[ProtocolErrorCode.MethodNotFound]: 404,
+	[ProtocolErrorCode.UnsupportedProtocolVersion]: 400,
+	[ProtocolErrorCode.MissingRequiredClientCapability]: 400,
 	[HEADER_MISMATCH_ERROR_CODE]: 400
 };
 /**
@@ -18747,7 +18665,7 @@ const LADDER_ERROR_HTTP_STATUS = {
 * directly; keep the two in agreement when editing either.
 */
 function httpStatusForErrorCode(code, origin) {
-	if (origin === "in-band") return code === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability ? 400 : 200;
+	if (origin === "in-band") return code === ProtocolErrorCode.MissingRequiredClientCapability ? 400 : 200;
 	return LADDER_ERROR_HTTP_STATUS[code] ?? 400;
 }
 function rejection(rung, cell, httpStatus, error, settled) {
@@ -18780,14 +18698,14 @@ function crossCheckMismatch(cell, header, body, rung = "era-classification") {
 * emission) and the server ladder (validation) so both sides derive from one
 * table.
 */
-const MCP_NAME_HEADER_SOURCE = {
+const MCP_NAME_HEADER_SOURCE = (/* unused pure expression or super */ null && ({
 	"tools/call": "name",
 	"prompts/get": "name",
 	"resources/read": "uri",
 	"tasks/get": "taskId",
 	"tasks/update": "taskId",
 	"tasks/cancel": "taskId"
-};
+}));
 /**
 * Resolve the `Mcp-Name` source for one request against
 * {@linkcode MCP_NAME_HEADER_SOURCE}: which body field the header mirrors for
@@ -18914,18 +18832,18 @@ function classificationForClaim(claimedVersion) {
 * applies the same precedence rule to a connection's opening message; not
 * public API.
 */
-function src_DVkcFPAa_carriesValidModernEnvelopeClaim(params) {
-	if (!src_DVkcFPAa_hasEnvelopeClaim(params)) return false;
-	const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
+function carriesValidModernEnvelopeClaim(params) {
+	if (!hasEnvelopeClaim(params)) return false;
+	const claimedVersion = envelopeClaimVersion(params);
 	if (claimedVersion === void 0 || !isModernProtocolVersion(claimedVersion)) return false;
-	const meta = src_DVkcFPAa_requestMetaOf(params);
-	return meta !== void 0 && src_DVkcFPAa_validateEnvelopeMeta(meta).length === 0;
+	const meta = requestMetaOf(params);
+	return meta !== void 0 && validateEnvelopeMeta(meta).length === 0;
 }
 function classifyBatch(body) {
-	if (body.length === 0) return rejection("jsonrpc-shape", "empty-batch", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: empty JSON-RPC batch"), true);
+	if (body.length === 0) return rejection("jsonrpc-shape", "empty-batch", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: empty JSON-RPC batch"), true);
 	for (const element of body) {
-		if (src_DVkcFPAa_hasEnvelopeClaim(isPlainObject$2(element) ? element["params"] : void 0)) return rejection("jsonrpc-shape", "batch-with-modern-element", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches may not contain requests for protocol revision 2026-07-28 or later"), true);
-		if (!(src_DVkcFPAa_isJSONRPCRequest(element) || src_DVkcFPAa_isJSONRPCNotification(element) || src_DVkcFPAa_isJSONRPCResultResponse(element) || src_DVkcFPAa_isJSONRPCErrorResponse(element))) return rejection("jsonrpc-shape", "batch-with-invalid-element", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batch contains an invalid message"), true);
+		if (hasEnvelopeClaim(isPlainObject$2(element) ? element["params"] : void 0)) return rejection("jsonrpc-shape", "batch-with-modern-element", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches may not contain requests for protocol revision 2026-07-28 or later"), true);
+		if (!(isJSONRPCRequest(element) || isJSONRPCNotification(element) || isJSONRPCResultResponse(element) || isJSONRPCErrorResponse(element))) return rejection("jsonrpc-shape", "batch-with-invalid-element", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batch contains an invalid message"), true);
 	}
 	return {
 		kind: "legacy",
@@ -18937,7 +18855,7 @@ function classifyRequestBody(request, body) {
 	const method = body.method;
 	const headerVersion = request.protocolVersionHeader;
 	const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-	if (method === "initialize" && !src_DVkcFPAa_carriesValidModernEnvelopeClaim(params)) {
+	if (method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
 		if (headerNamesModern) return crossCheckMismatch("initialize-with-modern-header", headerVersion, "an initialize request (legacy handshake) was sent with a modern MCP-Protocol-Version header");
 		const requestedVersion = isPlainObject$2(params) && typeof params["protocolVersion"] === "string" ? params["protocolVersion"] : void 0;
 		return {
@@ -18946,11 +18864,11 @@ function classifyRequestBody(request, body) {
 			...requestedVersion !== void 0 && { requestedVersion }
 		};
 	}
-	if (src_DVkcFPAa_hasEnvelopeClaim(params)) {
-		const meta = src_DVkcFPAa_requestMetaOf(params);
-		const firstIssue = (meta === void 0 ? [] : src_DVkcFPAa_validateEnvelopeMeta(meta))[0];
-		if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
-		const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
+	if (hasEnvelopeClaim(params)) {
+		const meta = requestMetaOf(params);
+		const firstIssue = (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0];
+		if (firstIssue !== void 0) return rejection("envelope", "envelope-invalid", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${firstIssue.key}: ${firstIssue.problem}`, { envelope: firstIssue }), true);
+		const claimedVersion = envelopeClaimVersion(params);
 		if (headerVersion !== void 0 && claimedVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("header-body-version-mismatch", headerVersion, `the body envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
 		if (request.mcpMethodHeader !== void 0 && request.mcpMethodHeader !== method) return crossCheckMismatch("method-header-mismatch", request.mcpMethodHeader, `the body names method ${method} but the Mcp-Method header names ${request.mcpMethodHeader}`);
 		return {
@@ -18961,10 +18879,10 @@ function classifyRequestBody(request, body) {
 		};
 	}
 	if (headerNamesModern) {
-		const meta = src_DVkcFPAa_requestMetaOf(params);
-		const missingFromEnvelope = src_DVkcFPAa_validateEnvelopeMeta(meta ?? {}).filter((issue) => issue.problem === "missing").map((issue) => issue.key);
-		const missing = meta === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [PROTOCOL_VERSION_META_KEY];
-		return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
+		const meta = requestMetaOf(params);
+		const missingFromEnvelope = validateEnvelopeMeta(meta ?? {}).filter((issue) => issue.problem === "missing").map((issue) => issue.key);
+		const missing = meta === void 0 ? ["_meta"] : missingFromEnvelope.length > 0 ? missingFromEnvelope : [src_DVkcFPAa_PROTOCOL_VERSION_META_KEY];
+		return rejection("envelope", "modern-header-without-claim", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params: the MCP-Protocol-Version header names protocol revision ${headerVersion}, but the request is missing the required per-request envelope key(s): ${missing.join(", ")}`, { envelope: { missing } }), true);
 	}
 	return {
 		kind: "legacy",
@@ -18977,15 +18895,15 @@ function classifyNotificationBody(request, body) {
 	const method = body.method;
 	const headerVersion = request.protocolVersionHeader;
 	const headerNamesModern = headerVersion !== void 0 && isModernProtocolVersion(headerVersion);
-	if (src_DVkcFPAa_hasEnvelopeClaim(params)) {
-		const claimedVersion = src_DVkcFPAa_envelopeClaimVersion(params);
+	if (hasEnvelopeClaim(params)) {
+		const claimedVersion = envelopeClaimVersion(params);
 		if (claimedVersion === void 0) {
-			const meta = src_DVkcFPAa_requestMetaOf(params);
-			const claimIssue = (meta === void 0 ? [] : src_DVkcFPAa_validateEnvelopeMeta(meta)).find((issue) => issue.key === PROTOCOL_VERSION_META_KEY) ?? {
-				key: PROTOCOL_VERSION_META_KEY,
+			const meta = requestMetaOf(params);
+			const claimIssue = (meta === void 0 ? [] : validateEnvelopeMeta(meta)).find((issue) => issue.key === src_DVkcFPAa_PROTOCOL_VERSION_META_KEY) ?? {
+				key: src_DVkcFPAa_PROTOCOL_VERSION_META_KEY,
 				problem: "expected a protocol version string"
 			};
-			return rejection("envelope", "notification-envelope-invalid", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${claimIssue.key}: ${claimIssue.problem}`, { envelope: claimIssue }), true);
+			return rejection("envelope", "notification-envelope-invalid", 400, new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid _meta envelope for protocol revision 2026-07-28: ${claimIssue.key}: ${claimIssue.problem}`, { envelope: claimIssue }), true);
 		}
 		if (headerVersion !== void 0 && headerVersion !== claimedVersion) return crossCheckMismatch("notification-header-body-version-mismatch", headerVersion, `the notification envelope names protocol version ${claimedVersion} but the MCP-Protocol-Version header names ${headerVersion}`);
 		const classification = classificationForClaim(claimedVersion);
@@ -19035,13 +18953,13 @@ function classifyInboundRequest(request) {
 	};
 	const body = request.body;
 	if (Array.isArray(body)) return classifyBatch(body);
-	if (src_DVkcFPAa_isJSONRPCResultResponse(body) || src_DVkcFPAa_isJSONRPCErrorResponse(body)) return {
+	if (isJSONRPCResultResponse(body) || isJSONRPCErrorResponse(body)) return {
 		kind: "legacy",
 		reason: "response"
 	};
-	if (isPlainObject$2(body) && src_DVkcFPAa_isJSONRPCRequest(body)) return classifyRequestBody(request, body);
-	if (isPlainObject$2(body) && src_DVkcFPAa_isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
-	return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
+	if (isPlainObject$2(body) && isJSONRPCRequest(body)) return classifyRequestBody(request, body);
+	if (isPlainObject$2(body) && isJSONRPCNotification(body)) return classifyNotificationBody(request, body);
+	return rejection("jsonrpc-shape", "invalid-json-rpc-body", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: the request body is not a valid JSON-RPC message"), true);
 }
 /**
 * The rejection a modern-only endpoint (no legacy serving configured)
@@ -19058,16 +18976,16 @@ function classifyInboundRequest(request) {
 * - Legacy-classified notifications return `undefined`: the caller answers
 *   202 with no body and does not dispatch the notification (accept-and-drop).
 */
-function src_DVkcFPAa_modernOnlyStrictRejection(route, supportedVersions) {
+function modernOnlyStrictRejection(route, supportedVersions) {
 	switch (route.reason) {
 		case "http-method": return rejection("http-method", "modern-only-method-not-allowed", 405, new ProtocolError(-32e3, "Method not allowed."), true);
-		case "batch": return rejection("jsonrpc-shape", "modern-only-batch-not-supported", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches are not supported by this endpoint"), true);
-		case "response": return rejection("jsonrpc-shape", "modern-only-response-post", 400, new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC responses cannot be posted to this endpoint"), true);
+		case "batch": return rejection("jsonrpc-shape", "modern-only-batch-not-supported", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC batches are not supported by this endpoint"), true);
+		case "response": return rejection("jsonrpc-shape", "modern-only-response-post", 400, new ProtocolError(ProtocolErrorCode.InvalidRequest, "Bad Request: JSON-RPC responses cannot be posted to this endpoint"), true);
 		case "notification": return;
 		case "initialize":
 		case "no-claim": {
 			const requested = route.requestedVersion;
-			return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new src_DVkcFPAa_UnsupportedProtocolVersionError({
+			return rejection("era-classification", "modern-only-missing-envelope", 400, requested === void 0 ? new ProtocolError(ProtocolErrorCode.UnsupportedProtocolVersion, "Unsupported protocol version: the request did not name a protocol version", { supported: [...supportedVersions] }) : new UnsupportedProtocolVersionError({
 				supported: [...supportedVersions],
 				requested
 			}), true);
@@ -19190,7 +19108,7 @@ async function validateStandardSchema(schema, data) {
 	};
 }
 function zodEmittedPattern(schema) {
-	const jsonSchema = toJSONSchema(schema, {
+	const jsonSchema = z.toJSONSchema(schema, {
 		target: JSON_SCHEMA_CONVERSION_TARGET,
 		io: "input"
 	});
@@ -19205,7 +19123,7 @@ function datetimeReferenceSchemas(pattern) {
 		0
 	];
 	if (fractionDigits) precisions.push(Number(fractionDigits[1]));
-	return [false, true].flatMap((local) => [false, true].flatMap((offset) => precisions.map((precision) => iso_datetime({
+	return [false, true].flatMap((local) => [false, true].flatMap((offset) => precisions.map((precision) => z.iso.datetime({
 		local,
 		offset,
 		precision
@@ -19215,13 +19133,13 @@ function referencePatternsForFormat(format, pattern) {
 	let referenceSchemas;
 	switch (format) {
 		case "email":
-			referenceSchemas = [schemas_email()];
+			referenceSchemas = [z.email()];
 			break;
 		case "uri":
-			referenceSchemas = [url()];
+			referenceSchemas = [z.url()];
 			break;
 		case "date":
-			referenceSchemas = [iso_date()];
+			referenceSchemas = [z.iso.date()];
 			break;
 		case "date-time":
 			referenceSchemas = datetimeReferenceSchemas(pattern);
@@ -19255,7 +19173,7 @@ function convertStandardElicitationSchema(schema) {
 		return standardSchemaToJsonSchema(schema, "input");
 	} catch (error) {
 		const detail = error instanceof Error ? error.message : String(error);
-		throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
+		throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
 	}
 }
 const ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = new Set([
@@ -19270,20 +19188,20 @@ const ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS = new Set([
 function isAnnotationOnlyJsonSchemaKeyword(key) {
 	return ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS.has(key) || key.startsWith("x-");
 }
-const ROOT_KEYS = /* @__PURE__ */ (() => new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]))();
-const PROPERTY_KEYS_BY_TYPE = {
+const ROOT_KEYS = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => new Set(["$schema", ...Object.keys(src_DVkcFPAa_ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]))()));
+const PROPERTY_KEYS_BY_TYPE = (/* unused pure expression or super */ null && ({
 	string: /* @__PURE__ */ shapeKeys([
-		StringSchemaSchema,
-		UntitledSingleSelectEnumSchemaSchema,
-		TitledSingleSelectEnumSchemaSchema,
-		LegacyTitledEnumSchemaSchema
+		src_DVkcFPAa_StringSchemaSchema,
+		src_DVkcFPAa_UntitledSingleSelectEnumSchemaSchema,
+		src_DVkcFPAa_TitledSingleSelectEnumSchemaSchema,
+		src_DVkcFPAa_LegacyTitledEnumSchemaSchema
 	]),
-	number: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
-	integer: /* @__PURE__ */ shapeKeys([NumberSchemaSchema]),
-	boolean: /* @__PURE__ */ shapeKeys([BooleanSchemaSchema]),
-	array: /* @__PURE__ */ shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
-};
-const SUPPORTED_STRING_FORMATS = /* @__PURE__ */ (() => new Set(StringSchemaSchema.shape.format.unwrap().options))();
+	number: /* @__PURE__ */ shapeKeys([src_DVkcFPAa_NumberSchemaSchema]),
+	integer: /* @__PURE__ */ shapeKeys([src_DVkcFPAa_NumberSchemaSchema]),
+	boolean: /* @__PURE__ */ shapeKeys([src_DVkcFPAa_BooleanSchemaSchema]),
+	array: /* @__PURE__ */ shapeKeys([src_DVkcFPAa_UntitledMultiSelectEnumSchemaSchema, src_DVkcFPAa_TitledMultiSelectEnumSchemaSchema])
+}));
+const SUPPORTED_STRING_FORMATS = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => new Set(src_DVkcFPAa_StringSchemaSchema.shape.format.unwrap().options))()));
 /** Walks one property node: keeps grammar keys, drops the library format pattern, rejects unknown constraints. */
 function walkProperty(node, path, vendor, unsupported) {
 	if (!isJsonObject(node)) return node;
@@ -19304,13 +19222,13 @@ function walkRequestedSchema(converted, vendor) {
 	for (const [key, value] of Object.entries(converted)) if (key === "properties" && isJsonObject(value)) pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node]) => [name, walkProperty(node, `properties.${name}`, vendor, unsupported)]));
 	else if (ROOT_KEYS.has(key)) pruned[key] = value;
 	else if (!isAnnotationOnlyJsonSchemaKeyword(key)) unsupported.push(key);
-	if (unsupported.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
+	if (unsupported.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
 	return pruned;
 }
 /** Names the properties that fail value validation, instead of surfacing a raw union dump. */
 function describeUnsupportedProperties(pruned, fallback) {
 	if (!isJsonObject(pruned.properties)) return fallback;
-	const offenders = Object.entries(pruned.properties).filter(([, node]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node).success).map(([name]) => `properties.${name}`);
+	const offenders = Object.entries(pruned.properties).filter(([, node]) => !parseSchema(src_DVkcFPAa_PrimitiveSchemaDefinitionSchema, node).success).map(([name]) => `properties.${name}`);
 	return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
 function findDroppedConstraintPaths(original, parsed, path = "") {
@@ -19331,12 +19249,12 @@ function normalizeElicitInputParams(input) {
 	};
 	const vendor = input.requestedSchema["~standard"].vendor;
 	const pruned = walkRequestedSchema(convertStandardElicitationSchema(input.requestedSchema), vendor);
-	const parsed = parseSchema(ElicitRequestFormParamsSchema.shape.requestedSchema, pruned);
-	if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties(pruned, parsed.error.message)}`);
+	const parsed = parseSchema(src_DVkcFPAa_ElicitRequestFormParamsSchema.shape.requestedSchema, pruned);
+	if (!parsed.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties(pruned, parsed.error.message)}`);
 	const droppedConstraints = findDroppedConstraintPaths(pruned, parsed.data);
-	if (droppedConstraints.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
+	if (droppedConstraints.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
 	const danglingRequired = (parsed.data.required ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(parsed.data.properties, key));
-	if (danglingRequired.length > 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
+	if (danglingRequired.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
 	return {
 		...input,
 		mode: "form",
@@ -19400,7 +19318,7 @@ function buildInputRequired(spec) {
 * });
 * ```
 */
-const inputRequired = /* @__PURE__ */ Object.assign(buildInputRequired, {
+const inputRequired = /* @__PURE__ */ (/* unused pure expression or super */ null && (Object.assign(buildInputRequired, {
 	elicit(params) {
 		try {
 			return {
@@ -19429,7 +19347,7 @@ const inputRequired = /* @__PURE__ */ Object.assign(buildInputRequired, {
 	listRoots() {
 		return { method: "roots/list" };
 	}
-});
+})));
 function acceptedContent(responses, key, schema) {
 	const view = inputResponse(responses, key);
 	if (view.kind !== "elicit" || view.action !== "accept" || view.content === void 0) return void 0;
@@ -19729,20 +19647,20 @@ const SPEC_SCHEMA_KEYS = (/* unused pure expression or super */ null && ([
 	"UntitledMultiSelectEnumSchemaSchema",
 	"UntitledSingleSelectEnumSchemaSchema"
 ]));
-const authSchemas = {
-	IdJagTokenExchangeResponseSchema: IdJagTokenExchangeResponseSchema,
-	OAuthClientInformationFullSchema: OAuthClientInformationFullSchema,
-	OAuthClientInformationSchema: OAuthClientInformationSchema,
-	OAuthClientMetadataSchema: OAuthClientMetadataSchema,
-	OAuthClientRegistrationErrorSchema: OAuthClientRegistrationErrorSchema,
-	OAuthErrorResponseSchema: OAuthErrorResponseSchema,
-	OAuthMetadataSchema: OAuthMetadataSchema,
-	OAuthProtectedResourceMetadataSchema: OAuthProtectedResourceMetadataSchema,
-	OAuthTokenRevocationRequestSchema: OAuthTokenRevocationRequestSchema,
-	OAuthTokensSchema: OAuthTokensSchema,
-	OpenIdProviderDiscoveryMetadataSchema: OpenIdProviderDiscoveryMetadataSchema,
-	OpenIdProviderMetadataSchema: OpenIdProviderMetadataSchema
-};
+const authSchemas = (/* unused pure expression or super */ null && ({
+	IdJagTokenExchangeResponseSchema,
+	OAuthClientInformationFullSchema,
+	OAuthClientInformationSchema,
+	OAuthClientMetadataSchema,
+	OAuthClientRegistrationErrorSchema,
+	OAuthErrorResponseSchema,
+	OAuthMetadataSchema,
+	OAuthProtectedResourceMetadataSchema,
+	OAuthTokenRevocationRequestSchema,
+	OAuthTokensSchema,
+	OpenIdProviderDiscoveryMetadataSchema,
+	OpenIdProviderMetadataSchema
+}));
 function byTypeName(value) {
 	const entries = [...SPEC_SCHEMA_KEYS.map((key) => [key, schemas_exports[key]]), ...Object.entries(authSchemas)];
 	return Object.freeze(Object.fromEntries(entries.map(([key, schema]) => [key.slice(0, -6), value(schema)])));
@@ -19911,7 +19829,7 @@ const DEFAULT_REQUEST_TIMEOUT_MSEC = 6e4;
 * wire-level bookkeeping, not handler material.
 */
 const RESERVED_ENVELOPE_META_KEYS = [
-	schemas_DscsoNZN_PROTOCOL_VERSION_META_KEY,
+	PROTOCOL_VERSION_META_KEY,
 	CLIENT_INFO_META_KEY,
 	CLIENT_CAPABILITIES_META_KEY,
 	LOG_LEVEL_META_KEY
@@ -20043,7 +19961,7 @@ let writeNegotiatedProtocolVersion;
 * instance modern at binding time. Exported on the core internal barrel
 * only — never public API.
 */
-function src_DVkcFPAa_setNegotiatedProtocolVersion(instance, version) {
+function setNegotiatedProtocolVersion(instance, version) {
 	writeNegotiatedProtocolVersion(instance, version);
 }
 let writeInstrumentation;
@@ -20268,9 +20186,9 @@ var Protocol = class {
 		const _onmessage = this._transport?.onmessage;
 		this._transport.onmessage = (message, extra) => {
 			_onmessage?.(message, extra);
-			if (src_DVkcFPAa_isJSONRPCResultResponse(message) || src_DVkcFPAa_isJSONRPCErrorResponse(message)) this._onresponse(message);
-			else if (src_DVkcFPAa_isJSONRPCRequest(message)) this._onrequest(message, extra);
-			else if (src_DVkcFPAa_isJSONRPCNotification(message)) this._onnotification(message, extra);
+			if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) this._onresponse(message);
+			else if (isJSONRPCRequest(message)) this._onrequest(message, extra);
+			else if (isJSONRPCNotification(message)) this._onnotification(message, extra);
 			else this._onerror(/* @__PURE__ */ new Error(`Unknown message type: ${JSON.stringify(message)}`));
 		};
 		transport.setSupportedProtocolVersions?.(this._supportedProtocolVersions);
@@ -20365,7 +20283,7 @@ var Protocol = class {
 			if (classified !== codec.era) {
 				this._onerror(/* @__PURE__ */ new Error(`Era mismatch on inbound request '${request.method}': classified as ${classified} but this instance serves ${codec.era}`));
 				const requested = extra.classification.revision ?? classified;
-				sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.UnsupportedProtocolVersion, `Unsupported protocol version: ${requested}`, {
+				sendErrorResponse(ProtocolErrorCode.UnsupportedProtocolVersion, `Unsupported protocol version: ${requested}`, {
 					supported: this._supportedProtocolVersions,
 					requested
 				});
@@ -20373,17 +20291,17 @@ var Protocol = class {
 			}
 		}
 		if (isSpecRequestMethod(request.method) && !codec.hasRequestMethod(request.method) && !(isExtensionReusedRequestMethod(request.method) && this._customSchemaRequestMethods.has(request.method))) {
-			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
+			sendErrorResponse(ProtocolErrorCode.MethodNotFound, "Method not found");
 			return;
 		}
 		const handler = this._resolveRequestHandler(request.method);
 		if (handler === void 0) {
-			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
+			sendErrorResponse(ProtocolErrorCode.MethodNotFound, "Method not found");
 			return;
 		}
 		const envelopeError = codec.checkInboundEnvelope(lifted);
 		if (envelopeError !== void 0) {
-			sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, envelopeError);
+			sendErrorResponse(ProtocolErrorCode.InvalidParams, envelopeError);
 			return;
 		}
 		const sendNotification = (notification, options) => this._notificationViaCodec(this._resolveOutboundCodec(notification.method), notification, {
@@ -20429,7 +20347,7 @@ var Protocol = class {
 				encoded = codec.encodeResult(request.method, result, this._outboundServerInfo());
 			} catch (error) {
 				this._onerror(/* @__PURE__ */ new Error(`Failed to encode result for ${request.method}: ${error}`));
-				sendErrorResponse(src_DVkcFPAa_ProtocolErrorCode.InternalError, "Internal error");
+				sendErrorResponse(ProtocolErrorCode.InternalError, "Internal error");
 				return;
 			}
 			scope?.end({
@@ -20444,7 +20362,7 @@ var Protocol = class {
 			await capturedTransport?.send(response);
 		}, async (error) => {
 			if (abortController.signal.aborted) return;
-			const thrownCode = Number.isSafeInteger(error["code"]) ? error["code"] : src_DVkcFPAa_ProtocolErrorCode.InternalError;
+			const thrownCode = Number.isSafeInteger(error["code"]) ? error["code"] : ProtocolErrorCode.InternalError;
 			const errorResponse = {
 				jsonrpc: "2.0",
 				id: request.id,
@@ -20505,7 +20423,7 @@ var Protocol = class {
 		this._responseHandlers.delete(messageId);
 		this._cleanupTimeout(messageId);
 		this._progressHandlers.delete(messageId);
-		if (src_DVkcFPAa_isJSONRPCResultResponse(response)) handler(response);
+		if (isJSONRPCResultResponse(response)) handler(response);
 		else handler(ProtocolError.fromError(response.error.code, response.error.message, response.error.data));
 	}
 	get transport() {
@@ -20889,14 +20807,14 @@ var Protocol = class {
 				let outcome = dispatchCodec.validateRequest(method, request);
 				if (!outcome.ok && outcome.reason === "not-in-era") outcome = dispatchCodec.validateInputRequest(method, request);
 				if (!outcome.ok) {
-					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+					if (outcome.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
 					throw new Error(outcome.message);
 				}
 				return Promise.resolve(schemasOrHandler(outcome.value, ctx));
 			};
 		} else if (maybeHandler) stored = async (request, ctx) => {
 			const parsed = await validateStandardSchema(schemasOrHandler.params, { ...request.params });
-			if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${parsed.error}`);
+			if (!parsed.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params for ${method}: ${parsed.error}`);
 			return maybeHandler(parsed.data, ctx);
 		};
 		else throw new TypeError("setRequestHandler: handler is required");
@@ -20994,7 +20912,7 @@ var Protocol = class {
 		const base = this._requestHandlers.get(method) ?? this.fallbackRequestHandler;
 		if (this._middlewareFor(method).length === 0) return base;
 		return this._withMiddleware(method, base ?? (async () => {
-			const error = new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.MethodNotFound, "Method not found");
+			const error = new ProtocolError(ProtocolErrorCode.MethodNotFound, "Method not found");
 			noHandlerErrors.add(error);
 			throw error;
 		}));
@@ -21065,7 +20983,7 @@ var Protocol = class {
 			this._notificationHandlers.set(method, (notification, codec) => {
 				const outcome = codec.validateNotification(method, notification);
 				if (!outcome.ok) {
-					if (outcome.reason === "not-in-era") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
+					if (outcome.reason === "not-in-era") throw new ProtocolError(ProtocolErrorCode.InternalError, `No wire schema for ${method} in the resolved era`);
 					throw new Error(outcome.message);
 				}
 				return Promise.resolve(schemasOrHandler(outcome.value));
@@ -21075,7 +20993,7 @@ var Protocol = class {
 		if (!maybeHandler) throw new TypeError("setNotificationHandler: handler is required");
 		this._notificationHandlers.set(method, async (notification) => {
 			const parsed = await validateStandardSchema(schemasOrHandler.params, { ...notification.params });
-			if (!parsed.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid params for notification ${method}: ${parsed.error}`);
+			if (!parsed.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid params for notification ${method}: ${parsed.error}`);
 			await maybeHandler(parsed.data, notification);
 		});
 	}
@@ -21381,7 +21299,7 @@ const RESOURCE_URI_METHODS = new Set([
 /** Log notifications are deprecated (SEP-2577) and belong in logs, not spans. */
 const SKIPPED_METHODS = new Set(["notifications/message"]);
 /** Protocol versions a receiver may record before negotiation; anything else a client sends is unbounded. */
-const KNOWN_PROTOCOL_VERSIONS = new Set([...SUPPORTED_PROTOCOL_VERSIONS, ...src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS]);
+const KNOWN_PROTOCOL_VERSIONS = new Set([...SUPPORTED_PROTOCOL_VERSIONS, ...SUPPORTED_MODERN_PROTOCOL_VERSIONS]);
 const STANDARD_ERROR_NAMES = new Set([
 	"Error",
 	"TypeError",
@@ -21626,7 +21544,7 @@ var ReadBuffer = class {
 	}
 };
 function deserializeMessage(line) {
-	return schemas_DscsoNZN_JSONRPCMessageSchema.parse(JSON.parse(line));
+	return JSONRPCMessageSchema.parse(JSON.parse(line));
 }
 function serializeMessage(message) {
 	return JSON.stringify(message) + "\n";
@@ -21737,7 +21655,7 @@ const MAX_TEMPLATE_LENGTH = 1e6;
 const MAX_VARIABLE_LENGTH = 1e6;
 const MAX_TEMPLATE_EXPRESSIONS = 1e4;
 const MAX_REGEX_LENGTH = 1e6;
-var src_DVkcFPAa_UriTemplate = class UriTemplate {
+var UriTemplate = class UriTemplate {
 	/**
 	* Returns true if the given string contains any URI template expressions.
 	* A template expression is a sequence of characters enclosed in curly braces,
@@ -22124,9 +22042,29 @@ function fromJsonSchema(schema, validator) {
 //#endregion
 
 //# sourceMappingURL=src-DVkcFPAa.mjs.map
-;// CONCATENATED MODULE: external "node:process"
-const external_node_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:process");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
+;// external "node:process"
+
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/stdio.mjs
+/* unused harmony import specifier */ var McpServer;
+/* unused harmony import specifier */ var installModernOnlyHandlers;
+/* unused harmony import specifier */ var serverIdentityOf;
+/* unused harmony import specifier */ var stdio_isJSONRPCResultResponse;
+/* unused harmony import specifier */ var stdio_isJSONRPCErrorResponse;
+/* unused harmony import specifier */ var stdio_isJSONRPCRequest;
+/* unused harmony import specifier */ var stdio_isJSONRPCNotification;
+/* unused harmony import specifier */ var stdio_carriesValidModernEnvelopeClaim;
+/* unused harmony import specifier */ var stdio_hasEnvelopeClaim;
+/* unused harmony import specifier */ var stdio_requestMetaOf;
+/* unused harmony import specifier */ var stdio_validateEnvelopeMeta;
+/* unused harmony import specifier */ var stdio_envelopeClaimVersion;
+/* unused harmony import specifier */ var stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS;
+/* unused harmony import specifier */ var stdio_UnsupportedProtocolVersionError;
+/* unused harmony import specifier */ var stdio_modernOnlyStrictRejection;
+/* unused harmony import specifier */ var stdio_extensionsSettled;
+/* unused harmony import specifier */ var stdio_setNegotiatedProtocolVersion;
+/* unused harmony import specifier */ var stdio_ProtocolErrorCode;
+/* unused harmony import specifier */ var StdioListenRouter;
+/* unused harmony import specifier */ var DEFAULT_MAX_SUBSCRIPTIONS;
 
 
 
@@ -22164,7 +22102,7 @@ var StdioServerTransport = class {
 	_readBuffer;
 	_started = false;
 	_closed = false;
-	constructor(_stdin = external_node_process_namespaceObject.stdin, _stdout = external_node_process_namespaceObject.stdout, options) {
+	constructor(_stdin = __WEBPACK_EXTERNAL_MODULE_node_process_8d178d73_default__.stdin, _stdout = __WEBPACK_EXTERNAL_MODULE_node_process_8d178d73_default__.stdout, options) {
 		this._stdin = _stdin;
 		this._stdout = _stdout;
 		this._readBuffer = new ReadBuffer({ maxBufferSize: options?.maxBufferSize });
@@ -22290,7 +22228,7 @@ var StdioConnectionChannel = class {
 	}
 	async start() {}
 	async send(message, options) {
-		if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
+		if (stdio_isJSONRPCResultResponse(message) || stdio_isJSONRPCErrorResponse(message)) {
 			const { id } = message;
 			if (id !== void 0) this._settle(id);
 		}
@@ -22304,8 +22242,8 @@ var StdioConnectionChannel = class {
 	/** Forwards one inbound message to the connected instance. */
 	deliver(message, extra) {
 		if (this._closed) return;
-		if (isJSONRPCRequest(message)) this._pendingRequests.add(message.id);
-		else if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+		if (stdio_isJSONRPCRequest(message)) this._pendingRequests.add(message.id);
+		else if (stdio_isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
 			const cancelledId = message.params?.requestId;
 			if (cancelledId !== void 0) this._settle(cancelledId);
 		}
@@ -22364,7 +22302,7 @@ var StdioConnectionChannel = class {
 */
 function classifyOpeningMessage(message) {
 	const params = message.params;
-	if (message.method === "initialize" && !carriesValidModernEnvelopeClaim(params)) {
+	if (message.method === "initialize" && !stdio_carriesValidModernEnvelopeClaim(params)) {
 		const requestedVersion = params !== null && typeof params === "object" && typeof params.protocolVersion === "string" ? params.protocolVersion : void 0;
 		return {
 			kind: "legacy",
@@ -22372,18 +22310,18 @@ function classifyOpeningMessage(message) {
 			...requestedVersion !== void 0 && { requestedVersion }
 		};
 	}
-	if (!hasEnvelopeClaim(params)) return {
+	if (!stdio_hasEnvelopeClaim(params)) return {
 		kind: "legacy",
 		reason: "no-claim"
 	};
-	const meta = requestMetaOf(params);
-	const firstIssue = (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0];
+	const meta = stdio_requestMetaOf(params);
+	const firstIssue = (meta === void 0 ? [] : stdio_validateEnvelopeMeta(meta))[0];
 	if (firstIssue !== void 0) return {
 		kind: "invalid-envelope",
 		issue: firstIssue
 	};
-	const claimedVersion = envelopeClaimVersion(params);
-	if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
+	const claimedVersion = stdio_envelopeClaimVersion(params);
+	if (claimedVersion === void 0 || !stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) return {
 		kind: "unsupported-revision",
 		requested: claimedVersion ?? "unknown"
 	};
@@ -22452,7 +22390,7 @@ function serveStdio(factory, options = {}) {
 	const listenRouter = new StdioListenRouter(options.maxSubscriptions ?? DEFAULT_MAX_SUBSCRIPTIONS);
 	/** Outbound intercept installed on a modern instance's channel. */
 	const modernOutboundIntercept = (message) => {
-		if (!isJSONRPCNotification(message)) return void 0;
+		if (!stdio_isJSONRPCNotification(message)) return void 0;
 		const routed = listenRouter.routeOutbound(message);
 		if (routed === "passthrough") return void 0;
 		for (const stamped of routed) wire.send({
@@ -22467,13 +22405,13 @@ function serveStdio(factory, options = {}) {
 	* be delivered to the pinned instance.
 	*/
 	const tryServeListen = async (message) => {
-		if (isJSONRPCRequest(message) && message.method === "subscriptions/listen") {
-			const meta = requestMetaOf(message.params);
-			const issue = hasEnvelopeClaim(message.params) ? (meta === void 0 ? [] : validateEnvelopeMeta(meta))[0] : {
+		if (stdio_isJSONRPCRequest(message) && message.method === "subscriptions/listen") {
+			const meta = stdio_requestMetaOf(message.params);
+			const issue = stdio_hasEnvelopeClaim(message.params) ? (meta === void 0 ? [] : stdio_validateEnvelopeMeta(meta))[0] : {
 				key: "_meta",
 				problem: "the per-request envelope is required on protocol revision 2026-07-28"
 			};
-			const claimedVersion = envelopeClaimVersion(message.params);
+			const claimedVersion = stdio_envelopeClaimVersion(message.params);
 			let reply;
 			if (issue !== void 0) reply = {
 				jsonrpc: "2.0",
@@ -22483,9 +22421,9 @@ function serveStdio(factory, options = {}) {
 					message: `Invalid _meta envelope: ${issue.key}: ${issue.problem}`
 				}
 			};
-			else if (claimedVersion === void 0 || !SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) {
-				const error = new UnsupportedProtocolVersionError({
-					supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+			else if (claimedVersion === void 0 || !stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(claimedVersion)) {
+				const error = new stdio_UnsupportedProtocolVersionError({
+					supported: [...stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS],
 					requested: claimedVersion ?? "unknown"
 				});
 				reply = {
@@ -22505,7 +22443,7 @@ function serveStdio(factory, options = {}) {
 			}).catch((error) => reportError(toError(error)));
 			return true;
 		}
-		if (isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
+		if (stdio_isJSONRPCNotification(message) && message.method === "notifications/cancelled") {
 			const cancelledId = message.params?.requestId;
 			if (cancelledId !== void 0 && listenRouter.cancel(cancelledId)) return true;
 		}
@@ -22513,11 +22451,11 @@ function serveStdio(factory, options = {}) {
 	};
 	/** Answers a 2025-era request the entry will not serve (the modern-only rejection cells). */
 	const answerLegacyRejection = (request, reason, requestedVersion) => {
-		const rejection = modernOnlyStrictRejection({
+		const rejection = stdio_modernOnlyStrictRejection({
 			kind: "legacy",
 			reason,
 			...requestedVersion !== void 0 && { requestedVersion }
-		}, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+		}, stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS);
 		if (rejection === void 0) return Promise.resolve();
 		reportError(/* @__PURE__ */ new Error(`Rejected 2025-era request on a modern-only stdio connection (${rejection.cell}): ${rejection.message}`));
 		return writeErrorResponse(request.id, rejection.code, rejection.message, rejection.data);
@@ -22529,10 +22467,10 @@ function serveStdio(factory, options = {}) {
 	const connectInstance = async (era, revision) => {
 		const product = await factory({ era });
 		const server = product instanceof McpServer ? product.server : product;
-		await extensionsSettled(server);
+		await stdio_extensionsSettled(server);
 		if (era === "modern") {
-			setNegotiatedProtocolVersion(server, revision);
-			installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
+			stdio_setNegotiatedProtocolVersion(server, revision);
+			installModernOnlyHandlers(server, stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS);
 			listenRouter.setServerCapabilities(server.getCapabilities(), serverIdentityOf(server));
 		}
 		const channel = new StdioConnectionChannel(wire, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
@@ -22558,7 +22496,7 @@ function serveStdio(factory, options = {}) {
 	const processMessage = async (message) => {
 		if (state.phase === "closed") return;
 		if (state.phase === "pinned") {
-			if (state.era === "modern" && isJSONRPCRequest(message) && message.method === "initialize" && !carriesValidModernEnvelopeClaim(message.params)) {
+			if (state.era === "modern" && stdio_isJSONRPCRequest(message) && message.method === "initialize" && !stdio_carriesValidModernEnvelopeClaim(message.params)) {
 				await answerLegacyRejection(message, "initialize", message.params !== null && typeof message.params === "object" && typeof message.params.protocolVersion === "string" ? message.params.protocolVersion : void 0);
 				return;
 			}
@@ -22567,7 +22505,7 @@ function serveStdio(factory, options = {}) {
 			state.instance.channel.deliver(message);
 			return;
 		}
-		if (!isJSONRPCRequest(message) && !isJSONRPCNotification(message)) {
+		if (!stdio_isJSONRPCRequest(message) && !stdio_isJSONRPCNotification(message)) {
 			reportError(/* @__PURE__ */ new Error("Discarded a JSON-RPC response received before the connection negotiated an era"));
 			return;
 		}
@@ -22575,14 +22513,14 @@ function serveStdio(factory, options = {}) {
 		switch (opening.kind) {
 			case "invalid-envelope": {
 				const detail = `Invalid _meta envelope for protocol revision 2026-07-28: ${opening.issue.key}: ${opening.issue.problem}`;
-				if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InvalidParams, detail, { envelope: opening.issue });
+				if (stdio_isJSONRPCRequest(message)) await writeErrorResponse(message.id, stdio_ProtocolErrorCode.InvalidParams, detail, { envelope: opening.issue });
 				else reportError(/* @__PURE__ */ new Error(`Discarded a notification with a malformed envelope: ${detail}`));
 				return;
 			}
 			case "unsupported-revision":
-				if (isJSONRPCRequest(message)) {
-					const error = new UnsupportedProtocolVersionError({
-						supported: [...SUPPORTED_MODERN_PROTOCOL_VERSIONS],
+				if (stdio_isJSONRPCRequest(message)) {
+					const error = new stdio_UnsupportedProtocolVersionError({
+						supported: [...stdio_SUPPORTED_MODERN_PROTOCOL_VERSIONS],
 						requested: opening.requested
 					});
 					reportError(error);
@@ -22590,7 +22528,7 @@ function serveStdio(factory, options = {}) {
 				} else reportError(/* @__PURE__ */ new Error(`Discarded a notification claiming unsupported protocol revision ${opening.requested}`));
 				return;
 			case "modern":
-				if (isJSONRPCRequest(message) && message.method === "server/discover") {
+				if (stdio_isJSONRPCRequest(message) && message.method === "server/discover") {
 					if (state.phase === "probe") {
 						state.instance.channel.deliver(message, { classification: opening.classification });
 						return;
@@ -22608,7 +22546,7 @@ function serveStdio(factory, options = {}) {
 					return;
 				}
 				if (state.phase === "probe") {
-					if (isJSONRPCNotification(message)) {
+					if (stdio_isJSONRPCNotification(message)) {
 						state.instance.channel.deliver(message, { classification: opening.classification });
 						return;
 					}
@@ -22635,7 +22573,7 @@ function serveStdio(factory, options = {}) {
 				return;
 			case "legacy": {
 				if (legacyMode === "reject") {
-					if (isJSONRPCRequest(message)) await answerLegacyRejection(message, opening.reason, opening.requestedVersion);
+					if (stdio_isJSONRPCRequest(message)) await answerLegacyRejection(message, opening.reason, opening.requestedVersion);
 					return;
 				}
 				if (state.phase === "probe") {
@@ -22669,7 +22607,7 @@ function serveStdio(factory, options = {}) {
 				try {
 					await processMessage(message);
 				} catch (error) {
-					if (isJSONRPCRequest(message)) await writeErrorResponse(message.id, ProtocolErrorCode.InternalError, "Internal server error");
+					if (stdio_isJSONRPCRequest(message)) await writeErrorResponse(message.id, stdio_ProtocolErrorCode.InternalError, "Internal server error");
 					reportError(toError(error));
 				}
 			}
@@ -22718,7 +22656,7 @@ function toError(value) {
 //#endregion
 
 //# sourceMappingURL=stdio.mjs.map
-;// CONCATENATED MODULE: ./integrations/src/runtime/errors.ts
+;// ./integrations/src/runtime/errors.ts
 class AuditRuntimeError extends Error {
     code;
     constructor(code, message) {
@@ -22738,7 +22676,7 @@ function toAuditError(error, fallback = 'ENGINE_FAILED') {
     return { code: fallback, message };
 }
 
-;// CONCATENATED MODULE: ./integrations/src/runtime/nodeVersion.ts
+;// ./integrations/src/runtime/nodeVersion.ts
 const MIN_NODE = [22, 12];
 /** The engines need Node.js 22.12 or later; say so instead of failing obscurely. */
 function unsupportedNode(version = process.versions.node) {
@@ -22748,17 +22686,17 @@ function unsupportedNode(version = process.versions.node) {
     return `agent-readiness needs Node.js ${MIN_NODE.join('.')} or later; this is Node.js ${version}.`;
 }
 
-;// CONCATENATED MODULE: ./integrations/src/runtime/version.ts
+;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
 const TOOL_VERSION = '0.1.2';
 
-;// CONCATENATED MODULE: external "node:util"
-const external_node_util_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:util");
-;// CONCATENATED MODULE: external "node:fs/promises"
-const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs/promises");
-;// CONCATENATED MODULE: external "node:os"
-const external_node_os_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:os");
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-_BPY-P_q.mjs
+;// external "node:util"
+
+;// external "node:fs/promises"
+
+;// external "node:os"
+
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/ajvProvider-_BPY-P_q.mjs
 
 
 
@@ -30841,7 +30779,10 @@ const Ajv = import_ajv.Ajv;
 //#endregion
 
 //# sourceMappingURL=ajvProvider-_BPY-P_q.mjs.map
-;// CONCATENATED MODULE: ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/mcp-CmoAeoeF.mjs
+;// ./node_modules/.pnpm/@modelcontextprotocol+server@2.5.0/node_modules/@modelcontextprotocol/server/dist/mcp-CmoAeoeF.mjs
+/* unused harmony import specifier */ var mcp_CmoAeoeF_OAuthError;
+/* unused harmony import specifier */ var mcp_CmoAeoeF_OAuthErrorCode;
+/* unused harmony import specifier */ var mcp_CmoAeoeF_UriTemplate;
 
 
 
@@ -30986,7 +30927,7 @@ var PerRequestHTTPServerTransport = class {
 			...extra?.request !== void 0 && { request: extra.request },
 			...extra?.authInfo !== void 0 && { authInfo: extra.authInfo }
 		};
-		if (src_DVkcFPAa_isJSONRPCRequest(message)) {
+		if (isJSONRPCRequest(message)) {
 			this._requestId = message.id;
 			let resolve;
 			let reject;
@@ -31019,7 +30960,7 @@ var PerRequestHTTPServerTransport = class {
 	}
 	async send(message, options) {
 		if (this._closed) return;
-		const isResponse = src_DVkcFPAa_isJSONRPCResultResponse(message) || src_DVkcFPAa_isJSONRPCErrorResponse(message);
+		const isResponse = isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message);
 		const relatedId = isResponse ? message.id : options?.relatedRequestId;
 		if (this._requestId === void 0 || relatedId === void 0 || relatedId !== this._requestId) {
 			if (isResponse) this.onerror?.(/* @__PURE__ */ new Error(`Received a response for an unknown request id: ${String(message.id)}`));
@@ -31028,8 +30969,8 @@ var PerRequestHTTPServerTransport = class {
 		if (isResponse) {
 			if (this._terminalDelivered) return;
 			this._terminalDelivered = true;
-			const errorCode = src_DVkcFPAa_isJSONRPCErrorResponse(message) ? message.error.code : void 0;
-			const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === src_DVkcFPAa_ProtocolErrorCode.MissingRequiredClientCapability || isNoHandlerResponse(message)) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
+			const errorCode = isJSONRPCErrorResponse(message) ? message.error.code : void 0;
+			const ladderStatus = errorCode !== void 0 && (this._dispatchWindowOpen || errorCode === ProtocolErrorCode.MissingRequiredClientCapability || isNoHandlerResponse(message)) ? LADDER_ERROR_HTTP_STATUS[errorCode] : void 0;
 			if (ladderStatus !== void 0 && this._sse === void 0) {
 				this.settleResponse(Response.json(message, {
 					status: ladderStatus,
@@ -31212,16 +31153,16 @@ function buildWwwAuthenticateHeader(errorCode, description, requiredScopes, reso
 */
 async function verifyBearerToken(authorizationHeader, options) {
 	const { verifier, requiredScopes = [], expectedResource } = options;
-	if (!authorizationHeader) throw new OAuthError(OAuthErrorCode.InvalidToken, "Missing Authorization header");
+	if (!authorizationHeader) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InvalidToken, "Missing Authorization header");
 	const [type, token] = authorizationHeader.split(" ");
-	if (type?.toLowerCase() !== "bearer" || !token) throw new OAuthError(OAuthErrorCode.InvalidToken, "Invalid Authorization header format, expected 'Bearer TOKEN'");
+	if (type?.toLowerCase() !== "bearer" || !token) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InvalidToken, "Invalid Authorization header format, expected 'Bearer TOKEN'");
 	const authInfo = await verifier.verifyAccessToken(token);
-	if (expectedResource !== void 0 && !sameResource(authInfo.resource, expectedResource)) throw new OAuthError(OAuthErrorCode.InvalidToken, "Token was not issued for this resource");
+	if (expectedResource !== void 0 && !sameResource(authInfo.resource, expectedResource)) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InvalidToken, "Token was not issued for this resource");
 	if (requiredScopes.length > 0) {
-		if (!requiredScopes.every((scope) => authInfo.scopes.includes(scope))) throw new OAuthError(OAuthErrorCode.InsufficientScope, "Insufficient scope");
+		if (!requiredScopes.every((scope) => authInfo.scopes.includes(scope))) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InsufficientScope, "Insufficient scope");
 	}
-	if (typeof authInfo.expiresAt !== "number" || Number.isNaN(authInfo.expiresAt)) throw new OAuthError(OAuthErrorCode.InvalidToken, "Token has no expiration time");
-	else if (authInfo.expiresAt < Date.now() / 1e3) throw new OAuthError(OAuthErrorCode.InvalidToken, "Token has expired");
+	if (typeof authInfo.expiresAt !== "number" || Number.isNaN(authInfo.expiresAt)) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InvalidToken, "Token has no expiration time");
+	else if (authInfo.expiresAt < Date.now() / 1e3) throw new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InvalidToken, "Token has expired");
 	if (options.resourceMetadataUrl !== void 0 && authInfo.resourceMetadataUrl === void 0) return {
 		...authInfo,
 		resourceMetadataUrl: options.resourceMetadataUrl
@@ -31240,26 +31181,26 @@ async function verifyBearerToken(authorizationHeader, options) {
 */
 function bearerAuthChallengeResponse(error, options) {
 	const { requiredScopes = [], resourceMetadataUrl } = options ?? {};
-	if (!(error instanceof OAuthError)) {
-		const serverError = new OAuthError(OAuthErrorCode.ServerError, "Internal Server Error");
+	if (!(error instanceof mcp_CmoAeoeF_OAuthError)) {
+		const serverError = new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.ServerError, "Internal Server Error");
 		return Response.json(serverError.toResponseObject(), { status: 500 });
 	}
 	switch (error.code) {
-		case OAuthErrorCode.InvalidToken: {
+		case mcp_CmoAeoeF_OAuthErrorCode.InvalidToken: {
 			const challenge = buildWwwAuthenticateHeader(error.code, error.message, requiredScopes, resourceMetadataUrl);
 			return Response.json(error.toResponseObject(), {
 				status: 401,
 				headers: { "WWW-Authenticate": challenge }
 			});
 		}
-		case OAuthErrorCode.InsufficientScope: {
+		case mcp_CmoAeoeF_OAuthErrorCode.InsufficientScope: {
 			const challenge = buildWwwAuthenticateHeader(error.code, error.message, requiredScopes, resourceMetadataUrl);
 			return Response.json(error.toResponseObject(), {
 				status: 403,
 				headers: { "WWW-Authenticate": challenge }
 			});
 		}
-		case OAuthErrorCode.ServerError: return Response.json(error.toResponseObject(), { status: 500 });
+		case mcp_CmoAeoeF_OAuthErrorCode.ServerError: return Response.json(error.toResponseObject(), { status: 500 });
 		default: return Response.json(error.toResponseObject(), { status: 400 });
 	}
 }
@@ -31369,7 +31310,7 @@ function metadataDocumentResponse(request, metadata) {
 		});
 	}
 	if (request.method !== "GET" && request.method !== "HEAD") {
-		const error = new OAuthError(OAuthErrorCode.MethodNotAllowed, `The method ${request.method} is not allowed for this endpoint`);
+		const error = new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.MethodNotAllowed, `The method ${request.method} is not allowed for this endpoint`);
 		return Response.json(error.toResponseObject(), {
 			status: 405,
 			headers: {
@@ -31477,7 +31418,7 @@ function scopeChallengeResourceMetadataUrl(authInfo) {
 }
 /** @internal */
 function createScopeChallengeResponse(challenge, resourceMetadataUrl) {
-	return bearerAuthChallengeResponse(new OAuthError(OAuthErrorCode.InsufficientScope, challenge.errorDescription ?? "Insufficient scope"), {
+	return bearerAuthChallengeResponse(new mcp_CmoAeoeF_OAuthError(mcp_CmoAeoeF_OAuthErrorCode.InsufficientScope, challenge.errorDescription ?? "Insufficient scope"), {
 		requiredScopes: [...challenge.scopes],
 		resourceMetadataUrl
 	});
@@ -31508,10 +31449,10 @@ function resolveLegacyShimOptions(options) {
 * check and the shim's gate.
 */
 function coerceEmbeddedInputRequest(method, key, entry) {
-	if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
+	if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
 	const embedded = entry;
 	const required = requiredClientCapabilitiesForInputRequest(embedded);
-	if (required === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
+	if (required === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
 	return {
 		embedded,
 		required
@@ -31541,7 +31482,7 @@ function legacyShimFailure(method, message) {
 		}],
 		isError: true
 	};
-	throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, message);
+	throw new ProtocolError(ProtocolErrorCode.InternalError, message);
 }
 /** The fulfilment loop — see the module doc for the contract. */
 var LegacyInputRequiredShim = class {
@@ -31559,14 +31500,14 @@ var LegacyInputRequiredShim = class {
 			const inputRequests = current.inputRequests;
 			const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
 			const requestState = typeof current.requestState === "string" ? current.requestState : void 0;
-			if (!hasInputRequests && requestState === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
+			if (!hasInputRequests && requestState === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
 			let responses;
 			if (hasInputRequests) {
 				const declared = this._host.resolvedClientCapabilities(ctx);
 				const coerced = [];
 				for (const [key, entry] of Object.entries(inputRequests)) {
 					const { embedded, required } = coerceEmbeddedInputRequest(method, key, entry);
-					if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}' without params`);
+					if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}' without params`);
 					if (missingClientCapabilities(required, declared) !== void 0) return legacyShimFailure(method, `Cannot request input '${key}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared === void 0 ? " (no client capabilities are available on this connection — per-request legacy serving cannot receive server-to-client requests)" : ""}`);
 					coerced.push([key, embedded]);
 				}
@@ -31762,7 +31703,7 @@ var Server = class extends Protocol {
 			this._negotiatedProtocolVersion = void 0;
 		}
 		const revision = perRequestClassificationOf(transport)?.revision;
-		if (revision !== void 0 && !this._servedModernEra() && src_DVkcFPAa_SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(revision) && modernProtocolVersions(this._supportedProtocolVersions).includes(revision)) {
+		if (revision !== void 0 && !this._servedModernEra() && SUPPORTED_MODERN_PROTOCOL_VERSIONS.includes(revision) && modernProtocolVersions(this._supportedProtocolVersions).includes(revision)) {
 			this._negotiatedProtocolVersion = revision;
 			this._boundFromTransport = true;
 		}
@@ -31855,13 +31796,13 @@ var Server = class extends Protocol {
 			const isInputRequiredCapable = INPUT_REQUIRED_CAPABLE_METHODS.has(method);
 			if (cacheHint === void 0 && !isInputRequiredCapable) return async (request, ctx) => {
 				const result = await handler(request, ctx);
-				if (isInputRequiredResult(result)) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
+				if (isInputRequiredResult(result)) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
 				return result;
 			};
 			return async (request, ctx) => {
 				const result = isInputRequiredCapable ? await this._invokeInputRequiredCapableHandler(method, handler, request, ctx) : await handler(request, ctx);
 				if (isInputRequiredResult(result)) {
-					if (!isInputRequiredCapable) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
+					if (!isInputRequiredCapable) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but only tools/call, prompts/get and resources/read support input_required (protocol revision 2026-07-28)`);
 					return result;
 				}
 				return cacheHint === void 0 ? result : attachCacheHintFallback(result, cacheHint);
@@ -31870,12 +31811,12 @@ var Server = class extends Protocol {
 		return async (request, ctx) => {
 			const codec = codecForVersion(this._negotiatedProtocolVersion);
 			const validatedRequest = codec.validateRequest("tools/call", request);
-			if (!validatedRequest.ok) throw new ProtocolError(validatedRequest.reason === "not-in-era" ? src_DVkcFPAa_ProtocolErrorCode.InternalError : src_DVkcFPAa_ProtocolErrorCode.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call request: ${validatedRequest.message}`);
+			if (!validatedRequest.ok) throw new ProtocolError(validatedRequest.reason === "not-in-era" ? ProtocolErrorCode.InternalError : ProtocolErrorCode.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call request: ${validatedRequest.message}`);
 			const result = await this._invokeInputRequiredCapableHandler("tools/call", handler, request, ctx);
 			if (isInputRequiredResult(result)) return result;
 			const normalizedResult = normalizeContentlessToolResult(result);
 			const validationResult = codec.validateResult("tools/call", normalizedResult);
-			if (!validationResult.ok) throw new ProtocolError(validationResult.reason === "not-in-era" ? src_DVkcFPAa_ProtocolErrorCode.InternalError : src_DVkcFPAa_ProtocolErrorCode.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call result: ${validationResult.message}`);
+			if (!validationResult.ok) throw new ProtocolError(validationResult.reason === "not-in-era" ? ProtocolErrorCode.InternalError : ProtocolErrorCode.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for tools/call in the resolved era" : `Invalid tools/call result: ${validationResult.message}`);
 			return validationResult.value;
 		};
 	}
@@ -31912,7 +31853,7 @@ var Server = class extends Protocol {
 	async _invokeInputRequiredCapableHandler(method, handler, request, ctx) {
 		const servedModern = this._servedModernEra();
 		const rawRequestState = ctx.mcpReq.requestState();
-		if (rawRequestState !== void 0 && typeof rawRequestState !== "string") throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
+		if (rawRequestState !== void 0 && typeof rawRequestState !== "string") throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
 		let ctxForHandler = ctx;
 		if (typeof rawRequestState === "string") {
 			const decoded = await this._verifyRequestState(rawRequestState, ctx, method);
@@ -31922,21 +31863,21 @@ var Server = class extends Protocol {
 		try {
 			result = await handler(request, ctxForHandler);
 		} catch (error) {
-			if (error instanceof ProtocolError && error.code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired) {
+			if (error instanceof ProtocolError && error.code === ProtocolErrorCode.UrlElicitationRequired) {
 				if (!servedModern) throw error;
-				throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `URL elicitation cannot be signalled by throwing UrlElicitationRequiredError on protocol revision ${this._negotiatedProtocolVersion}: return inputRequired({ inputRequests: { …: inputRequired.elicitUrl(...) } }) from the handler instead. The urlElicitationRequired error (-32042) of earlier revisions is not available on this revision.`);
+				throw new ProtocolError(ProtocolErrorCode.InternalError, `URL elicitation cannot be signalled by throwing UrlElicitationRequiredError on protocol revision ${this._negotiatedProtocolVersion}: return inputRequired({ inputRequests: { …: inputRequired.elicitUrl(...) } }) from the handler instead. The urlElicitationRequired error (-32042) of earlier revisions is not available on this revision.`);
 			}
 			throw error;
 		}
 		if (!isInputRequiredResult(result)) return result;
 		if (!servedModern) {
-			if (!this._inputRequiredServing.legacyShim) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but this request is served on protocol revision ${this._negotiatedProtocolVersion ?? LATEST_PROTOCOL_VERSION}, which has no input_required vocabulary`);
+			if (!this._inputRequiredServing.legacyShim) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result, but this request is served on protocol revision ${this._negotiatedProtocolVersion ?? LATEST_PROTOCOL_VERSION}, which has no input_required vocabulary`);
 			return await this._legacyInputRequiredShim().fulfill(method, handler, request, ctxForHandler, result);
 		}
 		const inputRequests = result.inputRequests;
 		const hasInputRequests = inputRequests != null && Object.keys(inputRequests).length > 0;
 		const hasRequestState = typeof result.requestState === "string";
-		if (!hasInputRequests && !hasRequestState) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
+		if (!hasInputRequests && !hasRequestState) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
 		if (hasInputRequests) {
 			const declared = this._inputRequestCapabilityView(ctx);
 			for (const [key, entry] of Object.entries(inputRequests)) {
@@ -31959,7 +31900,7 @@ var Server = class extends Protocol {
 			return await this._requestStateVerify(state, ctx);
 		} catch (error) {
 			this.onerror?.(/* @__PURE__ */ new Error(`requestState verification rejected ${method}: ${error instanceof Error ? error.message : String(error)}`));
-			throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
+			throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Invalid or expired requestState", { reason: "invalid_request_state" });
 		}
 	}
 	/**
@@ -32168,13 +32109,13 @@ var Server = class extends Protocol {
 			const previousContent = previousMessage ? Array.isArray(previousMessage.content) ? previousMessage.content : [previousMessage.content] : [];
 			const hasPreviousToolUse = previousContent.some((c) => c.type === "tool_use");
 			if (hasToolResults) {
-				if (lastContent.some((c) => c.type !== "tool_result")) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "The last message must contain only tool_result content if any is present");
-				if (!hasPreviousToolUse) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "tool_result blocks are not matching any tool_use from the previous message");
+				if (lastContent.some((c) => c.type !== "tool_result")) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "The last message must contain only tool_result content if any is present");
+				if (!hasPreviousToolUse) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "tool_result blocks are not matching any tool_use from the previous message");
 			}
 			if (hasPreviousToolUse) {
 				const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
 				const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-				if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
+				if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id) => toolResultIds.has(id))) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "ids of tool_result blocks and tool_use blocks from previous message do not match");
 			}
 		}
 		const hasTools = Boolean(params.tools || params.toolChoice);
@@ -32240,10 +32181,10 @@ var Server = class extends Protocol {
 				}, options);
 				if (validateAcceptedContent && result.action === "accept" && result.content && formParams.requestedSchema) try {
 					const validationResult = this._jsonSchemaValidator.getValidator(formParams.requestedSchema)(result.content);
-					if (!validationResult.valid) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Elicitation response content does not match requested schema: ${validationResult.errorMessage}`);
+					if (!validationResult.valid) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation response content does not match requested schema: ${validationResult.errorMessage}`);
 				} catch (error) {
 					if (error instanceof ProtocolError) throw error;
-					throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InternalError, `Error validating elicitation response: ${error instanceof Error ? error.message : String(error)}`);
+					throw new ProtocolError(ProtocolErrorCode.InternalError, `Error validating elicitation response: ${error instanceof Error ? error.message : String(error)}`);
 				}
 				return result;
 			}
@@ -32490,8 +32431,8 @@ var mcp_CmoAeoeF_McpServer = class {
 		}) }));
 		this.server.setRequestHandler("tools/call", async (request, ctx) => {
 			const tool = this._registeredTools[request.params.name];
-			if (!tool) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} not found`);
-			if (!tool.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} disabled`);
+			if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} not found`);
+			if (!tool.enabled) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Tool ${request.params.name} disabled`);
 			try {
 				const args = await this.validateToolInput(tool, request.params.arguments, request.params.name);
 				const result = await this.executeToolHandler(tool, args, ctx);
@@ -32500,7 +32441,7 @@ var mcp_CmoAeoeF_McpServer = class {
 				const completed = withStructuredContentText(result);
 				return this.server.projectCallToolResult(completed, tool.outputSchemaJson);
 			} catch (error) {
-				if (error instanceof ProtocolError && error.code === src_DVkcFPAa_ProtocolErrorCode.UrlElicitationRequired) throw error;
+				if (error instanceof ProtocolError && error.code === ProtocolErrorCode.UrlElicitationRequired) throw error;
 				return this.createToolError(error instanceof Error ? error.message : String(error));
 			}
 		});
@@ -32525,10 +32466,10 @@ var mcp_CmoAeoeF_McpServer = class {
 	* Validates tool input arguments against the tool's input schema.
 	*/
 	async validateToolInput(tool, args, toolName) {
-		if (this._maxToolInputElements !== void 0 && toolInputElementCount(args, this._maxToolInputElements) > this._maxToolInputElements) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid arguments for tool ${toolName}: arguments contain more than the maximum of ${this._maxToolInputElements} elements`);
+		if (this._maxToolInputElements !== void 0 && toolInputElementCount(args, this._maxToolInputElements) > this._maxToolInputElements) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid arguments for tool ${toolName}: arguments contain more than the maximum of ${this._maxToolInputElements} elements`);
 		if (!tool.inputSchema) return;
 		const parseResult = await validateStandardSchema(tool.inputSchema, args ?? {});
-		if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${parseResult.error}`);
+		if (!parseResult.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${parseResult.error}`);
 		return parseResult.data;
 	}
 	/**
@@ -32538,9 +32479,9 @@ var mcp_CmoAeoeF_McpServer = class {
 		if (!tool.outputSchema) return;
 		if (isInputRequiredResult(result)) return;
 		if (result.isError) return;
-		if (result.structuredContent === void 0) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Output validation error: Tool ${toolName} has an output schema but no structured content was provided`);
+		if (result.structuredContent === void 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Output validation error: Tool ${toolName} has an output schema but no structured content was provided`);
 		const parseResult = await validateStandardSchema(tool.outputSchema, result.structuredContent);
-		if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${parseResult.error}`);
+		if (!parseResult.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${parseResult.error}`);
 	}
 	/**
 	* Executes a tool handler.
@@ -32561,15 +32502,15 @@ var mcp_CmoAeoeF_McpServer = class {
 				case "ref/resource":
 					assertCompleteRequestResourceTemplate(request);
 					return this.handleResourceCompletion(request, request.params.ref);
-				default: throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid completion reference: ${request.params.ref}`);
+				default: throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid completion reference: ${request.params.ref}`);
 			}
 		});
 		this._completionHandlerInitialized = true;
 	}
 	async handlePromptCompletion(request, ref) {
 		const prompt = this._registeredPrompts[ref.name];
-		if (!prompt) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} not found`);
-		if (!prompt.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} disabled`);
+		if (!prompt) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} not found`);
+		if (!prompt.enabled) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${ref.name} disabled`);
 		if (!prompt.argsSchema) return EMPTY_COMPLETION_RESULT;
 		const field = unwrapOptionalSchema(getSchemaShape(prompt.argsSchema)?.[request.params.argument.name]);
 		if (!isCompletable(field)) return EMPTY_COMPLETION_RESULT;
@@ -32581,7 +32522,7 @@ var mcp_CmoAeoeF_McpServer = class {
 		const template = Object.values(this._registeredResourceTemplates).find((t) => t.resourceTemplate.uriTemplate.toString() === ref.uri);
 		if (!template) {
 			if (this._registeredResources[ref.uri]) return EMPTY_COMPLETION_RESULT;
-			throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource template ${request.params.ref.uri} not found`);
+			throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Resource template ${request.params.ref.uri} not found`);
 		}
 		const completer = template.resourceTemplate.completeCallback(request.params.argument.name);
 		if (!completer) return EMPTY_COMPLETION_RESULT;
@@ -32623,20 +32564,20 @@ var mcp_CmoAeoeF_McpServer = class {
 			try {
 				uri = new URL(request.params.uri);
 			} catch {
-				throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource URI ${request.params.uri} is invalid`, {
+				throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Resource URI ${request.params.uri} is invalid`, {
 					uri: request.params.uri,
 					reason: "invalid_uri"
 				});
 			}
 			const resource = this._registeredResources[uri.toString()];
 			if (resource) {
-				if (!resource.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource ${uri} disabled`);
+				if (!resource.enabled) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Resource ${uri} disabled`);
 				return attachCacheHintFallback(await resource.readCallback(uri, ctx), resource.cacheHint);
 			}
 			for (const template of Object.values(this._registeredResourceTemplates)) {
 				const variables = template.resourceTemplate.uriTemplate.match(uri.toString());
 				if (variables) {
-					if (!template.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Resource template ${template.resourceTemplate.uriTemplate} disabled`);
+					if (!template.enabled) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Resource template ${template.resourceTemplate.uriTemplate} disabled`);
 					return attachCacheHintFallback(await template.readCallback(uri, variables, ctx), template.cacheHint);
 				}
 			}
@@ -32662,8 +32603,8 @@ var mcp_CmoAeoeF_McpServer = class {
 		}) }));
 		this.server.setRequestHandler("prompts/get", async (request, ctx) => {
 			const prompt = this._registeredPrompts[request.params.name];
-			if (!prompt) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} not found`);
-			if (!prompt.enabled) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} disabled`);
+			if (!prompt) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} not found`);
+			if (!prompt.enabled) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Prompt ${request.params.name} disabled`);
 			return prompt.handler(request.params.arguments, ctx);
 		});
 		this._promptHandlersInitialized = true;
@@ -32947,7 +32888,7 @@ var ResourceTemplate = class {
 	_uriTemplate;
 	constructor(uriTemplate, _callbacks) {
 		this._callbacks = _callbacks;
-		this._uriTemplate = typeof uriTemplate === "string" ? new UriTemplate(uriTemplate) : uriTemplate;
+		this._uriTemplate = typeof uriTemplate === "string" ? new mcp_CmoAeoeF_UriTemplate(uriTemplate) : uriTemplate;
 	}
 	/**
 	* Gets the URI template pattern.
@@ -33025,7 +32966,7 @@ function createPromptHandler(name, argsSchema, callback) {
 		const typedCallback = callback;
 		return async (args, ctx) => {
 			const parseResult = await validateStandardSchema(argsSchema, args ?? {});
-			if (!parseResult.success) throw new ProtocolError(src_DVkcFPAa_ProtocolErrorCode.InvalidParams, `Invalid arguments for prompt ${name}: ${parseResult.error}`);
+			if (!parseResult.success) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Invalid arguments for prompt ${name}: ${parseResult.error}`);
 			return typedCallback(parseResult.data, ctx);
 		};
 	} else {
@@ -33064,7 +33005,7 @@ function unwrapOptionalSchema(schema) {
 //#endregion
 
 //# sourceMappingURL=mcp-CmoAeoeF.mjs.map
-;// CONCATENATED MODULE: ./integrations/src/runtime/json.ts
+;// ./integrations/src/runtime/json.ts
 // Characters JSON.stringify leaves raw that can still mislead a terminal or a
 // reader: C1 controls (including the 8-bit CSI), bidirectional controls,
 // zero-width and other invisible characters, line and paragraph separators,
@@ -33116,7 +33057,7 @@ function markInvisible(text) {
     return replaceUnsafe(text, (_char, codePoint) => `<U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}>`);
 }
 
-;// CONCATENATED MODULE: ./integrations/src/runtime/paths.ts
+;// ./integrations/src/runtime/paths.ts
 
 
 
@@ -33124,16 +33065,16 @@ const MAX_PATH_LENGTH = 4096;
 // Control characters cannot appear in a path someone meant to type.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 function isWithin(root, candidate) {
-    const rel = external_node_path_default().relative(root, candidate);
+    const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(root, candidate);
     if (rel === '')
         return true;
-    return rel !== '..' && !rel.startsWith(`..${(external_node_path_default()).sep}`) && !external_node_path_default().isAbsolute(rel);
+    return rel !== '..' && !rel.startsWith(`..${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep}`) && !__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.isAbsolute(rel);
 }
 async function realDirectory(input, base) {
-    const absolute = external_node_path_default().resolve(base, input);
+    const absolute = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(base, input);
     let resolved;
     try {
-        resolved = await (0,promises_namespaceObject.realpath)(absolute);
+        resolved = await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__(absolute);
     }
     catch (err) {
         const code = err.code;
@@ -33142,7 +33083,7 @@ async function realDirectory(input, base) {
         }
         throw new AuditRuntimeError('INVALID_PATH', `Cannot resolve ${absolute}: ${String(code)}`);
     }
-    if (!(await (0,promises_namespaceObject.stat)(resolved)).isDirectory()) {
+    if (!(await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__(resolved)).isDirectory()) {
         throw new AuditRuntimeError('NOT_A_DIRECTORY', `Not a directory: ${absolute}`);
     }
     return resolved;
@@ -33164,8 +33105,8 @@ async function resolveTarget(input, options = {}) {
     // Check the path as written before touching the filesystem, so an answer
     // never reveals whether something exists outside the roots.
     const realRoots = await Promise.all(roots.map((r) => realDirectory(r, cwd)));
-    const lexical = external_node_path_default().resolve(cwd, input);
-    if (roots.length > 0 && !roots.some((r) => isWithin(external_node_path_default().resolve(cwd, r), lexical))) {
+    const lexical = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(cwd, input);
+    if (roots.length > 0 && !roots.some((r) => isWithin(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(cwd, r), lexical))) {
         if (!realRoots.some((r) => isWithin(r, lexical)))
             throw outside();
     }
@@ -33180,7 +33121,7 @@ async function resolveTarget(input, options = {}) {
     return target;
 }
 
-;// CONCATENATED MODULE: ./vendor/agent-context-doctor/src/text/displayText.ts
+;// ./vendor/agent-context-doctor/src/text/displayText.ts
 // C0/C1 control characters except tab. Text copied from audited files can carry
 // ANSI/OSC escape sequences that a terminal would otherwise interpret.
 const displayText_CONTROL_CHARS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g;
@@ -33217,7 +33158,7 @@ function toDisplayText(text) {
     return out;
 }
 
-;// CONCATENATED MODULE: ./integrations/src/runtime/report.ts
+;// ./integrations/src/runtime/report.ts
 
 
 const SEVERITY_RANK = { high: 0, medium: 1, low: 2 };
@@ -33388,9 +33329,9 @@ function formatMarkdown(report, options = {}) {
     return out.join('\n') + '\n';
 }
 
-;// CONCATENATED MODULE: external "node:crypto"
-const external_node_crypto_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:crypto");
-;// CONCATENATED MODULE: ./integrations/src/mcp/store.ts
+;// external "node:crypto"
+
+;// ./integrations/src/mcp/store.ts
 
 /**
  * Reports from this server process, newest last. Nothing is written to disk;
@@ -33403,7 +33344,7 @@ class ReportStore {
         this.capacity = capacity;
     }
     add(engine, report) {
-        const stored = { id: (0,external_node_crypto_namespaceObject.randomUUID)(), engine, createdAt: new Date().toISOString(), report };
+        const stored = { id: __WEBPACK_EXTERNAL_MODULE_node_crypto_803ecaf5_randomUUID__(), engine, createdAt: new Date().toISOString(), report };
         this.reports.set(stored.id, stored);
         while (this.reports.size > this.capacity) {
             const oldest = this.reports.keys().next().value;
@@ -33416,7 +33357,7 @@ class ReportStore {
     }
 }
 
-;// CONCATENATED MODULE: ./integrations/src/mcp/tools.ts
+;// ./integrations/src/mcp/tools.ts
 
 
 // Strings in tool results come from the audited repository. They are bounded
@@ -33660,9 +33601,9 @@ function pageReport(stored, offset, limit, includeRaw, includePassing = false) {
     };
 }
 
-;// CONCATENATED MODULE: external "node:child_process"
-const external_node_child_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:child_process");
-;// CONCATENATED MODULE: ./integrations/src/mcp/worker.ts
+;// external "node:child_process"
+
+;// ./integrations/src/mcp/worker.ts
 
 
 
@@ -33684,8 +33625,8 @@ function supportsPermissionModel(version = process.versions.node) {
  * another, for example when the worker script lives inside the audited tree.
  */
 function readGrants(paths) {
-    const unique = [...new Set(paths.map((p) => external_node_path_default().resolve(p)))];
-    return unique.filter((p) => !unique.some((other) => other !== p && p.startsWith(other.endsWith((external_node_path_default()).sep) ? other : other + (external_node_path_default()).sep)));
+    const unique = [...new Set(paths.map((p) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(p)))];
+    return unique.filter((p) => !unique.some((other) => other !== p && p.startsWith(other.endsWith(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep) ? other : other + __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep)));
 }
 /**
  * Audit `target` (already resolved and authorized) in a separate Node.js
@@ -33721,7 +33662,7 @@ function runWorker(target, engine, options) {
             env[key] = process.env[key];
     }
     return new Promise((resolve, reject) => {
-        const child = (0,external_node_child_process_namespaceObject.spawn)(process.execPath, args, {
+        const child = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_spawn__(process.execPath, args, {
             shell: false,
             stdio: ['ignore', 'pipe', 'pipe'],
             env,
@@ -33820,7 +33761,7 @@ class Limiter {
     }
 }
 
-;// CONCATENATED MODULE: ./integrations/src/mcp/server.ts
+;// ./integrations/src/mcp/server.ts
 
 
 
@@ -33954,7 +33895,7 @@ function createServer(config) {
     return server;
 }
 async function parseConfig(argv, cwd, workerPath) {
-    const { values } = (0,external_node_util_namespaceObject.parseArgs)({
+    const { values } = __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__({
         args: argv,
         options: {
             root: { type: 'string', multiple: true },
@@ -33975,18 +33916,18 @@ async function parseConfig(argv, cwd, workerPath) {
     // Some hosts start servers in `/` or the home directory. Falling back to
     // either would make every file the user owns auditable, so require --root.
     if (values.root === undefined) {
-        const home = await (0,promises_namespaceObject.realpath)((0,external_node_os_namespaceObject.homedir)()).catch(() => (0,external_node_os_namespaceObject.homedir)());
+        const home = await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__(__WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_homedir__()).catch(() => __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_homedir__());
         // The filesystem root, the home directory, or any directory above it.
-        const rel = external_node_path_default().relative(roots[0], home);
-        const containsHome = rel === '' || (!rel.startsWith('..') && !external_node_path_default().isAbsolute(rel));
-        if (containsHome || roots[0] === external_node_path_default().parse(roots[0]).root) {
+        const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(roots[0], home);
+        const containsHome = rel === '' || (!rel.startsWith('..') && !__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.isAbsolute(rel));
+        if (containsHome || roots[0] === __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.parse(roots[0]).root) {
             throw new AuditRuntimeError('USAGE', `Refusing to use ${roots[0]} as the audit root by default; pass --root <dir> explicitly.`);
         }
     }
     return { roots, timeoutMs: timeout * 1000, maxConcurrency: concurrency, workerPath };
 }
 
-;// CONCATENATED MODULE: ./integrations/src/mcp/main.ts
+;// ./integrations/src/mcp/main.ts
 
 
 
@@ -34017,8 +33958,8 @@ async function main() {
         // Built at run time so the bundler does not relocate the worker as an asset;
         // the build copies it next to this file.
         const workerName = ['audit-worker', 'mjs'].join('.');
-        const workerPath = external_node_path_default().join(external_node_path_default().dirname((0,external_node_url_namespaceObject.fileURLToPath)(import.meta.url)), workerName);
-        if (!(0,external_node_fs_namespaceObject.existsSync)(workerPath)) {
+        const workerPath = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.dirname(__WEBPACK_EXTERNAL_MODULE_node_url_da953c0c_fileURLToPath__(import.meta.url)), workerName);
+        if (!__WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_existsSync__(workerPath)) {
             process.stderr.write(`The installation is incomplete: ${workerPath} is missing. Reinstall @alipajand/agent-readiness-mcp.\n`);
             process.exit(1);
         }
