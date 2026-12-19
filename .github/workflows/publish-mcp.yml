@@ -3,7 +3,9 @@ name: Publish the MCP server
 # Publishes @alipajand/agent-readiness-mcp to npm and its entry to the official MCP Registry when a
 # GitHub release is published for an `integrations-v*` tag, or when this workflow is run by hand from
 # main for such a tag (`gh workflow run publish-mcp.yml -f tag=integrations-v0.1.4`), which also
-# covers tags created before this workflow existed. The `build` job checks
+# covers tags created before this workflow existed. A manual run's npm provenance names main and its
+# head commit rather than the tag's commit, so prefer the release trigger; the run summary records
+# the commit that was built. The `build` job checks
 # the tagged commit, rebuilds the bundles to prove the committed ones match, tests, packs, and smoke
 # tests the tarball, with no OIDC token. The `publish` job runs no project code: it downloads that
 # tarball, checks its hash, publishes it to npm with provenance, checks the registry copy, then
@@ -23,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-mcp-${{ inputs.tag || github.ref }}
+  group: publish-mcp-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -43,6 +45,7 @@ jobs:
       version: ${{ steps.pack.outputs.version }}
       file: ${{ steps.pack.outputs.file }}
       sha512: ${{ steps.pack.outputs.sha512 }}
+      commit: ${{ steps.pack.outputs.commit }}
     steps:
       - name: Check the tag name
         env:
@@ -96,12 +99,13 @@ jobs:
         run: |
           pnpm integrations:typecheck
           pnpm integrations:build
+          pnpm integrations:test
+          # Checked after the tests too, so nothing they run can change what gets packed.
           if [ -n "$(git status --porcelain)" ]; then
             git status --short
-            echo "::error::The committed integration bundles do not match a fresh build of the tag."
+            echo "::error::The working tree differs from the tag after a fresh build and the tests."
             exit 1
           fi
-          pnpm integrations:test
 
       - name: Pack
         id: pack
@@ -116,6 +120,7 @@ jobs:
             echo "name=$(node -p 'require("./package.json").name')"
             echo "version=$(node -p 'require("./package.json").version')"
             echo "sha512=$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+            echo "commit=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Smoke test the tarball
@@ -131,15 +136,13 @@ jobs:
           grep -q -- '--root' <<<"$usage"
           echo "Installed $NAME from the tarball and ran agent-readiness-mcp --help."
 
-      - name: Upload the tarball and server.json
+      - name: Upload the tarball
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mcp-package
-          path: |
-            ${{ steps.pack.outputs.tarball }}
-            ${{ env.PACKAGE_DIR }}/server.json
+          path: ${{ steps.pack.outputs.tarball }}
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30 # an environment approval can wait up to 30 days
 
   publish:
     name: Publish ${{ needs.build.outputs.name }}@${{ needs.build.outputs.version }}
@@ -148,7 +151,6 @@ jobs:
     timeout-minutes: 15
     environment: npm
     permissions:
-      contents: read
       id-token: write # npm trusted publishing, provenance, and MCP Registry login; this job runs no project code
     steps:
       - name: Setup Node.js
@@ -168,7 +170,7 @@ jobs:
               process.exit(1);
             }' "$(npm --version)"
 
-      - name: Download the tarball and server.json
+      - name: Download the tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mcp-package
@@ -184,6 +186,8 @@ jobs:
             echo "::error::The downloaded tarball does not match the one the build job tested."
             exit 1
           fi
+          # Take server.json from the checked tarball so the registry entry matches what was tested.
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP/pack" --strip-components=1 package/server.json
 
       - name: Publish to npm
         env:
@@ -191,9 +195,15 @@ jobs:
           NAME: ${{ needs.build.outputs.name }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if [ -n "$(npm view "$NAME@$VERSION" version 2>/dev/null || true)" ]; then
-            echo "$NAME@$VERSION is already on npm; checking it below instead of publishing again."
-            exit 0
+          if out="$(npm view "$NAME@$VERSION" version 2>&1)"; then
+            if [ -n "$out" ]; then
+              echo "$NAME@$VERSION is already on npm; checking it below instead of publishing again."
+              exit 0
+            fi
+          elif ! grep -q E404 <<<"$out"; then
+            echo "$out"
+            echo "::error::Could not check whether $NAME@$VERSION is on npm."
+            exit 1
           fi
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
@@ -234,7 +244,13 @@ jobs:
           mcp-publisher login github-oidc
           # The registry checks the npm package's mcpName; npm's metadata can lag a fresh publish.
           for _ in 1 2 3 4 5; do
-            if mcp-publisher publish server.json; then
+            if out="$(mcp-publisher publish server.json 2>&1)"; then
+              echo "$out"
+              exit 0
+            fi
+            echo "$out"
+            if grep -q "cannot publish duplicate version" <<<"$out"; then
+              echo "This version is already in the MCP Registry."
               exit 0
             fi
             sleep 30
@@ -246,9 +262,15 @@ jobs:
         env:
           NAME: ${{ needs.build.outputs.name }}
           VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           {
             echo "### Published \`$NAME@$VERSION\`"
+            echo
+            echo "- Built from commit \`$COMMIT\`"
+            if [ "$COMMIT" != "$GITHUB_SHA" ]; then
+              echo "- This was a manual run from \`$GITHUB_REF\`, so npm's provenance names that ref and \`$GITHUB_SHA\`, not the tag's commit."
+            fi
             echo
             echo "- npm: registry integrity matches the tested tarball"
             echo "- MCP Registry: \`io.github.alipajand/agent-readiness\` $VERSION"

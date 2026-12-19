@@ -101,7 +101,9 @@ npmjs.com open `@alipajand/agent-readiness-mcp` → **Settings → Trusted publi
 Actions, and enter owner `alipajand`, repository `agent-readiness-action`, workflow
 `publish-mcp.yml`, and environment `npm`. The registry login needs no setup: the
 `io.github.alipajand/*` namespace accepts OIDC tokens from this repository. The record below is
-for the manual publishes of 0.1.1 and 0.1.2.
+for the manual publishes of 0.1.1 and 0.1.2. Prefer the release trigger: a manual run's npm
+provenance names `main` and its head commit rather than the tag's commit (the run summary records
+the commit that was built).
 
 - [x] Merge to `main`, tag `integrations-v<version>`, push the tag, and create its GitHub release
       (not marked Latest, so the action's release stays Latest) from
