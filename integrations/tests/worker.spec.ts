@@ -107,10 +107,12 @@ describe('runWorker limits', () => {
 
 describe('readGrants', () => {
   it('drops paths covered by another grant', () => {
-    expect(readGrants(['/a/b/worker.mjs', '/a/b'])).toEqual(['/a/b']);
-    expect(readGrants(['/a/b', '/a/b/c', '/x'])).toEqual(['/a/b', '/x']);
-    expect(readGrants(['/a/bc/w.mjs', '/a/b'])).toEqual(['/a/bc/w.mjs', '/a/b']);
-    expect(readGrants(['/a', '/a'])).toEqual(['/a']);
+    // readGrants resolves its input, which on Windows adds the current drive.
+    const r = (...paths: string[]) => paths.map((p) => path.resolve(p));
+    expect(readGrants(['/a/b/worker.mjs', '/a/b'])).toEqual(r('/a/b'));
+    expect(readGrants(['/a/b', '/a/b/c', '/x'])).toEqual(r('/a/b', '/x'));
+    expect(readGrants(['/a/bc/w.mjs', '/a/b'])).toEqual(r('/a/bc/w.mjs', '/a/b'));
+    expect(readGrants(['/a', '/a'])).toEqual(r('/a'));
   });
 
   it('lets a worker that lives inside the audited directory read that directory', async () => {

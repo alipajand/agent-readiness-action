@@ -232,12 +232,16 @@ describe('hostile input', () => {
     );
   });
 
-  it('rejects a directory whose name would widen the sandbox grant', async () => {
-    await mkdir(path.join(root, 'star*'));
-    expect(errorCode(await call(client, 'audit_repository', { path: 'star*' }))).toBe(
-      'INVALID_PATH',
-    );
-  });
+  // Windows does not allow `*` in file names, so no such directory can exist there.
+  it.skipIf(process.platform === 'win32')(
+    'rejects a directory whose name would widen the sandbox grant',
+    async () => {
+      await mkdir(path.join(root, 'star*'));
+      expect(errorCode(await call(client, 'audit_repository', { path: 'star*' }))).toBe(
+        'INVALID_PATH',
+      );
+    },
+  );
 
   it('rejects inputs that do not match the schema', async () => {
     const bad = await call(client, 'audit_repository', { path: 'node', max_findings: 0 });
@@ -273,7 +277,10 @@ describe('hostile input', () => {
   it('returns file names with control and bidi characters as visible markers', async () => {
     const dir = path.join(root, 'ctl');
     await mkdir(path.join(dir, '.cursor/rules'), { recursive: true });
-    const name = `a${String.fromCodePoint(0x1b)}[31mred${String.fromCodePoint(0x202e)}gpj${String.fromCodePoint(0x9b)}.mdc`;
+    // Windows file names cannot contain C0 controls such as ESC; C1 controls and
+    // bidi overrides are allowed there and still covered.
+    const esc = process.platform === 'win32' ? '' : String.fromCodePoint(0x1b);
+    const name = `a${esc}[31mred${String.fromCodePoint(0x202e)}gpj${String.fromCodePoint(0x9b)}.mdc`;
     await writeFile(path.join(dir, '.cursor/rules', name), 'TODO\n');
     const result = await call(client, 'audit_agent_context', { path: 'ctl', max_findings: 100 });
     const files = (result.structuredContent as { files: Array<{ path: string }> }).files;

@@ -1,0 +1,7 @@
+# Check out text files with LF on every platform. The skill, the plugins, and
+# the MCP package ship committed files (SKILL.md frontmatter, bundles with a
+# shebang and a provenance header) that must be byte-identical to what CI tests
+# and what Linux and macOS users get, also for Windows users who clone the repo.
+* text=auto eol=lf
+
+*.png binary
