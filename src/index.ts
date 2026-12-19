@@ -11,6 +11,7 @@ import {
 import { commentOnPr } from './commentPr';
 import { auditAtRef } from './baseline';
 import { hasIssueAtOrAbove, isSeverity, runContextAudit } from './runDoctor';
+import { hardenGitEnvironment } from './gitSafety';
 import type { ContextAuditResult } from './runDoctor';
 import type { ScoreComparison } from './formatSummary';
 
@@ -37,6 +38,7 @@ function withContext(markdown: string, context: ContextAuditResult | undefined):
 }
 
 async function run(): Promise<void> {
+  hardenGitEnvironment();
   const repoPath = core.getInput('repo-path') || '.';
   const minScoreRaw = core.getInput('min-score') || '0';
   const output = core.getInput('output');

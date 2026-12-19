@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-19
+
+### Security
+
+- With `repo-path` set to a subdirectory and `baseline-ref` set, a pull request could run a command on the runner. A pull request cannot commit a `.git` directory, but it can commit the files of a bare repository (`HEAD`, `objects/`, `refs/`, `config`) at that path. git's discovery then used them as the repository, and the planted `config` ran a command: `core.sshCommand` of a promisor remote, when git fetched the missing baseline commit. Every git process the action starts, including the bundled engines', now runs with `safe.bareRepository=explicit`, `GIT_NO_LAZY_FETCH=1`, and `core.hooksPath=/dev/null`, appended to any `GIT_CONFIG_COUNT` settings the workflow already has. The planted directory makes the baseline audit fail instead. Repositories audited at the root (`repo-path: .`) were not affected, because discovery finds the checkout's own `.git` first.
+
 ### Changed
 
 - Move the bundled agent-readiness-kit from `daa257b` to `3c64acb` and rebuild the integration bundles. The engine's source is unchanged (documentation and development dependencies only), so audit results are the same; only the recorded engine commit changes.
