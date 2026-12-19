@@ -342,6 +342,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability, and
 
 [docs/ADOPTING.md](docs/ADOPTING.md) goes from a report-only run to merge-blocking checks, one input
 at a time.
+[docs/CASE-STUDY.md](docs/CASE-STUDY.md) records one release cycle: a security fix, consumer
+validation before each `v1` move, and what running the engines on real repositories found.
 
 ## Release checklist
 
