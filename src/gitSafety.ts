@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+
 /**
  * Settings for every git process the action starts, including those started by
  * the bundled engines, which inherit `process.env`.
@@ -37,4 +39,31 @@ export function hardenGitEnvironment(env: NodeJS.ProcessEnv = process.env): void
     count += 1;
   }
   env.GIT_CONFIG_COUNT = String(count);
+}
+
+/** `safe.bareRepository` exists from git 2.38; older versions ignore it. */
+const MINIMUM_GIT: readonly [number, number] = [2, 38];
+
+/** Whether `git --version` output names a git that honors `safe.bareRepository`. */
+export function supportsBareRepositoryGuard(versionOutput: string): boolean {
+  const match = /git version (\d+)\.(\d+)/.exec(versionOutput);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > MINIMUM_GIT[0] || (major === MINIMUM_GIT[0] && minor >= MINIMUM_GIT[1]);
+}
+
+/**
+ * The installed git's version, or null when git cannot run. `git --version`
+ * does not look for a repository, so it reads no repository config.
+ */
+export function gitVersionOutput(): string | null {
+  try {
+    return execFileSync('git', ['--version'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
 }

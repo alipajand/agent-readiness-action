@@ -254,7 +254,8 @@ fully trust. Both engines are bundled from pinned submodules
   [agent-readiness-kit](https://github.com/alipajand/agent-readiness-kit).
 - **No repository configuration runs.** Every git process runs with
   `safe.bareRepository=explicit` and no hooks. A pull request that commits the files of a bare
-  repository under `repo-path` cannot get git to use it and run its config.
+  repository under `repo-path` cannot get git to use it and run its config. This needs git 2.38 or
+  later, which GitHub-hosted runners have; on an older git, `baseline-ref` fails instead of running.
 - **Contained writes.** The Markdown report must resolve inside `repo-path` and is never
   written through a symlink. The audit does not write score history into the repository.
 - **Log and comment safety.** Audit details are logged with workflow commands paused, so a

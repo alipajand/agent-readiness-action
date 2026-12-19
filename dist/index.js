@@ -58110,79 +58110,8 @@ async function commentOnPr(options) {
 
 ;// external "node:os"
 
-;// ./src/baseline.ts
-
-
-
-
-
-class baseline_BaselineError extends Error {
-    constructor(message) {
-        super(message);
-        this.name = 'BaselineError';
-    }
-}
-function git(args, cwd) {
-    return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', args, {
-        cwd,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
-}
-/** A ref such as `--output=x` must never reach git as an option. */
-function assertSafeRef(ref) {
-    if (!ref.trim() || ref.startsWith('-') || /[\u0000-\u001f\u007f]/.test(ref)) {
-        throw new baseline_BaselineError(`baseline-ref must be a git ref, got "${ref}"`);
-    }
-}
-/**
- * Audit `repoPath` as it was at `ref` and return the score. The audit runs in
- * a temporary detached worktree, so the checkout used by the rest of the job
- * is never modified, and the worktree is removed afterwards.
- */
-async function auditAtRef(repoPath, ref, tempRoot = __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_tmpdir__()) {
-    assertSafeRef(ref);
-    const absRepo = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(repoPath);
-    let top;
-    try {
-        top = git(['rev-parse', '--show-toplevel'], absRepo);
-    }
-    catch {
-        throw new baseline_BaselineError(`${absRepo} is not inside a git checkout; baseline-ref needs one.`);
-    }
-    try {
-        git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], top);
-    }
-    catch {
-        throw new baseline_BaselineError(`baseline-ref "${ref}" is not available in this checkout. Fetch it first, for example with actions/checkout and fetch-depth: 0.`);
-    }
-    const dir = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_mkdtempSync__(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(tempRoot, 'agent-readiness-baseline-'));
-    const worktree = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(dir, 'tree');
-    try {
-        git(['worktree', 'add', '--detach', worktree, ref], top);
-        const { result } = await runArk({
-            repoPath: __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(worktree, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_relative__(top, absRepo)),
-        });
-        return result.score;
-    }
-    finally {
-        try {
-            git(['worktree', 'remove', '--force', worktree], top);
-        }
-        catch {
-            // Fall through to deleting the directory and pruning the reference.
-        }
-        __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_rmSync__(dir, { recursive: true, force: true });
-        try {
-            git(['worktree', 'prune'], top);
-        }
-        catch {
-            // Nothing left to clean up.
-        }
-    }
-}
-
 ;// ./src/gitSafety.ts
+
 /**
  * Settings for every git process the action starts, including those started by
  * the bundled engines, which inherit `process.env`.
@@ -58221,6 +58150,111 @@ function hardenGitEnvironment(env = process.env) {
         count += 1;
     }
     env.GIT_CONFIG_COUNT = String(count);
+}
+/** `safe.bareRepository` exists from git 2.38; older versions ignore it. */
+const MINIMUM_GIT = [2, 38];
+/** Whether `git --version` output names a git that honors `safe.bareRepository`. */
+function supportsBareRepositoryGuard(versionOutput) {
+    const match = /git version (\d+)\.(\d+)/.exec(versionOutput);
+    if (!match)
+        return false;
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    return major > MINIMUM_GIT[0] || (major === MINIMUM_GIT[0] && minor >= MINIMUM_GIT[1]);
+}
+/**
+ * The installed git's version, or null when git cannot run. `git --version`
+ * does not look for a repository, so it reads no repository config.
+ */
+function gitVersionOutput() {
+    try {
+        return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', ['--version'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        });
+    }
+    catch {
+        return null;
+    }
+}
+
+;// ./src/baseline.ts
+
+
+
+
+
+
+class baseline_BaselineError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'BaselineError';
+    }
+}
+function git(args, cwd) {
+    return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', args, {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+}
+/** A ref such as `--output=x` must never reach git as an option. */
+function assertSafeRef(ref) {
+    if (!ref.trim() || ref.startsWith('-') || /[\u0000-\u001f\u007f]/.test(ref)) {
+        throw new baseline_BaselineError(`baseline-ref must be a git ref, got "${ref}"`);
+    }
+}
+/**
+ * Audit `repoPath` as it was at `ref` and return the score. The audit runs in
+ * a temporary detached worktree, so the checkout used by the rest of the job
+ * is never modified, and the worktree is removed afterwards.
+ */
+async function auditAtRef(repoPath, ref, tempRoot = __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_tmpdir__()) {
+    assertSafeRef(ref);
+    const version = gitVersionOutput();
+    if (version !== null && !supportsBareRepositoryGuard(version)) {
+        // Without safe.bareRepository, a pull request could plant a repository under
+        // repo-path whose config git would read, so the baseline audit does not run.
+        throw new baseline_BaselineError(`baseline-ref needs git 2.38 or later to keep a pull request's files from configuring git; this runner has ${version.trim()}.`);
+    }
+    const absRepo = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(repoPath);
+    let top;
+    try {
+        top = git(['rev-parse', '--show-toplevel'], absRepo);
+    }
+    catch {
+        throw new baseline_BaselineError(`${absRepo} is not inside a git checkout; baseline-ref needs one.`);
+    }
+    try {
+        git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], top);
+    }
+    catch {
+        throw new baseline_BaselineError(`baseline-ref "${ref}" is not available in this checkout. Fetch it first, for example with actions/checkout and fetch-depth: 0.`);
+    }
+    const dir = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_mkdtempSync__(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(tempRoot, 'agent-readiness-baseline-'));
+    const worktree = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(dir, 'tree');
+    try {
+        git(['worktree', 'add', '--detach', worktree, ref], top);
+        const { result } = await runArk({
+            repoPath: __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(worktree, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_relative__(top, absRepo)),
+        });
+        return result.score;
+    }
+    finally {
+        try {
+            git(['worktree', 'remove', '--force', worktree], top);
+        }
+        catch {
+            // Fall through to deleting the directory and pruning the reference.
+        }
+        __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_rmSync__(dir, { recursive: true, force: true });
+        try {
+            git(['worktree', 'prune'], top);
+        }
+        catch {
+            // Nothing left to clean up.
+        }
+    }
 }
 
 ;// ./src/index.ts

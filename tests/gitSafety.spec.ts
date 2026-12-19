@@ -4,7 +4,11 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { hardenGitEnvironment } from '../src/gitSafety';
+import {
+  gitVersionOutput,
+  hardenGitEnvironment,
+  supportsBareRepositoryGuard,
+} from '../src/gitSafety';
 import { auditAtRef } from '../src/baseline';
 
 function git(args: string[], cwd: string): string {
@@ -93,5 +97,20 @@ describe('a bare repository planted under repo-path', () => {
     hardenGitEnvironment(process.env);
     await expect(auditAtRef(planted, base, root)).rejects.toThrow();
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('supportsBareRepositoryGuard', () => {
+  it('accepts git 2.38 and later and rejects older or unknown versions', () => {
+    expect(supportsBareRepositoryGuard('git version 2.38.0\n')).toBe(true);
+    expect(supportsBareRepositoryGuard('git version 2.54.1 (Apple Git-150)')).toBe(true);
+    expect(supportsBareRepositoryGuard('git version 3.0.0')).toBe(true);
+    expect(supportsBareRepositoryGuard('git version 2.37.9')).toBe(false);
+    expect(supportsBareRepositoryGuard('git version 1.99.0')).toBe(false);
+    expect(supportsBareRepositoryGuard('something else')).toBe(false);
+  });
+
+  it('reads the installed git version', () => {
+    expect(gitVersionOutput()).toMatch(/^git version \d+\.\d+/);
   });
 });
