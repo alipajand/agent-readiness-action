@@ -86,7 +86,7 @@ describe('pullRequestRefs', () => {
   it('returns null for other events, missing payloads, and values that are not SHAs', () => {
     const file = eventFile({ pull_request: { base: { sha: A }, head: { sha: B } } });
     expect(pullRequestRefs('push', file)).toBeNull();
-    expect(pullRequestRefs('pull_request', undefined)).toBeNull();
+    expect(pullRequestRefs('pull_request', '')).toBeNull();
     expect(pullRequestRefs('pull_request', join(tmpdir(), 'no-such-event.json'))).toBeNull();
     const option = eventFile({
       pull_request: { base: { sha: '--output=/tmp/x' }, head: { sha: B } },
