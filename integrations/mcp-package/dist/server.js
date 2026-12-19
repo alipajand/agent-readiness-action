@@ -22688,7 +22688,7 @@ function unsupportedNode(version = process.versions.node) {
 
 ;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.4';
+const TOOL_VERSION = '0.1.5';
 
 ;// external "node:util"
 

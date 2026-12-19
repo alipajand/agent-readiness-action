@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
+### Changed
+
+- The bundled engines move to 1.2.0 (agent-readiness-kit `d7c8ee3`, agent-context-doctor `da51cbd`, agent-pr-reviewer-lite `90a7c3c`). Each fixes false positives measured on public repositories. **Scores, context findings, and pull request risk can change**:
+  - Readiness: architecture, navigability, and documentation recognise common layouts (root `ARCHITECTURE.md`, decision records, `packages/*` workspaces, Go `cmd/`, `docs/` pages), so scores generally go up. Type-generating scripts such as `types:generate` no longer count as a typecheck command, and commands that actually type-check (`tsc --noEmit`, `mypy`, `pyright`, `svelte-check`) do. Paths in findings use `/` on Windows. The readiness JSON gains `points` and `maxPoints`; `score` is unchanged and still capped at 100.
+  - Context: precision on a 15-repository corpus goes from 17.9% to 52.0%. Medium and low deductions are capped at 30 per category (high is never capped), mirrored instruction files report shared findings once, prohibitions written as single-line items under a Never/Don't/Avoid heading, a ❌-style marker, or a `Never:` label are no longer reported as risky, and `make` targets are checked per directory. Text piped or written into a shell, and downloads run through `eval`, `source`, or `sh -c`, are newly reported at high.
+  - Pull request risk: auth, billing, and security findings match words in file names (`oauth-client.service.ts`, `SignIn.tsx`), and words that name something else (a calendar `subscription`, meal `plans`) are no longer reported.
+
 ## [1.3.1] - 2026-12-19
 
 ### Changed

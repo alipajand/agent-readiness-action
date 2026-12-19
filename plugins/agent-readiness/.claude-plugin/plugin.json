@@ -1,7 +1,7 @@
 {
   "name": "agent-readiness",
   "displayName": "Agent Readiness",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Score a repository's readiness for AI coding agents and check AGENTS.md, CLAUDE.md, Cursor rules, and MCP config for quality and safety problems. Deterministic, read-only, offline; no LLM scoring.",
   "author": {
     "name": "Ali Pajand",
