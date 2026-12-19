@@ -21209,7 +21209,7 @@ const ENGINE_PROVENANCE = {
 
 ;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.2';
+const TOOL_VERSION = '0.1.3';
 
 ;// ./integrations/src/runtime/audit.ts
 

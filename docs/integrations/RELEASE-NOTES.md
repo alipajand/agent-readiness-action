@@ -3,6 +3,39 @@
 The skill, the Claude Code and Cursor plugin, and the MCP server are released together under
 `integrations-v<version>` tags. Those tags are independent of the GitHub Action's `v` tags.
 
+## 0.1.3 (2026-12-19)
+
+Tag `integrations-v0.1.3`. Not yet on npm or in the MCP Registry: publishing
+`@alipajand/agent-readiness-mcp@0.1.3` and its registry entry is an owner step (§ 4 of
+`docs/RELEASE-CHECKLIST.md`). Until then, `@alipajand/agent-readiness-mcp@0.1.2` stays the published
+version.
+
+Every integration now bundles the 1.1.0 engines (agent-readiness-kit `4fd5ef8`, agent-context-doctor
+`ef0616d`), the same ones as agent-readiness-action v1.3.0.
+
+### Changed
+
+- **Readiness scores can change.** agent-readiness-kit 1.1.0 scores ecosystem signals on each
+  detected ecosystem's own files (Python, Go, Rust, and polyglot repositories), reads commands from
+  Makefiles, justfiles, Taskfiles, tox, and nox, and matches fixed root file names with their exact
+  case on every platform. Reports name the engine `@alipajand/agent-readiness-kit`, its npm name.
+- **Context findings can change.** agent-context-doctor 1.1.0 masks configured MCP credentials and
+  credentials in issue ids in more cases, and no longer reports instructions that rule themselves out
+  ("Skipping tests is not allowed"). It masks issue ids itself, so `context.result.redactions` (ids
+  the runtime still had to change) is `0` with this engine.
+
+### Tests
+
+- The skill bundle's provenance line accepts the scoped engine names.
+- The adversarial test checks that the credential in an issue id is masked by the engine, and that
+  the runtime's second pass found nothing left.
+
+### Not tested
+
+The manual client checks in § 3 (Claude Code plugin, skill, marketplace, MCP host, Cursor) were not
+re-run for this version: the plugin, skill, and MCP server code are unchanged apart from the bundled
+engines and the version. Windows is not tested.
+
 ## 0.1.2 (2026-10-13)
 
 Tag `integrations-v0.1.2` (merge commit `8608f7e`); [GitHub release](https://github.com/alipajand/agent-readiness-action/releases/tag/integrations-v0.1.2). The MCP package is on npm
