@@ -87,6 +87,30 @@ inputs:
       (low, medium, or high). Requires context-audit.
     default: ''
     required: false
+  pr-risk:
+    description: >
+      On pull_request and pull_request_target events, also flag the changed
+      files that need human review with the bundled agent-pr-reviewer-lite,
+      and add them to the log, summary, PR comment, and annotations. The diff
+      is the pull request's base...head, and agent-pr-reviewer-lite.config.json
+      and CODEOWNERS are read from the base commit, so a pull request cannot
+      change its own review. Needs both commits in the checkout
+      (actions/checkout with fetch-depth: 0). Skipped on other events.
+    default: 'false'
+    required: false
+  pr-risk-fail-on:
+    description: >
+      Fail when the pull request's overall risk is at or above this level
+      (low, medium, or high). Leave empty to report without failing. The
+      config's failOn is not used. Requires pr-risk.
+    default: ''
+    required: false
+  pr-risk-annotations:
+    description: >
+      Annotate each changed file that needs review (high risk as warnings,
+      lower as notices; the first 20). Requires pr-risk.
+    default: 'true'
+    required: false
 
 outputs:
   score:
@@ -109,6 +133,12 @@ outputs:
     description: agent-context-doctor grade (excellent, good, needs-work, risky).
   context-issue-count:
     description: Number of agent-context-doctor issues, when context-audit is true.
+  pr-risk:
+    description: >
+      Overall pull request risk (low, medium, or high), when pr-risk is true
+      and the event is a pull request.
+  pr-risk-finding-count:
+    description: Number of agent-pr-reviewer-lite findings, when pr-risk ran.
 
 runs:
   using: node24

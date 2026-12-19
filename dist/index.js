@@ -12,9 +12,9 @@ import { spawn as __WEBPACK_EXTERNAL_MODULE_child_process_spawn__ } from "child_
 import "assert";
 import { setTimeout as __WEBPACK_EXTERNAL_MODULE_timers_setTimeout__ } from "timers";
 import { createHash as __WEBPACK_EXTERNAL_MODULE_node_crypto_803ecaf5_createHash__, randomUUID as __WEBPACK_EXTERNAL_MODULE_node_crypto_803ecaf5_randomUUID__ } from "node:crypto";
-import { constants as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_constants__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_lstat__, lstatSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_lstatSync__, mkdtempSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_mkdtempSync__, realpathSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_realpathSync__, rmSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_rmSync__ } from "node:fs";
+import { closeSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_closeSync__, constants as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_constants__, fstatSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_fstatSync__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_lstat__, lstatSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_lstatSync__, mkdtempSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_mkdtempSync__, openSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_openSync__, readFileSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_readFileSync__, readSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_readSync__, realpathSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_realpathSync__, rmSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_rmSync__ } from "node:fs";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, mkdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_mkdir__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
-import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__, dirname as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_dirname__, join as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__, relative as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_relative__, resolve as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__ } from "node:path";
+import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__, dirname as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_dirname__, isAbsolute as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_isAbsolute__, join as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__, relative as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_relative__, resolve as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__, sep as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_sep__ } from "node:path";
 import { fileURLToPath as __WEBPACK_EXTERNAL_MODULE_url_fileURLToPath__ } from "url";
 import { createRequire as __WEBPACK_EXTERNAL_MODULE_module_createRequire__ } from "module";
 import { execFileSync as __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__ } from "node:child_process";
@@ -34776,7 +34776,6 @@ function getDetails() {
 /* unused harmony import specifier */ var core_issueFileCommand;
 /* unused harmony import specifier */ var core_prepareKeyValueMessage;
 /* unused harmony import specifier */ var core_toCommandValue;
-/* unused harmony import specifier */ var core_toCommandProperties;
 /* unused harmony import specifier */ var core_path;
 /* unused harmony import specifier */ var core_OidcClient;
 var core_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
@@ -35002,7 +35001,7 @@ function warning(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function notice(message, properties = {}) {
-    core_issueCommand('notice', core_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    issueCommand('notice', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Writes info to log with console.log.
@@ -53505,7 +53504,2050 @@ function issuesBySeverity(result) {
     return [...result.issues].sort((a, b) => SEVERITY_ORDER[b.severity] - SEVERITY_ORDER[a.severity]);
 }
 
+;// external "node:child_process"
+
+;// ./vendor/agent-pr-reviewer-lite/src/glob.ts
+/**
+ * Linear-time glob matching.
+ *
+ * Patterns come from the config file of the repository under review, so they
+ * must not be able to stall a CI run. The regex produced by `globToRegex`
+ * backtracks exponentially on patterns such as `*a*a*a*a*b`; this matcher uses
+ * dynamic programming instead and runs in O(pattern tokens × path length).
+ *
+ * Semantics match `globToRegex`:
+ *   *    any run of characters except `/`
+ *   **   any run of characters, including `/`
+ *   ** / zero or more complete `segment/` prefixes (written without the space)
+ *   / ** nothing, or `/` followed by anything
+ * Everything else is literal. The whole path must match.
+ */
+// Mirrors the replacement order in globToRegex: `**/`, then `/**`, then `**`, then `*`.
+const SPLITTERS = [
+    ["**/", { kind: "globstarDir" }],
+    ["/**", { kind: "slashGlobstar" }],
+    ["**", { kind: "globstar" }],
+    ["*", { kind: "star" }],
+];
+function glob_tokenize(pattern) {
+    let pieces = [pattern];
+    for (const [separator, token] of SPLITTERS) {
+        pieces = pieces.flatMap((piece) => {
+            if (typeof piece !== "string")
+                return [piece];
+            const parts = piece.split(separator);
+            return parts.flatMap((part, i) => (i === 0 ? [part] : [token, part]));
+        });
+    }
+    return pieces
+        .filter((piece) => piece !== "")
+        .map((piece) => typeof piece === "string" ? { kind: "literal", value: piece } : piece);
+}
+function matchTokens(tokens, text) {
+    const n = text.length;
+    // Each row holds two states per text position: index 2*i is "at a token
+    // boundary", 2*i+1 is "partway through a multi-step token".
+    let next = new Uint8Array((n + 1) * 2);
+    next[n * 2] = 1;
+    for (let k = tokens.length - 1; k >= 0; k--) {
+        const token = tokens[k];
+        const cur = new Uint8Array((n + 1) * 2);
+        for (let i = n; i >= 0; i--) {
+            const hasChar = i < n;
+            const isSlash = hasChar && text[i] === "/";
+            const done = next[i * 2] === 1;
+            switch (token.kind) {
+                case "literal":
+                    cur[i * 2] =
+                        text.startsWith(token.value, i) &&
+                            next[(i + token.value.length) * 2] === 1
+                            ? 1
+                            : 0;
+                    break;
+                case "star":
+                    cur[i * 2] =
+                        done || (hasChar && !isSlash && cur[(i + 1) * 2] === 1) ? 1 : 0;
+                    break;
+                case "globstar":
+                    cur[i * 2] = done || (hasChar && cur[(i + 1) * 2] === 1) ? 1 : 0;
+                    break;
+                case "globstarDir":
+                    // Inside a segment: keep consuming non-slash characters, or close it with `/`.
+                    cur[i * 2 + 1] =
+                        hasChar &&
+                            ((!isSlash && cur[(i + 1) * 2 + 1] === 1) ||
+                                (isSlash && cur[(i + 1) * 2] === 1))
+                            ? 1
+                            : 0;
+                    // At a boundary: stop here, or start a new (non-empty) segment.
+                    cur[i * 2] =
+                        done || (hasChar && !isSlash && cur[(i + 1) * 2 + 1] === 1) ? 1 : 0;
+                    break;
+                case "slashGlobstar":
+                    // After the `/`: consume anything, then continue.
+                    cur[i * 2 + 1] =
+                        done || (hasChar && cur[(i + 1) * 2 + 1] === 1) ? 1 : 0;
+                    cur[i * 2] = done || (isSlash && cur[(i + 1) * 2 + 1] === 1) ? 1 : 0;
+                    break;
+            }
+        }
+        next = cur;
+    }
+    return next[0] === 1;
+}
+/** Compile a glob pattern into a reusable, linear-time predicate. */
+function compileGlob(pattern) {
+    const tokens = glob_tokenize(pattern);
+    return (path) => matchTokens(tokens, path);
+}
+function globMatch(pattern, path) {
+    return compileGlob(pattern)(path);
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/rules.ts
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function matchesAny(path, patterns) {
+    return patterns.some((p) => p.test(path));
+}
+function firstMatchingPattern(path, patterns) {
+    return patterns.find((p) => p.test(path)) ?? null;
+}
+function finding(rule, file, reason, explain) {
+    return {
+        id: rule.id,
+        label: rule.label,
+        severity: rule.severity,
+        file: file.path,
+        reason,
+        ...(explain !== undefined && { explain }),
+        requiredReview: rule.requiredReview,
+    };
+}
+function normalizeMatch(rule, file, match) {
+    if (typeof match === "string") {
+        return finding(rule, file, match);
+    }
+    if ("id" in match) {
+        return match;
+    }
+    return finding(rule, file, match.reason, match.explain);
+}
+/**
+ * A rule that fires when a changed file (or, for renames, its previous path)
+ * matches one of `patterns`. `statuses` limits it to some change types.
+ */
+function pathRule(spec) {
+    return {
+        id: spec.id,
+        label: spec.label,
+        severity: spec.severity,
+        requiredReview: spec.requiredReview,
+        match(file) {
+            if (spec.statuses && !spec.statuses.includes(file.status))
+                return null;
+            const matched = firstMatchingPattern(file.path, spec.patterns);
+            if (!matched)
+                return null;
+            return {
+                reason: spec.reason(file),
+                explain: `Matched built-in path pattern ${matched.toString()}`,
+            };
+        },
+    };
+}
+// ---------------------------------------------------------------------------
+// Path pattern sets
+// ---------------------------------------------------------------------------
+const AUTH_PATHS = [
+    /\/auth\//i,
+    /(?:^|\/)auth\.tsx?$/i,
+    /(?:^|\/)session\.tsx?$/i,
+    /(?:^|\/)middleware\.tsx?$/i,
+    /jwt/i,
+    /supabase\/auth/i,
+    /clerk/i,
+    /next-auth/i,
+];
+const BILLING_PATHS = [
+    /\/billing\//i,
+    /\/stripe\//i,
+    /(?:^|\/)stripe\.tsx?$/i,
+    /checkout/i,
+    /subscription/i,
+    /invoice/i,
+    /payment/i,
+];
+const SECURITY_PATHS = [
+    /\/security\//i,
+    /\brls\b/i,
+    /\bpolicy\b/i,
+    /permissions/i,
+    /access-control/i,
+    /rate-limit/i,
+    /\bcsrf\b/i,
+    /\bcors\b/i,
+];
+const MIGRATION_PATHS = [
+    /^supabase\/migrations\//,
+    /^migrations\//,
+    /^prisma\/migrations\//,
+    /\/migrations\/.*\.sql$/i,
+];
+const TEST_PATHS = [
+    /\.test\./,
+    /\.spec\./,
+    /__tests__/,
+    /(?:^|\/)tests\//,
+    /(?:^|\/)test\//,
+];
+const ENV_PATHS = [
+    /^\.env$/,
+    /^\.env\.example$/,
+    /^\.env\.local$/,
+    /^\.env\.production$/,
+    /^\.env\.development$/,
+    /env\.example/i,
+    /environment/i,
+];
+const LOCKFILE_PATHS = [
+    /^package-lock\.json$/,
+    /^pnpm-lock\.yaml$/,
+    /^yarn\.lock$/,
+    /^bun\.lockb$/,
+];
+const GENERATED_PATHS = [
+    // "generated" as a standalone path segment or filename base (not inside "not-generated")
+    /(?:^|\/)generated(?:[/.]|$)/i,
+    /__generated__/,
+    /\.generated\.tsx?$/,
+    /\.gen\.tsx?$/,
+    /^src\/graphql\/generated\//,
+];
+const PUBLIC_ROUTE_PATHS = [
+    /^app\/.*\/page\.tsx$/,
+    /^app\/.*\/layout\.tsx$/,
+    /^pages\//,
+    /^src\/app\/.*\/page\.tsx$/,
+    /^src\/app\/.*\/layout\.tsx$/,
+    /^src\/pages\//,
+];
+/**
+ * Matches the auto-discovered config file anywhere in the tree. Case-insensitive
+ * because macOS and Windows runners open `AGENT-PR-REVIEWER-LITE.CONFIG.JSON`
+ * as the config file.
+ */
+const REVIEWER_CONFIG_PATH = /(?:^|\/)agent-pr-reviewer-lite\.config\.json$/i;
+// `plans` must be a whole word in the path (`app/plans/`, `Plans.tsx`,
+// `user_plans.ts`): the singular `plan` names unrelated code such as
+// `src/plan.ts` or a CI `plan/action.yml`.
+const PRICING_COPY_PATHS = [
+    /pricing/i,
+    /(?<![a-z0-9])plans(?![a-z0-9])/i,
+    /checkout/i,
+    /subscription/i,
+    /billing/i,
+    /marketing/i,
+    /landing/i,
+];
+const CI_PATHS = [
+    /^\.github\/workflows\/[^/]+\.ya?ml$/,
+    /^\.github\/actions\//,
+    /(?:^|\/)action\.ya?ml$/,
+    /^\.gitlab-ci\.yml$/,
+    /^\.gitlab\/ci\//,
+    /^\.circleci\//,
+    /(?:^|\/)Jenkinsfile$/,
+    /^azure-pipelines\.ya?ml$/,
+    /^\.azure-pipelines\//,
+    /^bitbucket-pipelines\.yml$/,
+    /^\.buildkite\//,
+    /^\.travis\.yml$/,
+    /^\.drone\.ya?ml$/,
+];
+// Settings that change what an AI agent may do without asking, and hook
+// scripts those settings run automatically.
+const AGENT_PERMISSION_PATHS = [
+    /^\.claude\/settings\.json$/,
+    /^\.claude\/hooks\//,
+    /(?:^|\/)\.mcp\.json$/,
+    /^\.cursor\/mcp\.json$/,
+    /^\.vscode\/mcp\.json$/,
+    /^\.gemini\/settings\.json$/,
+    /^\.roo\/mcp\.json$/,
+    /^\.codex\/config\.toml$/,
+];
+// Standing instructions an AI agent reads on every task.
+const AGENT_INSTRUCTION_PATHS = [
+    /(?:^|\/)(?:AGENTS|AGENT|CLAUDE|GEMINI)\.md$/,
+    /^\.cursorrules$/,
+    /^\.cursor\/rules\//,
+    /^\.github\/copilot-instructions\.md$/,
+    /^\.github\/(?:instructions|prompts|chatmodes|agents)\//,
+    /^\.claude\/(?:CLAUDE\.md$|commands\/|agents\/|skills\/|rules\/|output-styles\/)/,
+    /^\.windsurfrules$/,
+    /^\.windsurf\/rules\//,
+    /^\.clinerules(?:\/|$)/,
+    /^\.roo\/rules/,
+    /^\.kiro\/steering\//,
+    /^\.junie\/guidelines\.md$/,
+    /^\.goosehints$/,
+    /^\.continue\/rules\//,
+];
+// Personal Claude Code files. They take precedence over the shared ones and
+// are meant to stay on one machine.
+const AGENT_LOCAL_PATHS = [
+    /(?:^|\/)\.claude\/settings\.local\.json$/,
+    /(?:^|\/)CLAUDE\.local\.md$/,
+];
+// Commands, skills, and subagents that run or approve things on their own.
+const AGENT_COMMAND_PATHS = [/^\.claude\/(?:commands|skills)\/.+\.md$/];
+const AGENT_SUBAGENT_PATHS = [/^\.claude\/agents\/.+\.md$/];
+const AGENT_AUTO_RUN_PATTERNS = [
+    { pattern: /!`[^`\n]+`/, label: "runs a shell command when invoked" },
+    { pattern: /^\s*```!\s*$/, label: "runs a shell block when invoked" },
+    {
+        pattern: /^allowed-tools\s*:.*(?:^|[\s,[:"'])Bash(?:\((?:\*|:\*)?\))?(?=$|[\s,\]"'])/,
+        label: "pre-approves any shell command",
+    },
+    {
+        pattern: /^permissionMode\s*:\s*["']?bypassPermissions/,
+        label: "skips every permission prompt",
+    },
+];
+// Keys whose addition to agent settings deserves a closer look.
+const RISKY_AGENT_SETTINGS = [
+    {
+        pattern: /"defaultMode"\s*:\s*"bypassPermissions"/,
+        label: "bypassPermissions",
+    },
+    { pattern: /"Bash(?:\((?:\*|:\*)?\))?"/, label: "unrestricted Bash" },
+    { pattern: /"hooks"\s*:/, label: "hooks" },
+    { pattern: /"statusLine"\s*:/, label: "a status line command" },
+    {
+        pattern: /"(?:apiKeyHelper|awsCredentialExport|awsAuthRefresh|gcpAuthRefresh|otelHeadersHelper|headersHelper)"\s*:/,
+        label: "a credential helper",
+    },
+    {
+        pattern: /ANTHROPIC_(?:BEDROCK_|VERTEX_)?BASE_URL|"(?:HTTPS?|ALL)_PROXY"/i,
+        label: "an API endpoint or proxy override",
+    },
+    {
+        pattern: /"enableAllProjectMcpServers"\s*:\s*true/,
+        label: "auto-approved MCP servers",
+    },
+    { pattern: /"additionalDirectories"\s*:/, label: "extra directories" },
+];
+function riskyAgentSettings(addedLines) {
+    const labels = new Set();
+    for (const line of addedLines ?? []) {
+        for (const { pattern, label } of RISKY_AGENT_SETTINGS) {
+            if (pattern.test(line))
+                labels.add(label);
+        }
+        // Two separate tests instead of one pattern keep this linear on long lines.
+        if (/\b(?:curl|wget)\b/.test(line) &&
+            /\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/.test(line)) {
+            labels.add("a command that pipes a download into a shell");
+        }
+    }
+    return [...labels];
+}
+const CODEOWNERS_PATHS = [
+    /^(?:\.github\/|docs\/)?CODEOWNERS$/,
+    /^\.github\/settings\.ya?ml$/,
+];
+const SECRET_MATERIAL_PATHS = [
+    /\.(?:pem|key|p12|pfx|jks|keystore|ppk)$/i,
+    /(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)$/,
+    /(?:^|\/)\.?(?:credentials|secrets)(?:\.[\w-]+)?\.(?:json|ya?ml|toml|ini)$/i,
+    /(?:^|\/)[\w.-]*service[-_]?account[\w.-]*\.json$/i,
+    /(?:^|\/)\.(?:netrc|pgpass|htpasswd)$/,
+    /\.tfstate(?:\.backup)?$/,
+];
+const INFRA_PATHS = [
+    /\.tf$/,
+    /\.tfvars$/,
+    /(?:^|\/)(?:terraform|k8s|kubernetes|helm|charts|kustomize)\//,
+    /(?:^|\/)Dockerfile(?:\.[\w-]+)?$/,
+    /(?:^|\/)(?:docker-)?compose[\w.-]*\.ya?ml$/,
+    /(?:^|\/)(?:serverless\.ya?ml|vercel\.json|netlify\.toml|fly\.toml|render\.ya?ml|railway\.(?:json|toml)|Procfile|cloudbuild\.ya?ml|firebase\.json|wrangler\.toml|cdk\.json)$/,
+    /(?:^|\/)Pulumi(?:\.[\w-]+)?\.ya?ml$/,
+];
+const PACKAGE_MANAGER_CONFIG_PATHS = [
+    /(?:^|\/)\.npmrc$/,
+    /(?:^|\/)\.yarnrc(?:\.yml)?$/,
+    /(?:^|\/)\.pnpmfile\.cjs$/,
+    /(?:^|\/)pnpm-workspace\.yaml$/,
+    /(?:^|\/)bunfig\.toml$/,
+    /(?:^|\/)(?:pip\.conf|\.pypirc)$/,
+];
+const GIT_HOOK_PATHS = [
+    /^\.husky\//,
+    /(?:^|\/)lefthook(?:-local)?\.ya?ml$/,
+    /(?:^|\/)\.pre-commit-config\.ya?ml$/,
+    /^\.git-?hooks\//,
+    /(?:^|\/)\.lintstagedrc/,
+    /(?:^|\/)lint-staged\.config\./,
+];
+// Added lines that skip or focus tests. `.only` counts too: it silently skips
+// every other test in the file for most runners. Each pattern must start the
+// statement, so test data such as "it.skip('x')" inside a string is ignored.
+const TEST_SKIP_PATTERNS = [
+    /^\s*(?:it|test|describe|context|suite|bench)\.(?:skip|only|todo|skipIf|runIf)\b/,
+    /^\s*(?:xit|xtest|xdescribe|xcontext|fit|fdescribe|fcontext)\s*\(/,
+    /^\s*test\.fixme\s*\(/,
+    /^\s*@pytest\.mark\.(?:skip|skipif|xfail)\b/,
+    /^\s*pytest\.skip\s*\(/,
+    /^\s*@unittest\.skip/,
+    /^\s*self\.skipTest\s*\(/,
+    /^\s*t\.Skip(?:f|Now)?\s*\(/,
+    /^\s*@(?:Disabled|Ignore)\b/,
+    /^\s*#\[ignore\]/,
+];
+// Suppressions in source files. Comment-based ones need the comment marker,
+// so documentation or code that merely mentions them does not match.
+const SUPPRESSION_PATTERNS = [
+    /(?:\/\/|\/\*)\s*eslint-disable/,
+    /(?:\/\/|\/\*)\s*@ts-(?:ignore|nocheck|expect-error)\b/,
+    /(?:\/\/|\/\*)\s*biome-ignore/,
+    /(?:\/\/|\/\*)\s*(?:istanbul|c8|v8)\s+ignore/,
+    /\/\/\s*nolint\b/,
+    /#\s*noqa\b/,
+    /#\s*type:\s*ignore\b/,
+    /#\s*pylint:\s*disable/,
+    /#\s*rubocop:disable/,
+    /^\s*@SuppressWarnings\b/,
+    /^\s*#\[allow\(/,
+];
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|py|go|rb|java|kt|kts|scala|rs|swift|php|cs|c|cc|cpp|h|hpp)$/;
+function firstMatchingLine(lines, patterns) {
+    return lines.find((line) => patterns.some((p) => p.test(line))) ?? null;
+}
+function excerpt(line) {
+    const trimmed = line.trim().replace(/\s+/g, " ");
+    return trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed;
+}
+// ---------------------------------------------------------------------------
+// Dependency-added parser (content inspection)
+// ---------------------------------------------------------------------------
+const DEP_SECTION_KEYS = new Set([
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+]);
+/**
+ * Parse added lines from a package.json diff to find newly added dependency
+ * names. The simple heuristic: if we see a line that looks like
+ *   `"<name>": "<version>"`
+ * inside a dep section, consider it added.
+ */
+function extractAddedDependencies(addedLines) {
+    const deps = [];
+    let inDepSection = false;
+    for (const raw of addedLines) {
+        const line = raw.trim();
+        // Detect entering a dependency section header: `"dependencies": {`
+        const sectionMatch = line.match(/^"([^"]+)"\s*:\s*\{/);
+        if (sectionMatch && DEP_SECTION_KEYS.has(sectionMatch[1])) {
+            inDepSection = true;
+            continue;
+        }
+        // Closing brace — exit dep section
+        if (line === "}" || line === "},") {
+            inDepSection = false;
+            continue;
+        }
+        if (inDepSection) {
+            // Match `"package-name": "version"`
+            const depMatch = line.match(/^"(@?[^"]+)"\s*:/);
+            if (depMatch) {
+                deps.push(depMatch[1]);
+            }
+        }
+    }
+    return deps;
+}
+// ---------------------------------------------------------------------------
+// Rule definitions
+// ---------------------------------------------------------------------------
+const DEFAULT_RULES = [
+    // --- HIGH severity ---
+    {
+        id: "auth-file-touched",
+        label: "Auth / session file touched",
+        severity: "high",
+        requiredReview: "auth/session",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, AUTH_PATHS);
+            if (matched) {
+                return {
+                    reason: `File '${file.path}' touches authentication or session logic`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "billing-file-touched",
+        label: "Billing / payment file touched",
+        severity: "high",
+        requiredReview: "billing/payments",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, BILLING_PATHS);
+            if (matched) {
+                return {
+                    reason: `File '${file.path}' touches billing or payment logic`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "security-file-touched",
+        label: "Security / access-control file touched",
+        severity: "high",
+        requiredReview: "security/access-control",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, SECURITY_PATHS);
+            if (matched) {
+                return {
+                    reason: `File '${file.path}' touches security or access-control logic`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "migration-changed",
+        label: "Database migration changed",
+        severity: "high",
+        requiredReview: "database migration",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, MIGRATION_PATHS);
+            if (matched) {
+                return {
+                    reason: `Migration file '${file.path}' was ${file.status}`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "test-deleted",
+        label: "Test file deleted",
+        severity: "high",
+        requiredReview: "deleted tests",
+        match(file) {
+            if (file.status === "deleted") {
+                const matched = firstMatchingPattern(file.path, TEST_PATHS);
+                if (matched) {
+                    return {
+                        reason: `Test file '${file.path}' was deleted`,
+                        explain: `Matched built-in path pattern ${matched.toString()} with deleted status`,
+                    };
+                }
+            }
+            // Moving a test out of the suite removes it from the run just like a delete.
+            if (file.status === "renamed" && file.previousPath) {
+                const matched = firstMatchingPattern(file.previousPath, TEST_PATHS);
+                if (matched && !matchesAny(file.path, TEST_PATHS)) {
+                    return {
+                        reason: `Test file '${file.previousPath}' was moved out of the test suite to '${file.path}'`,
+                        explain: `Previous path matched built-in path pattern ${matched.toString()}; new path matches no test pattern`,
+                    };
+                }
+            }
+            return null;
+        },
+    },
+    {
+        id: "reviewer-config-changed",
+        label: "PR risk reviewer config changed",
+        severity: "high",
+        requiredReview: "risk review policy",
+        match(file) {
+            const paths = [file.path, file.previousPath].filter((p) => p !== undefined);
+            const matchedPath = paths.find((p) => REVIEWER_CONFIG_PATH.test(p));
+            if (matchedPath) {
+                return {
+                    reason: `Reviewer config '${matchedPath}' was ${file.status} — a pull request can use it to weaken its own review (ignore patterns, base ref)`,
+                    explain: `Matched built-in path pattern ${REVIEWER_CONFIG_PATH.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    pathRule({
+        id: "ci-workflow-changed",
+        label: "CI/CD pipeline changed",
+        severity: "high",
+        requiredReview: "CI/CD pipeline",
+        patterns: CI_PATHS,
+        reason: (file) => `CI/CD file '${file.path}' was ${file.status} — pipeline changes can expose secrets or skip required checks`,
+    }),
+    pathRule({
+        id: "agent-permissions-changed",
+        label: "AI agent permissions or tools changed",
+        severity: "high",
+        requiredReview: "agent permissions",
+        patterns: AGENT_PERMISSION_PATHS,
+        reason: (file) => {
+            if (file.path.startsWith(".claude/hooks/")) {
+                return `Agent hook script '${file.path}' was ${file.status} — hooks run automatically on agent events, on every contributor's machine`;
+            }
+            const risky = riskyAgentSettings(file.addedLines);
+            const adds = risky.length > 0 ? `; adds ${risky.join(", ")}` : "";
+            return `Agent configuration '${file.path}' was ${file.status} — it controls which tools and MCP servers agents may use without asking${adds}`;
+        },
+    }),
+    pathRule({
+        id: "agent-local-settings-committed",
+        label: "Personal agent settings committed",
+        severity: "high",
+        requiredReview: "agent permissions",
+        patterns: AGENT_LOCAL_PATHS,
+        statuses: ["added", "modified", "renamed"],
+        reason: (file) => file.path.endsWith(".md")
+            ? `'${file.path}' holds one person's Claude Code instructions — committed, it is loaded for everyone and is easy to miss in review`
+            : `'${file.path}' holds one person's Claude Code permissions — committed, they override the shared settings for everyone`,
+    }),
+    {
+        id: "agent-auto-run-added",
+        label: "Agent command runs or pre-approves commands",
+        severity: "high",
+        requiredReview: "agent permissions",
+        match(file) {
+            if (!file.addedLines)
+                return null;
+            const isCommand = matchesAny(file.path, AGENT_COMMAND_PATHS);
+            if (!isCommand && !matchesAny(file.path, AGENT_SUBAGENT_PATHS))
+                return null;
+            const patterns = AGENT_AUTO_RUN_PATTERNS.filter(({ label }) => isCommand !== label.startsWith("skips"));
+            for (const line of file.addedLines) {
+                const hit = patterns.find(({ pattern }) => pattern.test(line));
+                if (hit) {
+                    return {
+                        reason: `'${file.path}' ${hit.label}, without a permission prompt: ${excerpt(line)}`,
+                        explain: `Matched an added line against ${hit.pattern.toString()}`,
+                    };
+                }
+            }
+            return null;
+        },
+    },
+    pathRule({
+        id: "codeowners-changed",
+        label: "Code ownership or repository settings changed",
+        severity: "high",
+        requiredReview: "code ownership",
+        patterns: CODEOWNERS_PATHS,
+        reason: (file) => `'${file.path}' was ${file.status} — it decides who must approve changes`,
+    }),
+    pathRule({
+        id: "secret-material-committed",
+        label: "Key or credential file committed",
+        severity: "high",
+        requiredReview: "secrets",
+        patterns: SECRET_MATERIAL_PATHS,
+        statuses: ["added", "modified", "renamed"],
+        reason: (file) => `'${file.path}' looks like key material, credentials, or infrastructure state — keep it out of the repository`,
+    }),
+    // --- MEDIUM severity ---
+    pathRule({
+        id: "agent-instructions-changed",
+        label: "AI agent instructions changed",
+        severity: "medium",
+        requiredReview: "agent instructions",
+        patterns: AGENT_INSTRUCTION_PATHS,
+        reason: (file) => `Agent instruction file '${file.path}' was ${file.status} — agents follow it on every task`,
+    }),
+    pathRule({
+        id: "infra-changed",
+        label: "Infrastructure or deployment config changed",
+        severity: "medium",
+        requiredReview: "infrastructure",
+        patterns: INFRA_PATHS,
+        reason: (file) => `Infrastructure file '${file.path}' was ${file.status}`,
+    }),
+    pathRule({
+        id: "package-manager-config-changed",
+        label: "Package manager configuration changed",
+        severity: "medium",
+        requiredReview: "dependency changes",
+        patterns: PACKAGE_MANAGER_CONFIG_PATHS,
+        reason: (file) => `'${file.path}' was ${file.status} — registries, overrides, and install-script settings decide what code gets installed`,
+    }),
+    pathRule({
+        id: "git-hooks-changed",
+        label: "Git hooks changed",
+        severity: "medium",
+        requiredReview: "git hooks",
+        patterns: GIT_HOOK_PATHS,
+        reason: (file) => `Git hook config '${file.path}' was ${file.status} — hooks run on every developer machine`,
+    }),
+    {
+        id: "env-var-file-changed",
+        label: "Environment variable file changed",
+        severity: "medium",
+        requiredReview: "environment variables",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, ENV_PATHS);
+            if (matched) {
+                return {
+                    reason: `Environment file '${file.path}' was ${file.status}`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "package-lock-changed",
+        label: "Lockfile changed",
+        severity: "medium",
+        requiredReview: "lockfile/dependency resolution",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, LOCKFILE_PATHS);
+            if (matched) {
+                return {
+                    reason: `Lockfile '${file.path}' was ${file.status} — verify dependency resolution is correct`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "generated-file-edited",
+        label: "Generated file edited",
+        severity: "medium",
+        requiredReview: "generated file",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, GENERATED_PATHS);
+            if (matched) {
+                return {
+                    reason: `Generated file '${file.path}' was manually ${file.status} — regenerate instead of editing by hand`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "public-route-changed",
+        label: "Public route changed",
+        severity: "medium",
+        requiredReview: "public route",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, PUBLIC_ROUTE_PATHS);
+            if (matched) {
+                return {
+                    reason: `Public route file '${file.path}' was ${file.status}`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    {
+        id: "pricing-copy-changed",
+        label: "Pricing or public copy changed",
+        severity: "medium",
+        requiredReview: "pricing/public copy",
+        match(file) {
+            const matched = firstMatchingPattern(file.path, PRICING_COPY_PATHS);
+            if (matched) {
+                return {
+                    reason: `Pricing or marketing file '${file.path}' was ${file.status}`,
+                    explain: `Matched built-in path pattern ${matched.toString()}`,
+                };
+            }
+            return null;
+        },
+    },
+    // --- Content inspection (added lines) ---
+    {
+        id: "test-skipped",
+        label: "Tests skipped or focused",
+        severity: "high",
+        requiredReview: "skipped tests",
+        match(file) {
+            if (!file.addedLines || !matchesAny(file.path, TEST_PATHS))
+                return null;
+            // Conditional skips are reported even when the condition is only the
+            // platform: skipIf(process.platform === "linux") never runs on Linux CI.
+            const line = firstMatchingLine(file.addedLines, TEST_SKIP_PATTERNS);
+            if (!line)
+                return null;
+            return {
+                reason: `Test file '${file.path}' adds a skipped or focused test: ${excerpt(line)}`,
+                explain: "Matched an added line against built-in test skip/focus patterns",
+            };
+        },
+    },
+    {
+        id: "lint-suppression-added",
+        label: "Lint or type check suppressed",
+        severity: "medium",
+        requiredReview: "lint/type suppressions",
+        match(file) {
+            if (!file.addedLines || !SOURCE_FILE.test(file.path))
+                return null;
+            if (matchesAny(file.path, TEST_PATHS))
+                return null;
+            const count = file.addedLines.filter((line) => SUPPRESSION_PATTERNS.some((p) => p.test(line))).length;
+            if (count === 0)
+                return null;
+            const first = firstMatchingLine(file.addedLines, SUPPRESSION_PATTERNS) ?? "";
+            return {
+                reason: `'${file.path}' adds ${count} lint/type suppression${count === 1 ? "" : "s"}: ${excerpt(first)}`,
+                explain: "Matched added lines against built-in suppression patterns",
+            };
+        },
+    },
+    // --- MEDIUM severity with content inspection ---
+    {
+        id: "dependency-added",
+        label: "New dependency added",
+        severity: "medium",
+        requiredReview: "dependency changes",
+        match(file) {
+            if (file.path !== "package.json" &&
+                !file.path.endsWith("/package.json")) {
+                return null;
+            }
+            const added = file.addedDependencies ??
+                (file.addedLines ? extractAddedDependencies(file.addedLines) : []);
+            if (added.length === 0)
+                return null;
+            return added.map((name) => finding(this, file, `Added dependency: ${name}`, `Matched added package.json dependency entry "${name}"`));
+        },
+    },
+];
+// ---------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------
+/**
+ * A rename is evaluated against its new path first, then its previous path,
+ * so moving `src/auth/session.ts` to an innocuous location is still flagged.
+ */
+function ruleViews(file) {
+    if (file.status !== "renamed" ||
+        !file.previousPath ||
+        file.previousPath === file.path) {
+        return [file];
+    }
+    return [file, { ...file, path: file.previousPath }];
+}
+function applyRules(files, rules = DEFAULT_RULES) {
+    const findings = [];
+    for (const file of files) {
+        for (const rule of rules) {
+            for (const view of ruleViews(file)) {
+                const result = rule.match(view);
+                if (result === null)
+                    continue;
+                const matches = Array.isArray(result) ? result : [result];
+                findings.push(...matches.map((item) => normalizeMatch(rule, view, item)));
+                break;
+            }
+        }
+    }
+    return findings;
+}
+
+// ---------------------------------------------------------------------------
+// Extra rules from config
+// ---------------------------------------------------------------------------
+const BUILTIN_PRESETS = {
+    "nextjs-saas": [
+        {
+            id: "nextjs-api-route-changed",
+            label: "Next.js API route changed",
+            severity: "high",
+            patterns: [
+                "app/api/**",
+                "pages/api/**",
+                "src/app/api/**",
+                "src/pages/api/**",
+            ],
+            requiredReview: "next.js API route",
+        },
+        {
+            id: "nextjs-server-action-changed",
+            label: "Next.js server action changed",
+            severity: "high",
+            patterns: [
+                "app/**/actions.ts",
+                "app/**/actions/**",
+                "src/app/**/actions.ts",
+                "src/app/**/actions/**",
+            ],
+            requiredReview: "server actions",
+        },
+        {
+            id: "nextjs-runtime-config-changed",
+            label: "Next.js runtime config changed",
+            severity: "high",
+            patterns: ["next.config.js", "next.config.mjs", "next.config.ts"],
+            requiredReview: "next.js runtime config",
+        },
+    ],
+    supabase: [
+        {
+            id: "supabase-edge-function-changed",
+            label: "Supabase edge function changed",
+            severity: "high",
+            patterns: ["supabase/functions/**"],
+            requiredReview: "supabase edge functions",
+        },
+        {
+            id: "supabase-project-config-changed",
+            label: "Supabase project config changed",
+            severity: "high",
+            patterns: ["supabase/config.toml"],
+            requiredReview: "supabase project config",
+        },
+        {
+            id: "supabase-integration-changed",
+            label: "Supabase integration changed",
+            severity: "high",
+            patterns: [
+                "src/lib/supabase/**",
+                "lib/supabase/**",
+                "src/integrations/supabase/**",
+            ],
+            requiredReview: "supabase integration",
+        },
+    ],
+    stripe: [
+        {
+            id: "stripe-webhook-changed",
+            label: "Stripe webhook changed",
+            severity: "high",
+            patterns: [
+                "app/api/**/webhooks/**",
+                "src/app/api/**/webhooks/**",
+                "pages/api/**/webhooks/**",
+                "src/pages/api/**/webhooks/**",
+                "src/**/webhook*.ts",
+            ],
+            requiredReview: "stripe webhooks",
+        },
+        {
+            id: "stripe-integration-changed",
+            label: "Stripe integration changed",
+            severity: "high",
+            patterns: ["stripe/**", "src/lib/stripe/**", "lib/stripe/**"],
+            requiredReview: "stripe integration",
+        },
+    ],
+};
+const BUILTIN_PRESET_NAMES = Object.keys(BUILTIN_PRESETS);
+/**
+ * Convert `extraRiskPaths` config entries into Rule objects that behave
+ * identically to built-in path rules.
+ */
+function buildExtraRules(extraRiskPaths) {
+    return extraRiskPaths.map((erp) => {
+        const matchers = erp.patterns.map(compileGlob);
+        return {
+            id: erp.id,
+            label: erp.label,
+            severity: erp.severity,
+            requiredReview: erp.requiredReview,
+            match(file) {
+                const matchIndex = matchers.findIndex((matches) => matches(file.path));
+                if (matchIndex !== -1) {
+                    return {
+                        reason: `File '${file.path}' matches configured risk pattern for '${erp.label}'`,
+                        explain: `Matched configured glob pattern "${erp.patterns[matchIndex]}"`,
+                    };
+                }
+                return null;
+            },
+        };
+    });
+}
+function buildPresetRules(presets) {
+    const extraRiskPaths = presets.flatMap((preset) => BUILTIN_PRESETS[preset] ?? []);
+    return buildExtraRules(extraRiskPaths);
+}
+/** Rules whose settings cannot be changed by config: they protect the review itself. */
+const PROTECTED_RULE_IDS = new Set(["reviewer-config-changed"]);
+/**
+ * Apply `config.rules`: drop rules set to "off" and change the severity of the
+ * rest. Unknown rule IDs are rejected so typos do not silently do nothing, and
+ * `reviewer-config-changed` cannot be turned off or downgraded.
+ */
+function applyRuleSettings(rules, settings) {
+    if (!settings)
+        return rules;
+    const known = new Set(rules.map((r) => r.id));
+    for (const id of Object.keys(settings)) {
+        if (!known.has(id)) {
+            throw new Error(`config.rules: unknown rule "${id}"`);
+        }
+        if (PROTECTED_RULE_IDS.has(id) && settings[id] !== "high") {
+            throw new Error(`config.rules: "${id}" cannot be turned off or downgraded`);
+        }
+    }
+    // Own properties only: a rule ID such as `constructor` must not read
+    // Object.prototype and turn a function into a severity.
+    const settingFor = (id) => Object.hasOwn(settings, id) ? settings[id] : undefined;
+    return rules
+        .filter((rule) => settingFor(rule.id) !== "off")
+        .map((rule) => {
+        const setting = settingFor(rule.id);
+        return setting && setting !== "off" && setting !== rule.severity
+            ? { ...rule, severity: setting }
+            : rule;
+    });
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/dependencies.ts
+/** package.json sections whose entries count as dependencies. */
+const DEPENDENCY_SECTIONS = [
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+];
+/**
+ * Names declared in a package.json's dependency sections, or null when the
+ * text is not a JSON object. Sections that are not objects are ignored.
+ */
+function dependencyNames(text) {
+    let parsed;
+    try {
+        parsed = JSON.parse(text);
+    }
+    catch {
+        return null;
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        return null;
+    }
+    const names = new Set();
+    for (const section of DEPENDENCY_SECTIONS) {
+        const entries = parsed[section];
+        if (typeof entries !== "object" ||
+            entries === null ||
+            Array.isArray(entries)) {
+            continue;
+        }
+        for (const name of Object.keys(entries))
+            names.add(name);
+    }
+    return names;
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/git.ts
+/* unused harmony import specifier */ var readFileSync;
+
+
+
+/** Large monorepo diffs exceed Node's 1 MiB default; beyond this, fail loudly. */
+const MAX_GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
+/**
+ * Reject refs containing null bytes before they reach execFileSync, which
+ * would throw its own lower-level error. Keeps the error message consistent.
+ */
+function assertNoNullBytes(value, name) {
+    if (value.includes("\x00")) {
+        throw new Error(`Failed to run git diff: ${name} contains a null byte`);
+    }
+}
+/**
+ * Refs can come from the config file of the repository under review, so a
+ * value such as `--output=/some/file` must never reach git as an option.
+ * `--end-of-options` is passed as well; this check gives a clear error first.
+ */
+function assertSafeRef(value, name) {
+    assertNoNullBytes(value, name);
+    if (value.trim() === "") {
+        throw new Error(`Failed to run git diff: ${name} is empty`);
+    }
+    if (value.startsWith("-")) {
+        throw new Error(`Failed to run git diff: ${name} must be a git ref, not an option ("${value}")`);
+    }
+    if (/[\x00-\x1f\x7f]/.test(value)) {
+        throw new Error(`Failed to run git diff: ${name} contains a control character`);
+    }
+}
+function parseNameStatus(line) {
+    const parts = line.split("\t");
+    if (parts.length < 2)
+        return null;
+    const statusCode = parts[0].trim();
+    if (statusCode.startsWith("R")) {
+        const previousPath = parts[1];
+        const path = parts[2];
+        if (!previousPath || !path)
+            return null;
+        return { path, previousPath, status: "renamed" };
+    }
+    const path = parts[1];
+    if (!path)
+        return null;
+    let status;
+    switch (statusCode) {
+        case "A":
+            status = "added";
+            break;
+        case "M":
+            status = "modified";
+            break;
+        case "D":
+            status = "deleted";
+            break;
+        default:
+            status = "modified";
+    }
+    return { path, status };
+}
+function toChangeStatus(statusCode) {
+    switch (statusCode.charAt(0)) {
+        case "A":
+        case "C":
+            return "added";
+        case "D":
+            return "deleted";
+        case "R":
+            return "renamed";
+        default:
+            return "modified";
+    }
+}
+/**
+ * Parse `git diff --name-status -z` output. NUL-separated output is used
+ * because git otherwise quotes and octal-escapes unusual paths
+ * (`"supabase/migrations/\303\274.sql"`), which would slip past anchored
+ * rule patterns such as `^supabase/migrations/`.
+ */
+function parseNameStatusZ(output) {
+    const tokens = output.split("\0");
+    const files = [];
+    let i = 0;
+    while (i < tokens.length) {
+        const statusCode = tokens[i++]?.trim();
+        if (!statusCode)
+            continue;
+        const status = toChangeStatus(statusCode);
+        if (statusCode.startsWith("R") || statusCode.startsWith("C")) {
+            const previousPath = tokens[i++];
+            const path = tokens[i++];
+            if (!previousPath || !path)
+                break;
+            files.push(status === "renamed"
+                ? { path, previousPath, status }
+                : { path, status });
+            continue;
+        }
+        const path = tokens[i++];
+        if (!path)
+            break;
+        files.push({ path, status });
+    }
+    return files;
+}
+function parseChangedFilesInput(input) {
+    return input
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+        const parsed = parseNameStatus(line);
+        if (parsed)
+            return parsed;
+        return { path: line, status: "modified" };
+    });
+}
+function getChangedFilesFromInput(source) {
+    const content = source === "-" ? readFileSync(0, "utf8") : readFileSync(source, "utf8");
+    return parseChangedFilesInput(content);
+}
+const C_ESCAPES = {
+    a: 7,
+    b: 8,
+    t: 9,
+    n: 10,
+    v: 11,
+    f: 12,
+    r: 13,
+    '"': 34,
+    "\\": 92,
+};
+/**
+ * Undo git's C-style path quoting (`"sup\303\274.sql"`), used in diff headers
+ * for paths with non-ASCII or special characters.
+ */
+function unquoteGitPath(value) {
+    if (!value.startsWith('"') || !value.endsWith('"'))
+        return value;
+    // Code points, not UTF-16 units: with core.quotePath=false, raw
+    // non-ASCII characters (including emoji) can appear inside the quotes.
+    const chars = Array.from(value.slice(1, -1));
+    const bytes = [];
+    for (let i = 0; i < chars.length; i++) {
+        const char = chars[i];
+        if (char !== "\\") {
+            bytes.push(...Buffer.from(char, "utf8"));
+            continue;
+        }
+        const next = chars[i + 1] ?? "";
+        if (/[0-7]/.test(next)) {
+            bytes.push(parseInt(chars.slice(i + 1, i + 4).join(""), 8));
+            i += 3;
+        }
+        else {
+            bytes.push(C_ESCAPES[next] ?? next.charCodeAt(0));
+            i += 1;
+        }
+    }
+    return Buffer.from(bytes).toString("utf8");
+}
+/**
+ * Map each file in a unified diff to its added lines (without the leading
+ * `+`). Paths come from the `+++ b/<path>` header, unquoted; deleted files
+ * (`+++ /dev/null`) have no entry.
+ *
+ * A `+++` line is a header only between `diff --git` and the file's first
+ * hunk: inside a hunk it is an added line that starts with `++`, so content
+ * such as `++ b/other.txt` cannot redirect the lines after it to another file.
+ */
+function parseAddedLines(diff) {
+    const byFile = new Map();
+    let current = null;
+    let inHeader = false;
+    for (const line of diff.split("\n")) {
+        if (line.startsWith("diff --git ")) {
+            current = null;
+            inHeader = true;
+        }
+        else if (inHeader && line.startsWith("+++ ")) {
+            let target = line.slice(4);
+            // Git ends an unquoted header path that contains a space with a tab.
+            if (!target.startsWith('"') && target.endsWith("\t")) {
+                target = target.slice(0, -1);
+            }
+            target = unquoteGitPath(target);
+            if (target === "/dev/null" || !target.startsWith("b/")) {
+                current = null;
+            }
+            else {
+                current = [];
+                byFile.set(target.slice(2), current);
+            }
+        }
+        else if (line.startsWith("@@")) {
+            inHeader = false;
+        }
+        else if (!inHeader && current && line.startsWith("+")) {
+            current.push(line.slice(1));
+        }
+    }
+    return byFile;
+}
+/**
+ * Added lines for every changed file, from one `git diff` call. Returns null
+ * when the diff cannot be produced (for example when it exceeds the buffer).
+ *
+ * The diff is forced to a plain, predictable form regardless of user or repo
+ * config: no colour, external diff drivers, textconv filters, or custom
+ * prefixes that could hide added lines or change header paths.
+ */
+function getAddedLinesByFile(base, head, cwd) {
+    try {
+        const output = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", [
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            // `* -diff` in .gitattributes would otherwise print "Binary files
+            // differ" and hide every added line from the content rules.
+            "--text",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "-U0",
+            "--end-of-options",
+            `${base}...${head}`,
+        ], { encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT_BYTES, cwd });
+        return parseAddedLines(output);
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Return all files changed between base and head.
+ *
+ * execFileSync("git", args) executes git directly without a shell, so
+ * shell metacharacters in base or head are inert — git receives them as
+ * literal string arguments and rejects unknown refs normally.
+ */
+function getChangedFiles(base, head, cwd) {
+    assertSafeRef(base, "--base");
+    assertSafeRef(head, "--head");
+    let output;
+    try {
+        output = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", [
+            "diff",
+            "--name-status",
+            "-z",
+            "--no-color",
+            "--end-of-options",
+            `${base}...${head}`,
+        ], { encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT_BYTES, cwd });
+    }
+    catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed to run git diff: ${message}`);
+    }
+    const files = parseNameStatusZ(output);
+    if (files.length === 0)
+        return files;
+    // Content rules (skipped tests, suppressions, agent commands) read the added
+    // lines, so a diff that cannot be read must fail the review, not pass it.
+    const addedLines = getAddedLinesByFile(base, head, cwd);
+    if (addedLines === null) {
+        throw new Error(`Failed to read the added lines of ${base}...${head} (the diff may be larger than ${MAX_GIT_OUTPUT_BYTES} bytes)`);
+    }
+    for (const file of files) {
+        if (file.status === "deleted")
+            continue;
+        const lines = addedLines.get(file.path);
+        if (lines)
+            file.addedLines = lines;
+    }
+    setAddedDependencies(files, base, head, cwd);
+    return files;
+}
+/** package.json files larger than this are not parsed for dependencies. */
+const MAX_PACKAGE_JSON_BYTES = 1024 * 1024;
+/**
+ * Contents of the repository-root-relative `path` at `ref`, or null when it
+ * does not exist there or cannot be read within `maxBytes`.
+ */
+function readBlob(ref, path, maxBytes, cwd) {
+    try {
+        return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", ["show", "--no-textconv", "--end-of-options", `${ref}:${path}`], {
+            encoding: "utf8",
+            maxBuffer: maxBytes,
+            stdio: ["ignore", "pipe", "ignore"],
+            cwd,
+        });
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Set `addedDependencies` on each changed package.json from the dependency
+ * names at the merge base and at head. Reading the added lines alone misses
+ * the usual change, a new entry in an existing `dependencies` block, because
+ * the diff has no context lines. Files that cannot be read or parsed keep the
+ * added-line fallback.
+ */
+function setAddedDependencies(files, base, head, cwd) {
+    const manifests = files.filter((f) => f.status !== "deleted" &&
+        (f.path === "package.json" || f.path.endsWith("/package.json")));
+    if (manifests.length === 0)
+        return;
+    let mergeBase;
+    try {
+        mergeBase = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", ["merge-base", "--end-of-options", base, head], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd }).trim();
+    }
+    catch {
+        return;
+    }
+    for (const file of manifests) {
+        const headText = readBlob(head, file.path, MAX_PACKAGE_JSON_BYTES, cwd);
+        const headDeps = headText === null ? null : dependencyNames(headText);
+        if (headDeps === null)
+            continue;
+        const basePath = file.status === "renamed" ? file.previousPath : file.path;
+        const baseText = file.status === "added" || !basePath
+            ? null
+            : readBlob(mergeBase, basePath, MAX_PACKAGE_JSON_BYTES, cwd);
+        const baseDeps = baseText === null ? new Set() : dependencyNames(baseText);
+        if (baseDeps === null)
+            continue;
+        file.addedDependencies = [...headDeps].filter((name) => !baseDeps.has(name));
+    }
+}
+/**
+ * Contents of `filePath` (relative to the working directory) at git `ref`, or
+ * null when the file does not exist there. Used to read review config from a
+ * trusted ref such as origin/main instead of the pull request's checkout.
+ */
+function readFileAtRef(ref, filePath, maxBytes, cwd) {
+    assertSafeRef(ref, "--config-ref");
+    const rel = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+    try {
+        return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", ["show", "--no-textconv", "--end-of-options", `${ref}:./${rel}`], {
+            encoding: "utf8",
+            maxBuffer: maxBytes,
+            stdio: ["ignore", "pipe", "pipe"],
+            cwd,
+        });
+    }
+    catch (err) {
+        const stderr = String(err.stderr ?? "");
+        if (/does not exist in|exists on disk, but not in|path '.*' does not exist/i.test(stderr)) {
+            return null;
+        }
+        const message = stderr.trim() || (err instanceof Error ? err.message : String(err));
+        throw new Error(`Failed to read ${rel} at ${ref}: ${message}`);
+    }
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/readFile.ts
+
+// O_NONBLOCK keeps open() from waiting on a FIFO with no writer; it has no
+// effect on regular files. It is undefined on Windows, which has no FIFOs.
+const readFile_READ_FLAGS = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_constants__.O_RDONLY | (__WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_constants__.O_NONBLOCK ?? 0);
+/**
+ * Read a regular file as UTF-8. The type and size are checked on the opened
+ * descriptor, not the path, so the file cannot be swapped for a FIFO, device,
+ * or larger file between the check and the read. Other errors are thrown.
+ */
+function readRegularFileSync(path, maxBytes) {
+    let fd;
+    try {
+        fd = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_openSync__(path, readFile_READ_FLAGS);
+    }
+    catch (err) {
+        const code = err.code;
+        if (code === "ENOENT" || code === "ENOTDIR")
+            return { status: "missing" };
+        if (code === "EISDIR")
+            return { status: "not-a-file" };
+        throw err;
+    }
+    try {
+        const stat = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_fstatSync__(fd);
+        if (!stat.isFile())
+            return { status: "not-a-file" };
+        if (stat.size > maxBytes)
+            return { status: "too-large" };
+        // Read at most the size seen above, even if the file grows meanwhile.
+        const buffer = Buffer.alloc(stat.size);
+        let offset = 0;
+        while (offset < buffer.length) {
+            const bytesRead = __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_readSync__(fd, buffer, offset, buffer.length - offset, offset);
+            if (bytesRead === 0)
+                break;
+            offset += bytesRead;
+        }
+        return {
+            status: "ok",
+            content: buffer.subarray(0, offset).toString("utf8"),
+        };
+    }
+    finally {
+        __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_closeSync__(fd);
+    }
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/config.ts
+
+
+
+
+
+const CONFIG_FILE_NAME = "agent-pr-reviewer-lite.config.json";
+const MAX_CONFIG_BYTES = 1024 * 1024;
+// ---------------------------------------------------------------------------
+// Glob matcher
+// ---------------------------------------------------------------------------
+/**
+ * Convert a glob pattern to a RegExp.
+ *
+ * Supported: *, ** (cross-directory), prefix/suffix matching.
+ * All other characters are treated as literals (dots are escaped, etc.).
+ *
+ * Kept for library consumers. Internal matching uses `compileGlob`, which has
+ * the same semantics but cannot backtrack exponentially.
+ */
+// Private-Use-Area sentinels — safe because file paths never contain these.
+const T_DSTAR_SLASH = "\uE000"; // **/  → zero or more path-segment prefixes
+const T_SLASH_DSTAR = "\uE001"; // /**  → optional trailing path
+const T_DSTAR = "\uE002"; // **   → any chars including /
+const T_STAR = "\uE003"; // *    → any chars except /
+function globToRegex(pattern) {
+    // 1. Escape regex metacharacters, intentionally leaving * unescaped.
+    let p = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    // 2. Tokenise ** variants before * so replacements don't collide.
+    p = p.replace(/\*\*\//g, T_DSTAR_SLASH);
+    p = p.replace(/\/\*\*/g, T_SLASH_DSTAR);
+    p = p.replace(/\*\*/g, T_DSTAR);
+    p = p.replace(/\*/g, T_STAR);
+    // 3. Expand tokens to regex fragments.
+    p = p.replace(/\uE000/g, "(?:[^/]+/)*"); // **/ → zero or more `segment/`
+    p = p.replace(/\uE001/g, "(?:/.*)?"); // /** → optional `/rest`
+    p = p.replace(/\uE002/g, ".*"); // **  → anything
+    p = p.replace(/\uE003/g, "[^/]*"); // *   → no slashes
+    // `s` lets `**` span newlines, which git -z output can carry in file names.
+    return new RegExp(`^${p}$`, "s");
+}
+/**
+ * Returns true if `path` matches any of the given glob `patterns`.
+ *
+ * Uses the linear-time matcher rather than `globToRegex`, because patterns
+ * come from the repository under review and the regex form can backtrack
+ * exponentially.
+ */
+function isIgnored(path, patterns) {
+    return patterns.some((pattern) => compileGlob(pattern)(path));
+}
+// ---------------------------------------------------------------------------
+// Config validation
+// ---------------------------------------------------------------------------
+function isValidRiskLevel(v) {
+    return v === "low" || v === "medium" || v === "high";
+}
+function isValidPresetName(v) {
+    return (typeof v === "string" && BUILTIN_PRESET_NAMES.includes(v));
+}
+function parseExtraRiskPath(item, index) {
+    if (typeof item !== "object" || item === null) {
+        throw new Error(`config.extraRiskPaths[${index}] must be an object`);
+    }
+    const e = item;
+    if (typeof e.id !== "string" || e.id.trim() === "") {
+        throw new Error(`config.extraRiskPaths[${index}].id must be a non-empty string`);
+    }
+    if (typeof e.label !== "string" || e.label.trim() === "") {
+        throw new Error(`config.extraRiskPaths[${index}].label must be a non-empty string`);
+    }
+    if (!isValidRiskLevel(e.severity)) {
+        throw new Error(`config.extraRiskPaths[${index}].severity must be "low", "medium", or "high"`);
+    }
+    if (!Array.isArray(e.patterns) ||
+        e.patterns.length === 0 ||
+        e.patterns.some((p) => typeof p !== "string")) {
+        throw new Error(`config.extraRiskPaths[${index}].patterns must be a non-empty array of strings`);
+    }
+    const entry = {
+        id: e.id,
+        label: e.label,
+        severity: e.severity,
+        patterns: e.patterns,
+    };
+    if (typeof e.requiredReview === "string") {
+        entry.requiredReview = e.requiredReview;
+    }
+    return entry;
+}
+function parseConfig(raw) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        throw new Error("Config must be a JSON object");
+    }
+    const obj = raw;
+    const config = {};
+    if ("base" in obj) {
+        if (typeof obj.base !== "string") {
+            throw new Error("config.base must be a string");
+        }
+        config.base = obj.base;
+    }
+    if ("failOn" in obj) {
+        if (!isValidRiskLevel(obj.failOn)) {
+            throw new Error('config.failOn must be "low", "medium", or "high"');
+        }
+        config.failOn = obj.failOn;
+    }
+    if ("ignore" in obj) {
+        if (!Array.isArray(obj.ignore) ||
+            obj.ignore.some((x) => typeof x !== "string")) {
+            throw new Error("config.ignore must be an array of strings");
+        }
+        config.ignore = obj.ignore;
+    }
+    if ("presets" in obj) {
+        if (!Array.isArray(obj.presets) ||
+            obj.presets.some((preset) => !isValidPresetName(preset))) {
+            throw new Error(`config.presets must be an array containing only: ${BUILTIN_PRESET_NAMES.join(", ")}`);
+        }
+        config.presets = obj.presets;
+    }
+    if ("rules" in obj) {
+        const rules = obj.rules;
+        if (typeof rules !== "object" || rules === null || Array.isArray(rules)) {
+            throw new Error("config.rules must be an object mapping rule IDs to a setting");
+        }
+        const parsed = {};
+        for (const [id, setting] of Object.entries(rules)) {
+            if (setting !== "off" && !isValidRiskLevel(setting)) {
+                throw new Error(`config.rules["${id}"] must be "off", "low", "medium", or "high"`);
+            }
+            parsed[id] = setting;
+        }
+        config.rules = parsed;
+    }
+    if ("extraRiskPaths" in obj) {
+        if (!Array.isArray(obj.extraRiskPaths)) {
+            throw new Error("config.extraRiskPaths must be an array");
+        }
+        config.extraRiskPaths = obj.extraRiskPaths.map(parseExtraRiskPath);
+    }
+    return config;
+}
+// ---------------------------------------------------------------------------
+// Public loader
+// ---------------------------------------------------------------------------
+/**
+ * Load and parse the config file.
+ *
+ * - If `configPath` is provided, reads from that path (throws if missing).
+ * - Otherwise auto-discovers `agent-pr-reviewer-lite.config.json` from `cwd`
+ *   (defaults to `process.cwd()`).
+ * - Returns `null` when no config file is found during auto-discovery.
+ */
+function config_loadConfig(configPath, cwd) {
+    // Joined by hand: bundlers such as @vercel/ncc rewrite `resolve(dir, "<name>")`
+    // into a path inside the bundle when a file of that name exists in the package.
+    const filePath = configPath
+        ? __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(configPath)
+        : `${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(cwd ?? process.cwd())}${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_sep__}${CONFIG_FILE_NAME}`;
+    // The config usually comes from the repository under review: refuse FIFOs,
+    // devices, and oversized files that could hang or exhaust the process.
+    const read = readRegularFileSync(filePath, MAX_CONFIG_BYTES);
+    if (read.status === "missing") {
+        if (configPath) {
+            throw new Error(`Config file not found: ${filePath}`);
+        }
+        return null;
+    }
+    if (read.status === "not-a-file") {
+        throw new Error(`Config path is not a regular file: ${filePath}`);
+    }
+    if (read.status === "too-large") {
+        throw new Error(`Config file is larger than ${MAX_CONFIG_BYTES} bytes: ${filePath}`);
+    }
+    let raw;
+    try {
+        raw = JSON.parse(read.content);
+    }
+    catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed to parse config file '${filePath}': ${msg}`);
+    }
+    return parseConfig(raw);
+}
+/**
+ * Load the config from git `ref` (for example origin/main) instead of the
+ * working tree. In CI the working tree is the pull request itself, so a PR
+ * could otherwise change the settings that decide its own review.
+ * Returns null when the auto-discovered file does not exist at `ref`, and
+ * throws when an explicit `configPath` does not.
+ */
+function loadConfigFromRef(ref, configPath, cwd) {
+    const rel = configPath ?? CONFIG_FILE_NAME;
+    const text = readFileAtRef(ref, rel, MAX_CONFIG_BYTES, cwd);
+    if (text === null) {
+        // Like loadConfig: a file named explicitly must exist.
+        if (configPath)
+            throw new Error(`Config file not found at ${ref}: ${rel}`);
+        return null;
+    }
+    let raw;
+    try {
+        raw = JSON.parse(text);
+    }
+    catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Failed to parse config file '${rel}' at ${ref}: ${msg}`);
+    }
+    return parseConfig(raw);
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/types.ts
+const RISK_LEVEL_ORDER = {
+    low: 0,
+    medium: 1,
+    high: 2,
+};
+
+;// ./vendor/agent-pr-reviewer-lite/src/risk.ts
+
+
+function computeOverallRisk(findings) {
+    if (findings.length === 0)
+        return "low";
+    let max = RISK_LEVEL_ORDER["low"];
+    for (const f of findings) {
+        const level = RISK_LEVEL_ORDER[f.severity];
+        if (level > max)
+            max = level;
+    }
+    const entry = Object.entries(RISK_LEVEL_ORDER).find(([, v]) => v === max);
+    return (entry?.[0] ?? "low");
+}
+function buildReport(base, head, files, rules = DEFAULT_RULES) {
+    const findings = applyRules(files, rules);
+    const overallRisk = computeOverallRisk(findings);
+    return {
+        base,
+        head,
+        overallRisk,
+        totalFiles: files.length,
+        findings,
+    };
+}
+function shouldFail(overallRisk, failOn) {
+    return RISK_LEVEL_ORDER[overallRisk] >= RISK_LEVEL_ORDER[failOn];
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/codeowners.ts
+
+
+
+
+/** Where GitHub looks for CODEOWNERS, in order. */
+const CODEOWNERS_LOCATIONS = [
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+    "docs/CODEOWNERS",
+];
+// GitHub ignores CODEOWNERS files larger than 3 MB.
+const MAX_CODEOWNERS_BYTES = 3 * 1024 * 1024;
+/**
+ * Translate a CODEOWNERS pattern (gitignore-style) into globs for
+ * `compileGlob`. A leading `/`, or a `/` inside the pattern, anchors it to
+ * the repository root; otherwise it matches at any depth. A pattern whose
+ * last segment has no wildcard also covers everything under it when it names
+ * a directory (`/apps/github` owns `apps/github/**`), while `docs/*` only
+ * covers files directly inside `docs/`.
+ */
+function codeownersGlobs(pattern) {
+    const trimmed = pattern.replace(/^\//, "");
+    const anchored = pattern.startsWith("/") || trimmed.replace(/\/$/, "").includes("/");
+    const directory = trimmed.endsWith("/");
+    const body = trimmed.replace(/\/$/, "");
+    const base = anchored ? body : `**/${body}`;
+    if (directory)
+        return [`${base}/**`];
+    const last = body.split("/").pop() ?? "";
+    return /[*?]/.test(last) ? [base] : [base, `${base}/**`];
+}
+/** Text before a `#` that starts the line or follows whitespace. */
+function stripComment(line) {
+    for (let i = 0; i < line.length; i++) {
+        if (line[i] === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+            return line.slice(0, i);
+        }
+    }
+    return line;
+}
+/** Parse CODEOWNERS text into rules, in file order. */
+function parseCodeowners(text) {
+    const rules = [];
+    for (const raw of text.split("\n")) {
+        const line = stripComment(raw).trim();
+        if (!line)
+            continue;
+        const [pattern, ...owners] = line.split(/\s+/);
+        const matchers = codeownersGlobs(pattern).map(compileGlob);
+        rules.push({
+            pattern,
+            owners,
+            matches: (path) => matchers.some((m) => m(path)),
+        });
+    }
+    return rules;
+}
+/** Owners of `path`: the last matching rule wins, as on GitHub. */
+function ownersFor(rules, path) {
+    let owners = [];
+    for (const rule of rules) {
+        if (rule.matches(path))
+            owners = rule.owners;
+    }
+    return owners;
+}
+function readWorkingTreeFile(path, cwd) {
+    try {
+        const read = readRegularFileSync(cwd ? __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_join__(cwd, path) : path, MAX_CODEOWNERS_BYTES);
+        return read.status === "ok" ? read.content : null;
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Load CODEOWNERS rules. With a `ref` (the PR base), the file is read from
+ * that ref, since GitHub enforces the base branch's CODEOWNERS and a pull
+ * request cannot change who owns its own files. Without a ref the working
+ * tree is used. When the ref cannot be read, no owners are returned: the
+ * working tree is the pull request's copy. Returns [] when there is none.
+ */
+function loadCodeowners(ref, cwd) {
+    for (const location of CODEOWNERS_LOCATIONS) {
+        let text;
+        try {
+            text = ref
+                ? readFileAtRef(ref, location, MAX_CODEOWNERS_BYTES, cwd)
+                : readWorkingTreeFile(location, cwd);
+        }
+        catch {
+            // Never fall back to the working tree: it is the pull request's copy.
+            return [];
+        }
+        if (text !== null)
+            return parseCodeowners(text);
+    }
+    return [];
+}
+
+;// ./vendor/agent-pr-reviewer-lite/src/review.ts
+
+
+
+
+
+
+/** A review that could not run. `stage` says which input was at fault. */
+class ReviewError extends Error {
+    stage;
+    base;
+    head;
+    constructor(stage, message, refs = {}) {
+        super(message);
+        this.name = "ReviewError";
+        this.stage = stage;
+        this.base = refs.base;
+        this.head = refs.head;
+    }
+}
+const RISK_LEVELS = ["low", "medium", "high"];
+function errorMessage(err) {
+    return err instanceof Error ? err.message : String(err);
+}
+/**
+ * Repo-relative, forward-slash form of a custom config path, or null when it
+ * lives outside `cwd` and so cannot appear in the diff.
+ */
+function customConfigDiffPath(configPath, cwd) {
+    if (!configPath)
+        return null;
+    const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_relative__(cwd, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(cwd, configPath));
+    if (rel === "" ||
+        rel.startsWith(`..${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_sep__}`) ||
+        rel === ".." ||
+        __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_isAbsolute__(rel)) {
+        return null;
+    }
+    return rel.split(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_sep__).join("/");
+}
+/**
+ * Ignore patterns come from the repository under review, so they must not be
+ * able to hide a change to the reviewer's own config, and a rename is hidden
+ * only when both its old and new paths are ignored.
+ */
+function filterIgnored(files, patterns, protectedPaths) {
+    if (patterns.length === 0)
+        return files;
+    const protectedLower = protectedPaths.map((p) => p.toLowerCase());
+    const isProtected = (p) => REVIEWER_CONFIG_PATH.test(p) || protectedLower.includes(p.toLowerCase());
+    return files.filter((f) => {
+        const paths = [f.path, f.previousPath].filter((p) => p !== undefined);
+        if (paths.some(isProtected))
+            return true;
+        return !paths.every((p) => isIgnored(p, patterns));
+    });
+}
+/**
+ * Review a change the way the CLI does: load the config (from `configRef`
+ * when given), build the rules, read the changed files and added lines with
+ * `git diff base...head`, apply `ignore` without letting it hide the
+ * reviewer's own config, and attach CODEOWNERS owners read from the base.
+ *
+ * Throws `ReviewError` when the config, options, rules, or git diff are
+ * invalid. Never writes files or reaches the network.
+ */
+function reviewChanges(options = {}) {
+    const cwd = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(options.cwd ?? process.cwd());
+    let config;
+    try {
+        config = options.configRef
+            ? loadConfigFromRef(options.configRef, options.configPath, cwd)
+            : config_loadConfig(options.configPath ? __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(cwd, options.configPath) : undefined, cwd);
+    }
+    catch (err) {
+        throw new ReviewError("config", errorMessage(err));
+    }
+    const base = options.base ?? config?.base ?? "main";
+    const head = options.head ?? "HEAD";
+    const failOn = options.failOn ?? config?.failOn ?? "high";
+    if (!RISK_LEVELS.includes(failOn)) {
+        throw new ReviewError("options", `failOn "${String(failOn)}" is not valid. Allowed values: ${RISK_LEVELS.join(", ")}`);
+    }
+    const presets = [
+        ...new Set([...(config?.presets ?? []), ...(options.presets ?? [])]),
+    ];
+    const invalidPresets = presets.filter((p) => !BUILTIN_PRESET_NAMES.includes(p));
+    if (invalidPresets.length > 0) {
+        throw new ReviewError("options", `presets contain invalid value(s): ${invalidPresets.join(", ")}. Allowed values: ${BUILTIN_PRESET_NAMES.join(", ")}`);
+    }
+    const configDiffPath = customConfigDiffPath(options.configPath, cwd);
+    const configRules = configDiffPath
+        ? buildExtraRules([
+            {
+                id: "reviewer-config-changed",
+                label: "PR risk reviewer config changed",
+                severity: "high",
+                patterns: [configDiffPath],
+                requiredReview: "risk review policy",
+            },
+        ])
+        : [];
+    let rules;
+    try {
+        rules = applyRuleSettings([
+            ...DEFAULT_RULES,
+            ...configRules,
+            ...(presets.length ? buildPresetRules(presets) : []),
+            ...(config?.extraRiskPaths
+                ? buildExtraRules(config.extraRiskPaths)
+                : []),
+        ], config?.rules);
+    }
+    catch (err) {
+        throw new ReviewError("rules", errorMessage(err));
+    }
+    let allFiles;
+    if (options.changedFiles) {
+        allFiles = options.changedFiles;
+    }
+    else {
+        try {
+            allFiles = getChangedFiles(base, head, cwd);
+        }
+        catch (err) {
+            throw new ReviewError("changes", errorMessage(err), { base, head });
+        }
+    }
+    const files = filterIgnored(allFiles, config?.ignore ?? [], configDiffPath ? [configDiffPath] : []);
+    const report = buildReport(base, head, files, rules);
+    // GitHub enforces the base branch's CODEOWNERS, so read it from there.
+    const codeowners = loadCodeowners(options.changedFiles ? undefined : base, cwd);
+    if (codeowners.length > 0) {
+        report.findings = report.findings.map((f) => {
+            const owners = ownersFor(codeowners, f.file);
+            return owners.length > 0 ? { ...f, owners } : f;
+        });
+    }
+    return {
+        report,
+        base,
+        head,
+        failOn,
+        failed: shouldFail(report.overallRisk, failOn),
+        config,
+    };
+}
+
+;// ./src/runReviewer.ts
+
+
+
+
+const RISK_ORDER = { low: 0, medium: 1, high: 2 };
+function isRiskLevel(value) {
+    return value === 'low' || value === 'medium' || value === 'high';
+}
+const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+/**
+ * Base and head SHAs of the pull request that triggered the run, or null for
+ * other events. Only `pull_request` and `pull_request_target` payloads are
+ * read; the SHAs come from GitHub, not from the pull request's files.
+ */
+function pullRequestRefs(eventName = process.env.GITHUB_EVENT_NAME, eventPath = process.env.GITHUB_EVENT_PATH) {
+    if (eventName !== 'pull_request' && eventName !== 'pull_request_target')
+        return null;
+    if (!eventPath)
+        return null;
+    let payload;
+    try {
+        payload = JSON.parse(__WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_readFileSync__(eventPath, 'utf8'));
+    }
+    catch {
+        return null;
+    }
+    const pr = payload
+        .pull_request;
+    const base = pr?.base?.sha;
+    const head = pr?.head?.sha;
+    if (typeof base !== 'string' || typeof head !== 'string')
+        return null;
+    if (!SHA.test(base) || !SHA.test(head))
+        return null;
+    return { base, head };
+}
+/** Top-level directory of the git repository that contains `dir`. */
+function gitRoot(dir) {
+    return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', ['rev-parse', '--show-toplevel'], {
+        cwd: dir,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+}
+function hasCommit(root, sha) {
+    try {
+        __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', ['cat-file', '-e', '--end-of-options', `${sha}^{commit}`], {
+            cwd: root,
+            stdio: 'ignore',
+        });
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+/**
+ * Review the files a pull request changes with the agent-pr-reviewer-lite
+ * engine bundled from `vendor/agent-pr-reviewer-lite`.
+ *
+ * The diff is `base...head` (the pull request's "Files changed"), and the
+ * reviewer's config and CODEOWNERS are read from the base commit, never from
+ * the pull request's checkout, so a pull request cannot weaken its own review.
+ * Only git reads run: nothing from the repository is executed.
+ */
+function runPrReview(repoPath, refs, workspace = process.env.GITHUB_WORKSPACE ?? process.cwd()) {
+    const root = gitRoot(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(workspace, repoPath));
+    for (const [name, sha] of [
+        ['base', refs.base],
+        ['head', refs.head],
+    ]) {
+        if (!hasCommit(root, sha)) {
+            throw new Error(`the pull request's ${name} commit ${sha} is not in the checkout. ` +
+                'Check out with fetch-depth: 0 so both commits are available.');
+        }
+    }
+    return reviewChanges({ base: refs.base, head: refs.head, configRef: refs.base, cwd: root });
+}
+/** True when the overall risk is at or above `level`. */
+function riskAtOrAbove(result, level) {
+    return RISK_ORDER[result.report.overallRisk] >= RISK_ORDER[level];
+}
+/** Findings ordered high → low, then by file, for summaries that show the first few. */
+function findingsBySeverity(result) {
+    return [...result.report.findings].sort((a, b) => RISK_ORDER[b.severity] - RISK_ORDER[a.severity] ||
+        (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+}
+
 ;// ./src/formatSummary.ts
+
 
 // Control characters (newlines included) from audited file names or messages
 // would otherwise break lines in logs and Markdown.
@@ -53515,12 +55557,14 @@ function safeText(value) {
 }
 /** Escape text from the audit for Markdown prose and table cells. */
 function formatSummary_escapeMarkdown(value) {
-    return safeText(value)
+    return (safeText(value)
         .replace(/\\/g, '\\\\')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/\|/g, '\\|');
+        .replace(/\|/g, '\\|')
+        // A file name such as `[Click here](https://example.com)` must not render as a link.
+        .replace(/[[\]]/g, '\\$&'));
 }
 /**
  * A code span for a table cell. GFM splits rows on `|` even inside code spans
@@ -53710,6 +55754,43 @@ function formatContextSection(result) {
         if (issues.length > CONTEXT_ISSUE_LIMIT) {
             lines.push('');
             lines.push(`_…and ${issues.length - CONTEXT_ISSUE_LIMIT} more_`);
+        }
+    }
+    return lines.join('\n');
+}
+const PR_RISK_FINDING_LIMIT = 10;
+const RISK_EMOJI = { low: '🟢', medium: '🟡', high: '🔴' };
+/** Log lines for the agent-pr-reviewer-lite review. */
+function formatPrRiskLog(result) {
+    const { report } = result;
+    const lines = [
+        `Pull request risk: ${report.overallRisk} — ${report.findings.length} finding${report.findings.length === 1 ? '' : 's'} in ${report.totalFiles} changed file${report.totalFiles === 1 ? '' : 's'} (${result.base.slice(0, 7)}...${result.head.slice(0, 7)})`,
+    ];
+    for (const finding of findingsBySeverity(result)) {
+        const owners = finding.owners?.length ? ` (owners: ${finding.owners.join(' ')})` : '';
+        lines.push(`  [${finding.severity}] ${safeText(finding.file)} — ${safeText(finding.label)}: ${safeText(finding.reason)}${safeText(owners)}`);
+    }
+    return lines.join('\n');
+}
+/** Markdown section for the PR comment and job summary. */
+function formatPrRiskSection(result) {
+    const { report } = result;
+    const lines = [];
+    lines.push(`### Pull request risk: ${RISK_EMOJI[report.overallRisk]} ${report.overallRisk}`);
+    lines.push('');
+    lines.push(`${report.totalFiles} changed file${report.totalFiles === 1 ? '' : 's'} checked by agent-pr-reviewer-lite — ${report.findings.length} need${report.findings.length === 1 ? 's' : ''} human review. The review policy is read from the base commit.`);
+    const findings = findingsBySeverity(result);
+    if (findings.length > 0) {
+        lines.push('');
+        lines.push('| Risk | File | Why | Owners |');
+        lines.push('|------|------|-----|--------|');
+        for (const f of findings.slice(0, PR_RISK_FINDING_LIMIT)) {
+            const owners = f.owners?.length ? f.owners.map((o) => tableCodeSpan(o)).join(' ') : '';
+            lines.push(`| ${f.severity} | ${tableCodeSpan(f.file)} | ${formatSummary_escapeMarkdown(f.label)}: ${formatSummary_escapeMarkdown(f.reason)} | ${owners} |`);
+        }
+        if (findings.length > PR_RISK_FINDING_LIMIT) {
+            lines.push('');
+            lines.push(`_…and ${findings.length - PR_RISK_FINDING_LIMIT} more (see the workflow log)_`);
         }
     }
     return lines.join('\n');
@@ -58106,8 +60187,6 @@ async function commentOnPr(options) {
     }
 }
 
-;// external "node:child_process"
-
 ;// external "node:os"
 
 ;// ./src/baseline.ts
@@ -58130,7 +60209,7 @@ function git(args, cwd) {
     }).trim();
 }
 /** A ref such as `--output=x` must never reach git as an option. */
-function assertSafeRef(ref) {
+function baseline_assertSafeRef(ref) {
     if (!ref.trim() || ref.startsWith('-') || /[\u0000-\u001f\u007f]/.test(ref)) {
         throw new baseline_BaselineError(`baseline-ref must be a git ref, got "${ref}"`);
     }
@@ -58141,7 +60220,7 @@ function assertSafeRef(ref) {
  * is never modified, and the worktree is removed afterwards.
  */
 async function auditAtRef(repoPath, ref, tempRoot = __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_tmpdir__()) {
-    assertSafeRef(ref);
+    baseline_assertSafeRef(ref);
     const absRepo = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(repoPath);
     let top;
     try {
@@ -58190,6 +60269,9 @@ async function auditAtRef(repoPath, ref, tempRoot = __WEBPACK_EXTERNAL_MODULE_no
 
 
 
+
+/** Annotations beyond this many are only in the log and summary. */
+const PR_RISK_ANNOTATION_LIMIT = 20;
 /**
  * Log text derived from the audited repository with workflow-command
  * processing paused, so a crafted file name or message cannot emit
@@ -58201,12 +60283,16 @@ function logUntrusted(text) {
     info(text);
     info(`::${resumeToken}::`);
 }
-// The context section goes before the footer line of the readiness summary.
-function withContext(markdown, context) {
-    if (!context)
+// The context and PR risk sections go before the footer line of the readiness summary.
+function withContext(markdown, context, prRisk) {
+    const sections = [
+        ...(context ? [formatContextSection(context)] : []),
+        ...(prRisk ? [formatPrRiskSection(prRisk)] : []),
+    ];
+    if (sections.length === 0)
         return markdown;
     const footerStart = markdown.lastIndexOf('\n_Generated by');
-    const section = `${formatContextSection(context)}\n`;
+    const section = `${sections.join('\n\n')}\n`;
     return footerStart === -1
         ? `${markdown}\n\n${section}`
         : `${markdown.slice(0, footerStart)}\n${section}${markdown.slice(footerStart)}`;
@@ -58224,6 +60310,9 @@ async function run() {
     const jobSummary = getInput('job-summary') !== 'false';
     const contextAudit = getInput('context-audit') === 'true';
     const contextFailOn = getInput('context-fail-on');
+    const prRiskEnabled = getInput('pr-risk') === 'true';
+    const prRiskFailOn = getInput('pr-risk-fail-on');
+    const prRiskAnnotations = getInput('pr-risk-annotations') !== 'false';
     const minScore = Number(minScoreRaw);
     if (!Number.isInteger(minScore) || minScore < 0 || minScore > 100) {
         setFailed(`Invalid min-score value: "${minScoreRaw}". Must be an integer between 0 and 100.`);
@@ -58245,6 +60334,14 @@ async function run() {
     }
     if (contextFailOn && !contextAudit) {
         setFailed('context-fail-on needs context-audit: true.');
+        return;
+    }
+    if (prRiskFailOn && !isRiskLevel(prRiskFailOn)) {
+        setFailed(`Invalid pr-risk-fail-on value: "${prRiskFailOn}". Use low, medium, or high.`);
+        return;
+    }
+    if (prRiskFailOn && !prRiskEnabled) {
+        setFailed('pr-risk-fail-on needs pr-risk: true.');
         return;
     }
     info(`Running agent-readiness-kit audit on: ${repoPath}`);
@@ -58284,6 +60381,24 @@ async function run() {
         setOutput('context-grade', context.score.grade);
         setOutput('context-issue-count', String(context.summary.issueCount));
     }
+    let prRisk;
+    if (prRiskEnabled) {
+        const refs = pullRequestRefs();
+        if (!refs) {
+            info('pr-risk: not a pull_request or pull_request_target event; skipping the review.');
+        }
+        else {
+            try {
+                prRisk = runPrReview(repoPath, refs);
+            }
+            catch (err) {
+                setFailed(`agent-pr-reviewer-lite failed: ${err instanceof Error ? err.message : String(err)}`);
+                return;
+            }
+            setOutput('pr-risk', prRisk.report.overallRisk);
+            setOutput('pr-risk-finding-count', String(prRisk.report.findings.length));
+        }
+    }
     setOutput('score', String(result.score));
     setOutput('report-path', reportPath ?? '');
     setOutput('passed', String(result.score >= minScore));
@@ -58298,6 +60413,22 @@ async function run() {
         startGroup('Agent context quality (agent-context-doctor)');
         logUntrusted(formatContextLog(context));
         endGroup();
+    }
+    if (prRisk) {
+        startGroup('Pull request risk (agent-pr-reviewer-lite)');
+        logUntrusted(formatPrRiskLog(prRisk));
+        endGroup();
+        if (prRiskAnnotations) {
+            // core.warning and core.notice escape the message and the file property, so a
+            // crafted file name cannot end the annotation or start another workflow command.
+            for (const finding of findingsBySeverity(prRisk).slice(0, PR_RISK_ANNOTATION_LIMIT)) {
+                const annotate = finding.severity === 'high' ? warning : notice;
+                annotate(`${finding.label}: ${finding.reason}`, {
+                    title: `PR risk (${finding.severity})`,
+                    file: finding.file,
+                });
+            }
+        }
     }
     // Optional raw JSON echo
     if (jsonFlag) {
@@ -58314,7 +60445,7 @@ async function run() {
         }
         else {
             try {
-                const commentBody = withContext(formatMarkdownComment(result, comparison), context);
+                const commentBody = withContext(formatMarkdownComment(result, comparison), context, prRisk);
                 await commentOnPr({ body: commentBody, token, authorLogin: commentAuthor || undefined });
             }
             catch (err) {
@@ -58325,7 +60456,7 @@ async function run() {
     if (jobSummary) {
         try {
             await summary
-                .addRaw(withContext(formatMarkdownComment(result, comparison), context))
+                .addRaw(withContext(formatMarkdownComment(result, comparison), context, prRisk))
                 .write();
         }
         catch (err) {
@@ -58342,6 +60473,9 @@ async function run() {
         isSeverity(contextFailOn) &&
         hasIssueAtOrAbove(context, contextFailOn)) {
         setFailed(`agent-context-doctor found issues at or above "${contextFailOn}" severity (${context.summary.high} high, ${context.summary.medium} medium, ${context.summary.low} low).`);
+    }
+    if (prRisk && prRiskFailOn && isRiskLevel(prRiskFailOn) && riskAtOrAbove(prRisk, prRiskFailOn)) {
+        setFailed(`agent-pr-reviewer-lite rated this pull request ${prRisk.report.overallRisk} risk, at or above "${prRiskFailOn}" (${prRisk.report.findings.length} finding${prRisk.report.findings.length === 1 ? '' : 's'} need human review).`);
     }
     if (comparison && maxScoreDrop !== undefined) {
         const drop = comparison.baselineScore - result.score;

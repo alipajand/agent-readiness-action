@@ -1,6 +1,8 @@
 import type { AuditResult } from './runArk';
 import { issuesBySeverity } from './runDoctor';
 import type { ContextAuditResult, ContextIssue } from './runDoctor';
+import { findingsBySeverity } from './runReviewer';
+import type { ReviewResult, RiskLevel } from './runReviewer';
 
 // Control characters (newlines included) from audited file names or messages
 // would otherwise break lines in logs and Markdown.
@@ -12,12 +14,16 @@ function safeText(value: string): string {
 
 /** Escape text from the audit for Markdown prose and table cells. */
 export function escapeMarkdown(value: string): string {
-  return safeText(value)
-    .replace(/\\/g, '\\\\')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\|/g, '\\|');
+  return (
+    safeText(value)
+      .replace(/\\/g, '\\\\')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\|/g, '\\|')
+      // A file name such as `[Click here](https://example.com)` must not render as a link.
+      .replace(/[[\]]/g, '\\$&')
+  );
 }
 
 /**
@@ -242,6 +248,54 @@ export function formatContextSection(result: ContextAuditResult): string {
     if (issues.length > CONTEXT_ISSUE_LIMIT) {
       lines.push('');
       lines.push(`_…and ${issues.length - CONTEXT_ISSUE_LIMIT} more_`);
+    }
+  }
+  return lines.join('\n');
+}
+
+const PR_RISK_FINDING_LIMIT = 10;
+
+const RISK_EMOJI: Record<RiskLevel, string> = { low: '🟢', medium: '🟡', high: '🔴' };
+
+/** Log lines for the agent-pr-reviewer-lite review. */
+export function formatPrRiskLog(result: ReviewResult): string {
+  const { report } = result;
+  const lines = [
+    `Pull request risk: ${report.overallRisk} — ${report.findings.length} finding${report.findings.length === 1 ? '' : 's'} in ${report.totalFiles} changed file${report.totalFiles === 1 ? '' : 's'} (${result.base.slice(0, 7)}...${result.head.slice(0, 7)})`,
+  ];
+  for (const finding of findingsBySeverity(result)) {
+    const owners = finding.owners?.length ? ` (owners: ${finding.owners.join(' ')})` : '';
+    lines.push(
+      `  [${finding.severity}] ${safeText(finding.file)} — ${safeText(finding.label)}: ${safeText(finding.reason)}${safeText(owners)}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/** Markdown section for the PR comment and job summary. */
+export function formatPrRiskSection(result: ReviewResult): string {
+  const { report } = result;
+  const lines: string[] = [];
+  lines.push(`### Pull request risk: ${RISK_EMOJI[report.overallRisk]} ${report.overallRisk}`);
+  lines.push('');
+  lines.push(
+    `${report.totalFiles} changed file${report.totalFiles === 1 ? '' : 's'} checked by agent-pr-reviewer-lite — ${report.findings.length} need${report.findings.length === 1 ? 's' : ''} human review. The review policy is read from the base commit.`,
+  );
+
+  const findings = findingsBySeverity(result);
+  if (findings.length > 0) {
+    lines.push('');
+    lines.push('| Risk | File | Why | Owners |');
+    lines.push('|------|------|-----|--------|');
+    for (const f of findings.slice(0, PR_RISK_FINDING_LIMIT)) {
+      const owners = f.owners?.length ? f.owners.map((o) => tableCodeSpan(o)).join(' ') : '';
+      lines.push(
+        `| ${f.severity} | ${tableCodeSpan(f.file)} | ${escapeMarkdown(f.label)}: ${escapeMarkdown(f.reason)} | ${owners} |`,
+      );
+    }
+    if (findings.length > PR_RISK_FINDING_LIMIT) {
+      lines.push('');
+      lines.push(`_…and ${findings.length - PR_RISK_FINDING_LIMIT} more (see the workflow log)_`);
     }
   }
   return lines.join('\n');

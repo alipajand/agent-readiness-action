@@ -8,7 +8,8 @@
 ## What it is
 
 A GitHub Action that checks how ready a repository is for AI coding agents (Claude Code,
-Cursor, Codex, Copilot, and similar). It bundles two deterministic engines:
+Cursor, Codex, Copilot, and similar). It bundles three deterministic engines, each optional
+except the first:
 
 - [agent-readiness-kit](https://github.com/alipajand/agent-readiness-kit) scores the
   repository from 0 to 100: instruction files, architecture notes, scripts, tests, safety
@@ -20,11 +21,18 @@ Cursor, Codex, Copilot, and similar). It bundles two deterministic engines:
   directives, contradictions, stale commands, pasted secrets, hidden Unicode, and risky
   Claude Code and MCP configuration such as `bypassPermissions`, hooks that run remote
   scripts, or third-party API endpoints.
+- [agent-pr-reviewer-lite](https://github.com/alipajand/agent-pr-reviewer-lite), with
+  `pr-risk: 'true'` on pull requests, flags the changed files a human should review before
+  merge: authentication, billing, migrations, CI workflows, agent permissions and
+  instructions, committed keys, skipped tests, new dependencies, and more. Its policy and
+  CODEOWNERS are read from the base commit, so a pull request cannot weaken its own review.
+
+The three results stay separate: each has its own section, outputs, and threshold.
 
 It can fail the build below a score, block pull requests that lower the score, write a
 Markdown report, and post a summary comment on pull requests.
 
-Both engines are bundled into the action at pinned commits, so nothing is downloaded or
+The engines are bundled into the action at pinned commits, so nothing is downloaded or
 executed from a package registry at run time. There are no external API calls (other than
 the optional PR comment), no telemetry, and no LLM calls.
 
@@ -148,6 +156,45 @@ The action audits the base commit in a temporary git worktree, reports the chang
 
 With `context-audit`, the action also runs [agent-context-doctor](https://github.com/alipajand/agent-context-doctor) on the same path. Its score and top issues appear in the log, job summary, and PR comment. It honors the audited repository's `.acdrc`.
 
+### Flag the files a pull request should have reviewed
+
+```yaml
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the review needs the pull request's base and head commits
+          persist-credentials: false
+      - uses: alipajand/agent-readiness-action@v1
+        with:
+          context-audit: 'true'
+          pr-risk: 'true' # report only; add pr-risk-fail-on: high to block
+```
+
+With `pr-risk`, the action runs [agent-pr-reviewer-lite](https://github.com/alipajand/agent-pr-reviewer-lite)
+on the pull request's `base...head` diff (the "Files changed" tab). Each flagged file gets an
+annotation, and the log, job summary, and PR comment list the files with the rule, the reason,
+and their CODEOWNERS owners. `agent-pr-reviewer-lite.config.json` (ignores, presets, extra
+paths, rule severities) and CODEOWNERS are read from the base commit. A pull request that
+edits them is reviewed with the base's version, and the edit itself is flagged
+`reviewer-config-changed`.
+
+Start in reporting mode. Once the findings look right for your repository, add
+`pr-risk-fail-on: high` to fail the check (it still needs a human to decide whether the change
+is acceptable; the check only makes sure someone looks). The review is skipped on events other
+than `pull_request` and `pull_request_target`.
+
+Fork pull requests work with the read-only token GitHub gives them: the review only reads git
+objects, and annotations and the job summary need no write permission. Only `comment-on-pr`
+needs `pull-requests: write`, which fork pull requests do not get on `pull_request`.
+
 ### Write a Markdown report artifact
 
 ```yaml
@@ -174,35 +221,40 @@ steps:
 
 ## Inputs
 
-| Input               | Default | Description                                                                                                                                                                      |
-| ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo-path`         | `.`     | Path to the repository or subdirectory to audit. Relative paths are resolved from the GitHub Actions workspace root.                                                             |
-| `min-score`         | `0`     | Minimum acceptable score (0–100). Checked when `fail-on-threshold` is `true`.                                                                                                    |
-| `output`            | `''`    | Write a Markdown report to this path. Relative paths are resolved under `repo-path`, and the result must stay inside `repo-path`. The report is never written through a symlink. |
-| `json`              | `false` | Echo the raw JSON audit output to the Actions log.                                                                                                                               |
-| `comment-on-pr`     | `false` | Post or update a PR comment. Only runs on `pull_request` events. Requires a token with `pull-requests: write` and `issues: write`.                                               |
-| `github-token`      | `''`    | Token for the PR comment, usually `${{ github.token }}`. Falls back to the `GITHUB_TOKEN` environment variable.                                                                  |
-| `comment-author`    | `''`    | Only update an earlier summary comment written by this login. Defaults to any bot account.                                                                                       |
-| `baseline-ref`      | `''`    | Git ref to compare against, usually `${{ github.event.pull_request.base.sha }}`. Audited in a temporary worktree; needs `fetch-depth: 0`.                                        |
-| `max-score-drop`    | `''`    | Fail when the score is more than this many points below the `baseline-ref` score (`0` fails on any drop). Requires `baseline-ref`.                                               |
-| `job-summary`       | `true`  | Write the audit summary to the workflow run's job summary.                                                                                                                       |
-| `context-audit`     | `false` | Also check agent instruction files with the bundled agent-context-doctor.                                                                                                        |
-| `context-fail-on`   | `''`    | Fail when agent-context-doctor finds an issue at or above `low`, `medium`, or `high`. Requires `context-audit`.                                                                  |
-| `fail-on-threshold` | `true`  | Fail the step when the score is below `min-score`.                                                                                                                               |
+| Input                 | Default | Description                                                                                                                                                                      |
+| --------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo-path`           | `.`     | Path to the repository or subdirectory to audit. Relative paths are resolved from the GitHub Actions workspace root.                                                             |
+| `min-score`           | `0`     | Minimum acceptable score (0–100). Checked when `fail-on-threshold` is `true`.                                                                                                    |
+| `output`              | `''`    | Write a Markdown report to this path. Relative paths are resolved under `repo-path`, and the result must stay inside `repo-path`. The report is never written through a symlink. |
+| `json`                | `false` | Echo the raw JSON audit output to the Actions log.                                                                                                                               |
+| `comment-on-pr`       | `false` | Post or update a PR comment. Only runs on `pull_request` events. Requires a token with `pull-requests: write` and `issues: write`.                                               |
+| `github-token`        | `''`    | Token for the PR comment, usually `${{ github.token }}`. Falls back to the `GITHUB_TOKEN` environment variable.                                                                  |
+| `comment-author`      | `''`    | Only update an earlier summary comment written by this login. Defaults to any bot account.                                                                                       |
+| `baseline-ref`        | `''`    | Git ref to compare against, usually `${{ github.event.pull_request.base.sha }}`. Audited in a temporary worktree; needs `fetch-depth: 0`.                                        |
+| `max-score-drop`      | `''`    | Fail when the score is more than this many points below the `baseline-ref` score (`0` fails on any drop). Requires `baseline-ref`.                                               |
+| `job-summary`         | `true`  | Write the audit summary to the workflow run's job summary.                                                                                                                       |
+| `context-audit`       | `false` | Also check agent instruction files with the bundled agent-context-doctor.                                                                                                        |
+| `context-fail-on`     | `''`    | Fail when agent-context-doctor finds an issue at or above `low`, `medium`, or `high`. Requires `context-audit`.                                                                  |
+| `pr-risk`             | `false` | On `pull_request` and `pull_request_target` events, flag the changed files that need human review with the bundled agent-pr-reviewer-lite. Needs `fetch-depth: 0`.               |
+| `pr-risk-fail-on`     | `''`    | Fail when the pull request's overall risk is at or above `low`, `medium`, or `high`. Empty reports without failing. Requires `pr-risk`.                                          |
+| `pr-risk-annotations` | `true`  | Annotate each flagged file (high as warnings, lower as notices; the first 20).                                                                                                   |
+| `fail-on-threshold`   | `true`  | Fail the step when the score is below `min-score`.                                                                                                                               |
 
 ## Outputs
 
-| Output                | Description                                                                       |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `score`               | Final agent-readiness score (0–100).                                              |
-| `report-path`         | Absolute path of the written Markdown report, or empty when `output` was not set. |
-| `passed`              | `"true"` when the score is at least `min-score`, otherwise `"false"`.             |
-| `categories`          | JSON array of category scores: `id`, `label`, `score`, `maxScore`.                |
-| `baseline-score`      | Score at `baseline-ref` (only when `baseline-ref` is set).                        |
-| `score-delta`         | Score minus the baseline score (only when `baseline-ref` is set).                 |
-| `context-score`       | agent-context-doctor score, when `context-audit` is `true`.                       |
-| `context-grade`       | agent-context-doctor grade: `excellent`, `good`, `needs-work`, or `risky`.        |
-| `context-issue-count` | Number of agent-context-doctor issues.                                            |
+| Output                  | Description                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------- |
+| `score`                 | Final agent-readiness score (0–100).                                              |
+| `report-path`           | Absolute path of the written Markdown report, or empty when `output` was not set. |
+| `passed`                | `"true"` when the score is at least `min-score`, otherwise `"false"`.             |
+| `categories`            | JSON array of category scores: `id`, `label`, `score`, `maxScore`.                |
+| `baseline-score`        | Score at `baseline-ref` (only when `baseline-ref` is set).                        |
+| `score-delta`           | Score minus the baseline score (only when `baseline-ref` is set).                 |
+| `context-score`         | agent-context-doctor score, when `context-audit` is `true`.                       |
+| `context-grade`         | agent-context-doctor grade: `excellent`, `good`, `needs-work`, or `risky`.        |
+| `context-issue-count`   | Number of agent-context-doctor issues.                                            |
+| `pr-risk`               | Overall pull request risk (`low`, `medium`, `high`), when `pr-risk` ran.          |
+| `pr-risk-finding-count` | Number of agent-pr-reviewer-lite findings, when `pr-risk` ran.                    |
 
 ## Permissions
 
@@ -238,15 +290,16 @@ why `issues: write` is included alongside `pull-requests: write`.
 4. If `output` is set, writes the kit's Markdown report inside `repo-path`.
 5. If `json` is `true`, echoes the raw JSON to the log.
 6. If `baseline-ref` is set, audits that commit in a temporary git worktree with the same bundled engine and computes the score change.
-7. If `comment-on-pr` is `true` and the event is a `pull_request`, posts or updates a comment.
-8. Writes the summary to the job summary (unless `job-summary` is `false`).
-9. Marks the step as failed if `score < min-score` (with `fail-on-threshold`) or the score dropped by more than `max-score-drop`.
+7. If `pr-risk` is `true` and the event is a pull request, reviews `base...head` with the bundled agent-pr-reviewer-lite, reading its config and CODEOWNERS from the base commit, and annotates the flagged files.
+8. If `comment-on-pr` is `true` and the event is a `pull_request`, posts or updates a comment.
+9. Writes the summary to the job summary (unless `job-summary` is `false`).
+10. Marks the step as failed if `score < min-score` (with `fail-on-threshold`), the score dropped by more than `max-score-drop`, agent-context-doctor found an issue at `context-fail-on`, or the pull request risk reached `pr-risk-fail-on`.
 
 ## Security
 
 The action is meant to run on pull requests, including ones from contributors you don't
-fully trust. Both engines are bundled from pinned submodules
-(`vendor/agent-readiness-kit`, `vendor/agent-context-doctor`):
+fully trust. The engines are bundled from pinned submodules
+(`vendor/agent-readiness-kit`, `vendor/agent-context-doctor`, `vendor/agent-pr-reviewer-lite`):
 
 - **No runtime downloads.** Earlier versions ran `npx --yes agent-readiness-kit`, which
   fetched whatever package owned that name on npm. That name belongs to an unrelated
@@ -270,7 +323,7 @@ floating major tag. Workflows that use `@v1` change only at the second step.
 
 Publish the version:
 
-1. Run `git submodule update --init` so both engines under `vendor/` are present.
+1. Run `git submodule update --init` so the three engines under `vendor/` are present.
 2. Run `pnpm format:check`, `pnpm test`, and `pnpm typecheck`.
 3. Run `pnpm build`.
 4. Commit the updated `dist/` if it changed. CI fails when `dist/` does not match the source.

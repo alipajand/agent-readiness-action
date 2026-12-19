@@ -67,6 +67,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # pr-risk reads the pull request's base and head commits
 
       - name: Run agent-readiness-action
         id: audit
@@ -74,15 +75,28 @@ jobs:
         with:
           output: agent-readiness-report.md
           fail-on-threshold: 'false'
+          context-audit: 'true'
+          pr-risk: 'true'
 
       - name: Check outputs
         env:
           SCORE: ${{ steps.audit.outputs.score }}
           REPORT: ${{ steps.audit.outputs.report-path }}
+          CONTEXT_SCORE: ${{ steps.audit.outputs.context-score }}
+          PR_RISK: ${{ steps.audit.outputs.pr-risk }}
+          PR_RISK_COUNT: ${{ steps.audit.outputs.pr-risk-finding-count }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "score=$SCORE report=$REPORT"
+          echo "score=$SCORE report=$REPORT context=$CONTEXT_SCORE pr-risk=$PR_RISK ($PR_RISK_COUNT)"
           test -n "$SCORE"
           test -f "$REPORT"
+          test -n "$CONTEXT_SCORE"
+          if [ "$EVENT" = "pull_request" ]; then
+            case "$PR_RISK" in low|medium|high) ;; *) echo "pr-risk output missing"; exit 1 ;; esac
+            test -n "$PR_RISK_COUNT"
+          else
+            test -z "$PR_RISK"
+          fi
 
   integrations:
     name: Integrations (skill, plugins, MCP server) · Node ${{ matrix.node }}

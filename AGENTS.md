@@ -1,10 +1,12 @@
 # AGENTS — agent-readiness-action
 
 This repository is a **GitHub Action** (TypeScript, bundled with `@vercel/ncc`) that audits a
-repository's readiness for AI coding agents. It bundles two engines as git submodules:
+repository's readiness for AI coding agents. It bundles three engines as git submodules:
 
 - `vendor/agent-readiness-kit` — the readiness score (`runArk` in `src/runArk.ts`)
 - `vendor/agent-context-doctor` — instruction-file quality (`runContextAudit` in `src/runDoctor.ts`)
+- `vendor/agent-pr-reviewer-lite` — pull request risk (`runPrReview` in `src/runReviewer.ts`), used
+  only by the action, not by the integrations
 
 Consumers run the committed `dist/index.js`, so `dist/` must always match the source.
 
@@ -16,6 +18,7 @@ Consumers run the committed `dist/index.js`, so `dist/` must always match the so
 | `src/index.ts`             | Reads inputs, runs the audits, logs, comments, writes the job summary, sets outputs and failures |
 | `src/runArk.ts`            | Readiness audit and the confined Markdown report write                                           |
 | `src/runDoctor.ts`         | agent-context-doctor audit, honoring the audited repo's `.acdrc`                                 |
+| `src/runReviewer.ts`       | agent-pr-reviewer-lite review of a pull request, with its config read from the base commit       |
 | `src/baseline.ts`          | `baseline-ref` audit in a temporary git worktree                                                 |
 | `src/commentPr.ts`         | Create or update the PR comment                                                                  |
 | `src/formatSummary.ts`     | Log and Markdown formatting (escapes all audited text)                                           |
