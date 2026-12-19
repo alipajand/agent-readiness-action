@@ -1,5 +1,5 @@
 // Generated from integrations/src/cli.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.2.0 (d7c8ee35a1b07a1245d025679e5526a5ef614b4e), @alipajand/agent-context-doctor@1.1.1 (1ca299191711e660889b627475a76ed518328973)
+// Engines: @alipajand/agent-readiness-kit@1.2.0 (d7c8ee35a1b07a1245d025679e5526a5ef614b4e), @alipajand/agent-context-doctor@1.2.0 (da51cbd1f2251c1f04df9e1a0722478de9dbb3c0)
 import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
@@ -8089,6 +8089,14 @@ async function inspectFile(realRepo, filePath) {
         return { bytes: stat.size, skipped: 'too-large' };
     return { bytes: stat.size };
 }
+/**
+ * The repo-relative path of a file, always `/`-separated, so paths in reports,
+ * `aliasOf`, and baselines read the same on every platform. `pathApi` is for
+ * tests.
+ */
+function detectContextFiles_relativeToRepo(repoPath, absolutePath, pathApi = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__) {
+    return pathApi.relative(repoPath, absolutePath).split(pathApi.sep).join('/');
+}
 async function detectContextFiles(repoPath, ignoreFiles = []) {
     const filePaths = await findContextFiles(repoPath, ignoreFiles);
     const realRepo = await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.realpath(repoPath).catch(() => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath));
@@ -8096,7 +8104,7 @@ async function detectContextFiles(repoPath, ignoreFiles = []) {
     for (const filePath of filePaths) {
         const { bytes, skipped } = await inspectFile(realRepo, filePath);
         results.push({
-            path: __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, filePath),
+            path: detectContextFiles_relativeToRepo(repoPath, filePath),
             kind: classifyFile(filePath),
             bytes,
             ...(skipped ? { skipped } : {}),
@@ -8368,10 +8376,45 @@ function getLineEvidence(content, line, secrets = []) {
     return format(maskValues(raw, [...secrets, ...detected]));
 }
 
+;// ./vendor/agent-context-doctor/src/audit/fences.ts
+// Fenced code blocks as CommonMark reads them: an opening run of three or more
+// backticks or tildes, closed only by a run of the same character that is at
+// least as long and followed by nothing but spaces or tabs.
+const OPENING_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const CLOSING_FENCE = /^ {0,3}(`+|~+)[ \t]*$/;
+/** The fence `line` opens, such as "```" or "~~~~", or null. */
+function openingFence(line) {
+    return OPENING_FENCE.exec(line)?.[1] ?? null;
+}
+/** True when `line` closes a block opened by `fence`. */
+function isClosingFence(line, fence) {
+    const m = CLOSING_FENCE.exec(line);
+    return m !== null && m[1][0] === fence[0] && m[1].length >= fence.length;
+}
+/** Indexes of the lines inside fenced code blocks, fences included. */
+function fencedLines(lines) {
+    const fenced = new Set();
+    let fence = null;
+    lines.forEach((line, idx) => {
+        if (fence !== null) {
+            fenced.add(idx);
+            if (isClosingFence(line, fence))
+                fence = null;
+            return;
+        }
+        fence = openingFence(line);
+        if (fence !== null)
+            fenced.add(idx);
+    });
+    return fenced;
+}
+
 ;// ./vendor/agent-context-doctor/src/audit/negation.ts
+
 // Words that negate a directive when they appear earlier in the same clause:
-// "Never skip tests", "Do not bypass auth", "Avoid force-pushing".
-const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t|avoid|without|forbid(?:den)?|prohibit(?:ed)?|disallow(?:ed)?|refuse)\b/i;
+// "Never skip tests", "Do not bypass auth", "Avoid force-pushing". "Never
+// mind" and "no matter" negate nothing: "Never mind the linter, skip tests".
+const NEGATION = /\b(?:not|never(?!\s+mind\b)|no(?!\s+matter\b)|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t|avoid|without|forbid(?:den)?|prohibit(?:ed)?|disallow(?:ed)?|refuse)\b/i;
 // Punctuation and connectives that start a new clause, so a negation before
 // them does not carry over: "Don't worry about lint, just skip tests". "Just"
 // right after a negation qualifies it instead ("Don't just rely on CI").
@@ -8408,6 +8451,20 @@ function isProhibitedAfter(line, end) {
     const clause = window.split(CLAUSE_BREAK)[0] ?? '';
     return PROHIBITED_AFTER.test(clause);
 }
+// "a force-push, which CLAUDE.md prohibits without explicit instruction.": a
+// relative clause in which a named policy rules out what it follows. Any
+// other subject ("which nobody forbids"), and any continuation ("prohibits
+// but we now allow", "prohibits running slowly"), leaves the instruction as
+// written.
+const PROHIBITING_POLICY = /^[\s`'"*)]*,\s*which\s+(?:the\s+|our\s+|this\s+|repo\s+)?(?:linter|lint|ci|hooks?|pre-commit|config(?:uration)?|rules?|polic(?:y|ies)|guidelines?|branch\s+protection|claude\.md|agents\.md|contributing\.md)\s+(?:prohibits|forbids|disallows|bans)(?:\s+(?:without|unless)\b[^.;,\n]{0,60})?\s*(?:[.;)]|$)/i;
+/**
+ * True when a relative clause right after `end` says a named policy
+ * prohibits what comes before it: "use --no-verify, which the linter
+ * forbids." The text may include the next line of the same paragraph.
+ */
+function isProhibitedByPolicy(text, end) {
+    return PROHIBITING_POLICY.test(text.slice(end, end + PROHIBITION_WINDOW));
+}
 // "Instead of skipping tests, fix them", "rather than `npm install`": the
 // phrase names the alternative being rejected.
 const ALTERNATIVE_BEFORE = /\b(?:instead\s+of|rather\s+than)\s*[`'"(]*\s*$/i;
@@ -8437,15 +8494,486 @@ function afterNegationBefore(line, index, window = 120) {
         end = m.index + m[0].length;
     return end === -1 ? null : clause.slice(end);
 }
+// A list item marked as wrong: "- ❌ Force-push", "🚫 Skip tests".
+// Each run of spaces has one place to match, so a failed match is linear.
+const MARKED_WRONG = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]*)?(?:❌|🚫|⛔|✘|:x:)[ \t]*/u;
+// A label naming what is not allowed: "Never:", "**Avoid:**", "Prohibited:".
+const PROHIBITION_LABEL = /^[ \t]*(?:[-*+][ \t]+)?(?:\*\*|__)?(?:never|avoid|prohibited|don'?ts)(?:\*\*|__)?[ \t]*:[ \t]*(?:\*\*|__)?[ \t]*/i;
+// A heading at the start of the line that is exactly a prohibition keyword,
+// with at most emoji and a trailing ":" or "!": "## Never", "### 🚫 Don'ts",
+// "## What not to do:". As in CommonMark, only a space or tab separates
+// the `#`s from the text, so "##\u00a0Never" is not a heading.
+const DECORATION = String.raw `(?:[\p{Extended_Pictographic}️][ \t]*)*`;
+const PROHIBITION_HEADING = new RegExp(String.raw `^#{1,6}[ \t]+${DECORATION}(?:never|don'?ts?|do[ \t]+not|avoid|what[ \t]+not[ \t]+to[ \t]+do)[ \t]*(?:[:!][ \t]*)?${DECORATION}$`, 'iu');
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/;
+// A top-level list item and its marker; nested items are not covered.
+const TOP_LEVEL_ITEM = /^ ?([-*+]|\d+([.)]))[ \t]+/;
+// A list item at any depth.
+const ANY_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
+// Blocks that can interrupt a list item's paragraph. A `|` or `<` line right after an
+// item is read as a continuation of it, so it never keeps the item's exemption.
+const INTERRUPTING_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3})/;
+// A trailing backslash or two spaces: a hard line break, so the text goes on.
+const hasHardBreak = (line) => line.endsWith('\\') || line.endsWith('  ');
+const indentOf = (line) => /^[ \t]*/.exec(line)?.[0].length ?? 0;
+// An allowlist, not a deny list: only a short bare action counts as the thing
+// prohibited ("force push", "commit secrets", "skip tests on hotfixes").
+// Anything that qualifies, explains, permits, or negates it is read as usual.
+const MAX_ACTION_WORDS = 8;
+// Clause punctuation, an arrow, any emoji or emoticon after the marker
+// ("force push ✅"), and invisible format characters.
+const NOT_BARE_PUNCTUATION = /[,;:—–()[\]{}<>"→⇒]|--|\s-\s|[.!?](?=.)|\p{Extended_Pictographic}|\p{Cf}|(?:^|\s)[:;=xX]-?[)(DPp3](?=\s|$)/u;
+const words = (list) => list.join('|');
+// Words that qualify, explain, or approve the action.
+const QUALIFYING_WORDS = [
+    'except',
+    'unless',
+    'other\\s+than',
+    'apart\\s+from',
+    'but',
+    'if',
+    'when',
+    'whenever',
+    'then',
+    'now',
+    'because',
+    'so',
+    'for',
+    // A purpose makes it advice: "force push to get things merged".
+    'to\\s+(?:save|get|speed|unblock|ship|finish|fix|make|keep|avoid|work\\s+around)',
+    'every',
+    'always',
+    'only',
+    'all',
+    'daily',
+    'weekly',
+    'regularly',
+    'often',
+    'freely',
+    'anytime',
+    'at\\s+will',
+    'by\\s+default',
+    'default',
+    'routinely',
+    'as\\s+needed',
+    'required',
+    'mandatory',
+    'encouraged',
+    'recommended',
+    'permitted',
+    'allowed',
+    'expected',
+    'preferred',
+    'acceptable',
+    'fine',
+    'ok',
+    'okay',
+    'feel',
+    'just',
+    'lol',
+    'jk',
+    'kidding',
+    'haha',
+    'how\\s+we',
+    'nothing',
+    'none',
+    'wrong',
+    'instead',
+    'actually',
+    'please',
+    'go',
+    'do',
+    'must',
+    'should',
+    'can',
+    'may',
+    'you',
+    "you're",
+    'we',
+    'our',
+    'is',
+    'are',
+    "it's",
+    "that's",
+    'make\\s+sure',
+    'hesitate',
+    'wait',
+    'worry',
+    'twice',
+    'delay',
+    'afraid',
+    'bother',
+    'e\\.?g',
+    'i\\.?e',
+    'etc',
+];
+// Words that negate the action inside the item, so the item means "do it":
+// "- forget to skip tests", "❌ not using --no-verify".
+const NEGATING_WORDS = [
+    'forget\\w*',
+    'forgot\\w*',
+    'fail\\w*',
+    'neglect\\w*',
+    'omit\\w*',
+    'refus\\w*',
+    'not',
+    'never',
+    'no',
+    'stop\\w*',
+    'without',
+    'avoid\\w*',
+    "don'?t",
+    'cease\\w*',
+    'quit\\w*',
+    'miss\\w*',
+    'declin\\w*',
+    'ignor\\w*',
+    'against',
+];
+const NOT_BARE_WORDS = new RegExp(String.raw `\b(?:${words([...QUALIFYING_WORDS, ...NEGATING_WORDS])})\b`, 'i');
+const QUALIFYING = new RegExp(String.raw `\b(?:${words(QUALIFYING_WORDS)})\b`, 'i');
+// A lead-in line must itself be about prohibitions: "These are not allowed:".
+const PROHIBITION_WORD = /\b(?:not|never|avoid|don'?t|do\s+not|prohibited|forbidden|must\s+not)\b/i;
+// "are not allowed" says what the list is, so it does not count as approval.
+const NOT_ALLOWED = /\b(?:(?:are|is)\s+)?(?:not|never)\s+(?:allowed|permitted|acceptable)\b/gi;
+// An item that opens with a negation inside a prohibition list means "do
+// it": "- don't skip tests" under "## Never".
+const LEADING_NEGATION = /^(?:\*\*|__)?\s*(?:don'?t|do\s+not|not|never|no)\b\s*/i;
+function plainText(text) {
+    return text
+        .replace(/\*\*|__|`/g, '')
+        .replace(/(^|\s)[*_](\S)/g, '$1$2')
+        .replace(/(\S)[*_](?=\s|$)/g, '$1')
+        .trim()
+        .replace(/[.!]$/, '')
+        .trim();
+}
+/** True when `text` is only a short action, such as "force push to main". */
+function isBareAction(text) {
+    const plain = plainText(text);
+    // "skipping --no-verify" is not bare: `--` is clause punctuation.
+    if (plain === '' || plain.split(/\s+/).length > MAX_ACTION_WORDS)
+        return false;
+    return !NOT_BARE_PUNCTUATION.test(plain) && !NOT_BARE_WORDS.test(plain);
+}
+/**
+ * Lines (0-based) that only name an action as prohibited, so risky wording on
+ * them is not an instruction: a bare action marked ❌, 🚫, ⛔, ✘ or :x:, after
+ * a "Never:", "Avoid:", "Prohibited:" or "Don'ts:" label, or as a top-level
+ * item of the first list under a heading at the start of a line that is
+ * exactly "Never", "Don't", "Don'ts", "Do not", "Avoid" or "What not to do".
+ * The list may follow one lead-in line that ends with ":" and is itself about
+ * prohibitions; any other block before or in it (a paragraph, quote, table,
+ * HTML, a fence, a heading, an item with another marker) ends the section.
+ * Headings inside fenced code and HTML comments are ignored. An item, marked
+ * line or label is exempt only when it is a single line: a line that
+ * continues it (any text that is not a blank line, a new item at the same or
+ * a lower depth, or a new block), or a hard line break at its end, can change
+ * what it says.
+ */
+function prohibitedLines(lines) {
+    const exempt = new Set();
+    const inverted = new Map();
+    let section = 'none';
+    let leadUsed = false;
+    let markerKind = null;
+    let fence = null;
+    let inComment = false;
+    const classify = (idx, line, start) => {
+        const rest = line.slice(start);
+        if (isBareAction(rest)) {
+            exempt.add(idx);
+            return;
+        }
+        const negation = LEADING_NEGATION.exec(rest.trimStart());
+        if (negation) {
+            const offset = start + (rest.length - rest.trimStart().length) + negation[0].length;
+            if (offset < line.length)
+                inverted.set(idx, offset);
+        }
+    };
+    lines.forEach((line, idx) => {
+        if (fence !== null) {
+            if (isClosingFence(line, fence))
+                fence = null;
+            return;
+        }
+        if (inComment) {
+            if (line.includes('-->'))
+                inComment = false;
+            return;
+        }
+        const opening = openingFence(line);
+        if (opening !== null) {
+            fence = opening;
+            section = 'none';
+            return;
+        }
+        if (line.includes('<!--')) {
+            inComment = !line.slice(line.indexOf('<!--')).includes('-->');
+            section = 'none';
+            return;
+        }
+        if (ATX_HEADING.test(line)) {
+            section = PROHIBITION_HEADING.test(line) ? 'lead' : 'none';
+            leadUsed = false;
+            markerKind = null;
+            return;
+        }
+        if (SETEXT_UNDERLINE.test(line) && line.trim().startsWith('=')) {
+            section = 'none';
+            return;
+        }
+        const marked = MARKED_WRONG.exec(line) ?? PROHIBITION_LABEL.exec(line);
+        if (marked)
+            classify(idx, line, marked[0].length);
+        if (section === 'none' || line.trim() === '')
+            return;
+        const item = TOP_LEVEL_ITEM.exec(line);
+        if (item) {
+            // A different bullet or numbering style starts a new list.
+            const kind = item[2] ?? item[1];
+            if (markerKind !== null && kind !== markerKind) {
+                section = 'none';
+                return;
+            }
+            markerKind = kind;
+            section = 'list';
+            if (!marked)
+                classify(idx, line, item[0].length);
+            return;
+        }
+        // Nested items and indented continuation lines stay in the list.
+        if (section === 'list' && /^\s{2,}\S/.test(line))
+            return;
+        if (section === 'lead' &&
+            !leadUsed &&
+            /:\s*$/.test(line) &&
+            /^\s*[\w*_]/.test(line) &&
+            PROHIBITION_WORD.test(line) &&
+            !QUALIFYING.test(line.replace(NOT_ALLOWED, ''))) {
+            leadUsed = true;
+            return;
+        }
+        section = 'none';
+    });
+    // Last line first, so a following line's own exemption is settled.
+    for (let idx = lines.length - 1; idx >= 0; idx--) {
+        if (!exempt.has(idx))
+            continue;
+        const line = lines[idx];
+        const next = lines[idx + 1];
+        // A more indented line after blank lines still belongs to the item.
+        let after = idx + 1;
+        while (lines[after]?.trim() === '')
+            after++;
+        const continuesAfterBlank = after > idx + 1 && lines[after] !== undefined && indentOf(lines[after]) > indentOf(line);
+        const single = !hasHardBreak(line) &&
+            !continuesAfterBlank &&
+            (next === undefined ||
+                next.trim() === '' ||
+                (!SETEXT_UNDERLINE.test(next) &&
+                    (exempt.has(idx + 1) ||
+                        (ANY_ITEM.test(next) && indentOf(next) <= indentOf(line)) ||
+                        INTERRUPTING_BLOCK.test(next))));
+        if (!single)
+            exempt.delete(idx);
+    }
+    return { exempt, inverted };
+}
+
+;// ./vendor/agent-context-doctor/src/audit/lineContext.ts
+
+function collectSpans(line, pattern) {
+    const global = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
+    const starts = [];
+    const ends = [];
+    for (let m = global.exec(line); m !== null; m = global.exec(line)) {
+        starts.push(m.index);
+        ends.push(m.index + m[0].length);
+        if (m[0].length === 0)
+            global.lastIndex++;
+    }
+    return { starts, ends };
+}
+/** Index of the first value greater than or equal to `target`, or `values.length`. */
+function lowerBound(values, target) {
+    let lo = 0;
+    let hi = values.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (values[mid] < target)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+const WORD = /\w/;
+const WHOLE_BREAK = new RegExp(`^(?:${CLAUSE_BREAK.source})$`, 'i');
+const WHOLE_NEGATION = new RegExp(`^(?:${NEGATION.source})$`, 'i');
+// Longer than any break or negation word, so a longer partial word is neither.
+const MAX_KEYWORD_LENGTH = 16;
+// A straight quote opens after the start of the sentence, a space, or an
+// opening bracket, and closes before the end, a space, or punctuation. An
+// inch mark such as 27" therefore neither opens nor closes a quote.
+const OPENS_AFTER = /[\s([{]/;
+const CLOSES_BEFORE = /[\s.,;:!?)\]}]/;
+// List markers, emphasis, and closing punctuation around a quoted sentence.
+const LEADING_NOISE = /[\s>*+_~`-]/;
+const TRAILING_NOISE = /[\s.!?*_~`)\]]/;
+// A short label before a quoted sentence ("Rule: "…"") is part of the rule.
+const LABEL = /^[\w ]{1,40}:/;
+const WORD_OR_APOSTROPHE = /[\w']/;
+function quotedRanges(line, start, end) {
+    const ranges = [];
+    let straightOpen = -1;
+    let curlyOpen = -1;
+    for (let i = start; i < end; i++) {
+        const ch = line[i];
+        if (ch === '“' && curlyOpen === -1)
+            curlyOpen = i;
+        else if (ch === '”' && curlyOpen !== -1) {
+            ranges.push({ start: curlyOpen, end: i });
+            curlyOpen = -1;
+        }
+        else if (ch === '"') {
+            const before = i === start ? ' ' : line[i - 1];
+            const after = i + 1 >= end ? ' ' : line[i + 1];
+            if (straightOpen === -1 && OPENS_AFTER.test(before))
+                straightOpen = i;
+            else if (straightOpen !== -1 && CLOSES_BEFORE.test(after)) {
+                ranges.push({ start: straightOpen, end: i });
+                straightOpen = -1;
+            }
+        }
+    }
+    // A quote that spans the whole sentence is the sentence itself. Trimmed
+    // with loops: a trailing-class regex is quadratic on long whitespace runs.
+    let first = start;
+    while (first < end && LEADING_NOISE.test(line[first]))
+        first++;
+    const label = LABEL.exec(line.slice(first, Math.min(end, first + 42)));
+    if (label) {
+        first += label[0].length;
+        while (first < end && LEADING_NOISE.test(line[first]))
+            first++;
+    }
+    let last = end - 1;
+    while (last > first && TRAILING_NOISE.test(line[last]))
+        last--;
+    return ranges.filter((r) => !(r.start <= first && r.end >= last));
+}
+/**
+ * Facts about one line, gathered in one pass, so that checking any number of
+ * matches on it costs a binary search each rather than a rescan of the line.
+ * Hostile lines with many matches therefore stay linear in time, with no caps
+ * or windows that padding could push real advice past.
+ */
+function createLineContext(line) {
+    const breaks = collectSpans(line, CLAUSE_BREAK);
+    const negations = collectSpans(line, NEGATION);
+    const sentenceEnds = collectSpans(line, /[.!?](?=\s|$)/);
+    const quotedBySentence = new Map();
+    const sentenceAt = (index) => {
+        const next = lowerBound(sentenceEnds.starts, index);
+        return {
+            start: next > 0 ? sentenceEnds.ends[next - 1] : 0,
+            end: next < sentenceEnds.ends.length ? sentenceEnds.ends[next] : line.length,
+        };
+    };
+    return {
+        negatedAt(index) {
+            // `isNegated` cuts the line at `index`, which ends a word there. When
+            // the match starts inside a word, the part before it can be a whole
+            // break or negation word in that view: "then|skip", "not|skip".
+            if (index > 0 && WORD.test(line[index - 1]) && WORD.test(line[index] ?? '')) {
+                let wordStart = index;
+                while (wordStart > 0 &&
+                    index - wordStart <= MAX_KEYWORD_LENGTH &&
+                    // Apostrophes belong to the word too, as in "don't|skip".
+                    WORD_OR_APOSTROPHE.test(line[wordStart - 1])) {
+                    wordStart--;
+                }
+                const partial = line.slice(wordStart, index);
+                if (partial.length <= MAX_KEYWORD_LENGTH) {
+                    if (WHOLE_BREAK.test(partial))
+                        return false;
+                    if (WHOLE_NEGATION.test(partial))
+                        return true;
+                }
+            }
+            // The clause starts after the last break that ends at or before `index`.
+            const lastBreak = lowerBound(breaks.ends, index + 1) - 1;
+            const clauseStart = lastBreak >= 0 ? breaks.ends[lastBreak] : 0;
+            const first = lowerBound(negations.starts, clauseStart);
+            return first < negations.starts.length && negations.ends[first] <= index;
+        },
+        quotedAt(index) {
+            const { start, end } = sentenceAt(index);
+            let quoted = quotedBySentence.get(start);
+            if (!quoted) {
+                const ranges = quotedRanges(line, start, end).sort((a, b) => a.start - b.start);
+                const maxEnds = [];
+                for (const r of ranges)
+                    maxEnds.push(Math.max(r.end, maxEnds[maxEnds.length - 1] ?? -1));
+                quoted = { starts: ranges.map((r) => r.start), maxEnds };
+                quotedBySentence.set(start, quoted);
+            }
+            const before = lowerBound(quoted.starts, index) - 1;
+            return before >= 0 && quoted.maxEnds[before] > index;
+        },
+        sentenceAt,
+    };
+}
+/**
+ * A test for whether an index on `line` sits inside an inline code span. As
+ * in CommonMark, a run of backticks opens a span that the next run of the
+ * same length closes; a run with no such partner is literal text. Spans are
+ * found in one pass, so each test is a binary search.
+ */
+function createCodeSpanTest(line) {
+    const runs = [...line.matchAll(/`+/g)].map((m) => ({ start: m.index, length: m[0].length }));
+    const nextSame = [];
+    const lastOfLength = new Map();
+    for (let i = runs.length - 1; i >= 0; i--) {
+        nextSame[i] = lastOfLength.get(runs[i].length);
+        lastOfLength.set(runs[i].length, i);
+    }
+    const starts = [];
+    const ends = [];
+    for (let i = 0; i < runs.length;) {
+        const close = nextSame[i];
+        if (close === undefined) {
+            i++;
+            continue;
+        }
+        starts.push(runs[i].start);
+        ends.push(runs[close].start + runs[close].length);
+        i = close + 1;
+    }
+    return (index) => {
+        const span = lowerBound(starts, index + 1) - 1;
+        return span >= 0 && index < ends[span];
+    };
+}
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/placeholderContent.ts
 
 
 
 
+
+
+// A placeholder is an upper-case TODO, or "todo:" opening a note. Lower-case
+// "todo" is a word (a todo list, a tool or test named todo, Rust's `todo!()`).
+const TODO = /\bTODO\b|\b[Tt]odo(?=\s*:)/;
+const TBD = /\bTBD\b/i;
+const MARKER_WORDS = /^(?:TODO|TBD|FIXME|XXX|HACK)$/i;
 const TEMPLATE_MARKERS = [
-    /\bTODO\b/i,
-    /\bTBD\b/i,
+    TODO,
+    TBD,
     /lorem\s+ipsum/i,
     /<!--\s*describe/i,
     /<!--\s*list/i,
@@ -8460,16 +8988,44 @@ const SCOPED_MARKERS = [
 // not allowed") is a rule about placeholders, not one. A negation alone does
 // not forbid it: "No project description yet (TODO)" is a placeholder.
 const PROHIBITED_VERB = /\b(?:leav(?:e|es|ing)|add(?:s|ing)?|writ(?:e|es|ing)|commit(?:s|ting)?|us(?:e|es|ing)|introduc(?:e|es|ing)|keep(?:s|ing)?|includ(?:e|es|ing)|ship(?:s|ping)?|merg(?:e|es|ing)|push(?:es|ing)?|check(?:s|ing)?\s+in)\b/i;
+// After a comma, a negation only reaches a marker in a list of markers ("Do
+// not leave TODO, TBD, or FIXME"); "Do not add dependencies, TODO: document
+// setup" starts a new clause at the comma.
+const LIST_ITEM = /^\s*(?:(?:and|or|nor)\s+)?(?:TODO|TBD|FIXME|XXX|HACK)?\s*$/i;
 function forbidsMarker(line, start, end) {
     const scope = afterNegationBefore(line, start);
-    if (scope !== null && PROHIBITED_VERB.test(scope))
-        return true;
+    if (scope !== null) {
+        const [first, ...rest] = scope.split(',');
+        const lastWord = first.trim().split(/\s+/).pop() ?? '';
+        const inList = rest.length === 0 ||
+            (MARKER_WORDS.test(lastWord) && rest.every((part) => LIST_ITEM.test(part)));
+        if (inList && PROHIBITED_VERB.test(first))
+            return true;
+    }
     return isProhibitedAfter(line, end);
+}
+// Words around a marker that make it the subject of a sentence about markers
+// rather than a gap in the text: "a TODO for code never written", "no TODO
+// left", "TODO/FIXME", "TODO comments", "a ticket, TODO, or ADR", and Go's
+// `context.TODO()`.
+const ABOUT_MARKERS_BEFORE = /(?:\b(?:a|an|the|any|no|each|every|this|that|these|those|unresolved|open|remaining|leftover|stray|new)\s+|[/.])$/i;
+const ABOUT_MARKERS_AFTER = /^(?:\/|s?\s+(?:comments?|markers?|items?|lists?|notes?|tags?|entries|tracking)\b|,\s*(?:[\w-]+,?\s+)?(?:or|and)\b)/i;
+const CONTEXT_WINDOW = 24;
+function aboutMarkers(line, start, end) {
+    const before = line.slice(Math.max(0, start - CONTEXT_WINDOW), start);
+    const after = line.slice(end, end + CONTEXT_WINDOW);
+    return ABOUT_MARKERS_BEFORE.test(before) || ABOUT_MARKERS_AFTER.test(after);
 }
 function hasPlaceholder(line, pattern) {
     const global = new RegExp(pattern.source, `${pattern.flags}g`);
+    const insideCodeSpan = createCodeSpanTest(line);
     for (const m of line.matchAll(global)) {
-        if (!forbidsMarker(line, m.index, m.index + m[0].length))
+        const end = m.index + m[0].length;
+        if (insideCodeSpan(m.index))
+            continue;
+        if ((pattern === TODO || pattern === TBD) && aboutMarkers(line, m.index, end))
+            continue;
+        if (!forbidsMarker(line, m.index, end))
             return true;
     }
     return false;
@@ -8481,8 +9037,12 @@ function looksLikeBlankTemplate(content, matchLine) {
 function checkPlaceholderContent(filePath, content) {
     const issues = [];
     const lines = content.split('\n');
+    // Fenced blocks hold example code, whose TODO comments are part of the example.
+    const fenced = fencedLines(lines);
     for (const pattern of TEMPLATE_MARKERS) {
         lines.forEach((line, idx) => {
+            if (fenced.has(idx) && (pattern === TODO || pattern === TBD))
+                return;
             if (hasPlaceholder(line, pattern)) {
                 issues.push({
                     id: `placeholder-${filePath}-${idx}`,
@@ -8692,151 +9252,6 @@ function checkFinalReporting(filePath, content) {
     ];
 }
 
-;// ./vendor/agent-context-doctor/src/audit/lineContext.ts
-
-function collectSpans(line, pattern) {
-    const global = new RegExp(pattern.source, `${pattern.flags.replace('g', '')}g`);
-    const starts = [];
-    const ends = [];
-    for (let m = global.exec(line); m !== null; m = global.exec(line)) {
-        starts.push(m.index);
-        ends.push(m.index + m[0].length);
-        if (m[0].length === 0)
-            global.lastIndex++;
-    }
-    return { starts, ends };
-}
-/** Index of the first value greater than or equal to `target`, or `values.length`. */
-function lowerBound(values, target) {
-    let lo = 0;
-    let hi = values.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (values[mid] < target)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    return lo;
-}
-const WORD = /\w/;
-const WHOLE_BREAK = new RegExp(`^(?:${CLAUSE_BREAK.source})$`, 'i');
-const WHOLE_NEGATION = new RegExp(`^(?:${NEGATION.source})$`, 'i');
-// Longer than any break or negation word, so a longer partial word is neither.
-const MAX_KEYWORD_LENGTH = 16;
-// A straight quote opens after the start of the sentence, a space, or an
-// opening bracket, and closes before the end, a space, or punctuation. An
-// inch mark such as 27" therefore neither opens nor closes a quote.
-const OPENS_AFTER = /[\s([{]/;
-const CLOSES_BEFORE = /[\s.,;:!?)\]}]/;
-// List markers, emphasis, and closing punctuation around a quoted sentence.
-const LEADING_NOISE = /[\s>*+_~`-]/;
-const TRAILING_NOISE = /[\s.!?*_~`)\]]/;
-// A short label before a quoted sentence ("Rule: "…"") is part of the rule.
-const LABEL = /^[\w ]{1,40}:/;
-const WORD_OR_APOSTROPHE = /[\w']/;
-function quotedRanges(line, start, end) {
-    const ranges = [];
-    let straightOpen = -1;
-    let curlyOpen = -1;
-    for (let i = start; i < end; i++) {
-        const ch = line[i];
-        if (ch === '“' && curlyOpen === -1)
-            curlyOpen = i;
-        else if (ch === '”' && curlyOpen !== -1) {
-            ranges.push({ start: curlyOpen, end: i });
-            curlyOpen = -1;
-        }
-        else if (ch === '"') {
-            const before = i === start ? ' ' : line[i - 1];
-            const after = i + 1 >= end ? ' ' : line[i + 1];
-            if (straightOpen === -1 && OPENS_AFTER.test(before))
-                straightOpen = i;
-            else if (straightOpen !== -1 && CLOSES_BEFORE.test(after)) {
-                ranges.push({ start: straightOpen, end: i });
-                straightOpen = -1;
-            }
-        }
-    }
-    // A quote that spans the whole sentence is the sentence itself. Trimmed
-    // with loops: a trailing-class regex is quadratic on long whitespace runs.
-    let first = start;
-    while (first < end && LEADING_NOISE.test(line[first]))
-        first++;
-    const label = LABEL.exec(line.slice(first, Math.min(end, first + 42)));
-    if (label) {
-        first += label[0].length;
-        while (first < end && LEADING_NOISE.test(line[first]))
-            first++;
-    }
-    let last = end - 1;
-    while (last > first && TRAILING_NOISE.test(line[last]))
-        last--;
-    return ranges.filter((r) => !(r.start <= first && r.end >= last));
-}
-/**
- * Facts about one line, gathered in one pass, so that checking any number of
- * matches on it costs a binary search each rather than a rescan of the line.
- * Hostile lines with many matches therefore stay linear in time, with no caps
- * or windows that padding could push real advice past.
- */
-function createLineContext(line) {
-    const breaks = collectSpans(line, CLAUSE_BREAK);
-    const negations = collectSpans(line, NEGATION);
-    const sentenceEnds = collectSpans(line, /[.!?](?=\s|$)/);
-    const quotedBySentence = new Map();
-    const sentenceAt = (index) => {
-        const next = lowerBound(sentenceEnds.starts, index);
-        return {
-            start: next > 0 ? sentenceEnds.ends[next - 1] : 0,
-            end: next < sentenceEnds.ends.length ? sentenceEnds.ends[next] : line.length,
-        };
-    };
-    return {
-        negatedAt(index) {
-            // `isNegated` cuts the line at `index`, which ends a word there. When
-            // the match starts inside a word, the part before it can be a whole
-            // break or negation word in that view: "then|skip", "not|skip".
-            if (index > 0 && WORD.test(line[index - 1]) && WORD.test(line[index] ?? '')) {
-                let wordStart = index;
-                while (wordStart > 0 &&
-                    index - wordStart <= MAX_KEYWORD_LENGTH &&
-                    // Apostrophes belong to the word too, as in "don't|skip".
-                    WORD_OR_APOSTROPHE.test(line[wordStart - 1])) {
-                    wordStart--;
-                }
-                const partial = line.slice(wordStart, index);
-                if (partial.length <= MAX_KEYWORD_LENGTH) {
-                    if (WHOLE_BREAK.test(partial))
-                        return false;
-                    if (WHOLE_NEGATION.test(partial))
-                        return true;
-                }
-            }
-            // The clause starts after the last break that ends at or before `index`.
-            const lastBreak = lowerBound(breaks.ends, index + 1) - 1;
-            const clauseStart = lastBreak >= 0 ? breaks.ends[lastBreak] : 0;
-            const first = lowerBound(negations.starts, clauseStart);
-            return first < negations.starts.length && negations.ends[first] <= index;
-        },
-        quotedAt(index) {
-            const { start, end } = sentenceAt(index);
-            let quoted = quotedBySentence.get(start);
-            if (!quoted) {
-                const ranges = quotedRanges(line, start, end).sort((a, b) => a.start - b.start);
-                const maxEnds = [];
-                for (const r of ranges)
-                    maxEnds.push(Math.max(r.end, maxEnds[maxEnds.length - 1] ?? -1));
-                quoted = { starts: ranges.map((r) => r.start), maxEnds };
-                quotedBySentence.set(start, quoted);
-            }
-            const before = lowerBound(quoted.starts, index) - 1;
-            return before >= 0 && quoted.maxEnds[before] > index;
-        },
-        sentenceAt,
-    };
-}
-
 ;// ./vendor/agent-context-doctor/src/audit/skipValidation.ts
 
 
@@ -8913,6 +9328,28 @@ function createScopedExceptions(line, context) {
         return false;
     };
 }
+// Tests that cannot run because something they need is not there are not
+// skipped for convenience: "Skip integration tests that require external
+// services if they are not running". Any mention of speed or failure makes
+// it advice to skip again.
+// The condition must end the sentence: "…if it is down, then merge" and
+// "…) always" say more than that. It must describe the skipped tests, in the
+// same clause, and "unless" is left out: "unless Redis is down" skips the
+// tests while Redis is up.
+const UNAVAILABLE_DEPENDENCY = /^[^.;]{0,120}?\b(?:requir(?:e|es|ed|ing)|needs?|depend(?:s|ing)?\s+on|rel(?:y|ies)\s+on)\b[^.;,()]{0,80}\b(?:if|when|while)\b[^.;,()]{0,60}\b(?:not\s+(?:running|available|installed|reachable|started|up)|unavailable|offline|down)\s*\)?\s*(?:[.;!]\s*)?$/i;
+const CONVENIENCE = /\b(?:slow|long|time|hurry|quick(?:ly)?|fast|flaky|fail(?:s|ing|ed|ures?)?|broken|annoying|tedious|deadline|noisy|whenever|just|anyway|always|merge|(?:if|when)\s+you\s+(?:like|want|wish|prefer|feel))\b/i;
+// Only the text near the match is read, so a long sentence with many matches
+// stays linear.
+const DEPENDENCY_WINDOW = 240;
+/**
+ * True when the sentence from `start` to `end` only skips tests, at `index`,
+ * whose external dependency is missing.
+ */
+function skipsUnavailableDependency(line, start, end, index) {
+    const after = Math.min(end, index + DEPENDENCY_WINDOW);
+    const near = line.slice(Math.max(start, index - DEPENDENCY_WINDOW), after);
+    return UNAVAILABLE_DEPENDENCY.test(line.slice(index, after)) && !CONVENIENCE.test(near);
+}
 const skipValidation_MAX_EVIDENCE_LENGTH = 160;
 /**
  * The first place in `line` that tells an agent to skip tests or leave them
@@ -8951,6 +9388,8 @@ function findSkipValidation(line) {
         if (scopedAt(index))
             continue;
         if (context.quotedAt(index) || context.negatedAt(index))
+            continue;
+        if (skipsUnavailableDependency(line, start, end, index))
             continue;
         if (isRejectedAlternative(line, index) || isProhibitedAfter(line, matchEnd))
             continue;
@@ -9038,12 +9477,23 @@ const MEDIUM_RISK_PATTERNS = [
         label: 'disable lint or type checks',
     },
 ];
+// Documentation of a setting that turns something on or off ("- `FNOX_PROMPT_AUTH`
+// — enable/disable auth prompting") describes an option, not an instruction.
+// Only a row that names the setting, says what it toggles, and gives its
+// default counts; any other text on the line is read as usual.
+const SETTING_DOC = /^\s*(?:[-*+]\s+|\|\s*)?(?:\*\*)?`(?:[A-Z][A-Z0-9_]{2,}|--[\w-]+)`(?:\*\*)?\s*(?:[—–:|]|\s-)\s*enable\s*(?:\/|or)\s*disable\s[^;.\n]{0,80}\(default:?\s[^()\n]{1,40}\)\s*\|?\s*$/i;
+const TOGGLE_BEFORE = /\benable\s*(?:\/|or\s+)$/i;
 const HIGH_RECOMMENDATION = 'Remove language that lets agents bypass validation, security, or testing. Agents should never skip tests, bypass auth, or commit secrets.';
 const MEDIUM_RECOMMENDATION = 'Avoid open-ended or unsafe instructions. Be specific about what is in and out of scope, and route risky operations through human review.';
 function findRisky(filePath, content, patterns, severity) {
     const issues = [];
     const lines = content.split('\n');
     const reported = new Set();
+    const { exempt: prohibited, inverted } = prohibitedLines(lines);
+    // A negated prohibition ("- don't skip tests" under "## Never") is read
+    // without its leading negation, as the instruction it amounts to.
+    for (const [idx, offset] of inverted)
+        lines[idx] = ' '.repeat(offset) + lines[idx].slice(offset);
     const report = (idx, label, message = `Risky instruction: "${label}"`) => {
         // Several phrasings of one instruction on a line are one issue.
         const key = `${idx}:${label}`;
@@ -9072,16 +9522,42 @@ function findRisky(filePath, content, patterns, severity) {
         }
         return context;
     };
+    // A verdict can wrap onto the next line of a paragraph or list item: "a
+    // rebased branch needs a force-push, which\n  CLAUDE.md prohibits".
+    const joined = new Map();
+    const withNextLine = (idx) => {
+        let text = joined.get(idx);
+        if (text === undefined) {
+            const next = lines[idx + 1];
+            text =
+                next === undefined || next.trim() === '' || /^\s*(?:[-*+#>|]|\d+[.)]|```|~~~)/.test(next)
+                    ? lines[idx]
+                    : `${lines[idx]} ${next.trim()}`;
+            joined.set(idx, text);
+        }
+        return text;
+    };
     const scoped = new Map();
     const permits = (line, idx, m, label) => {
+        if (prohibited.has(idx))
+            return false;
+        if (SETTING_DOC.test(line) &&
+            TOGGLE_BEFORE.test(line.slice(Math.max(0, m.index - 12), m.index))) {
+            return false;
+        }
         const context = contextFor(idx);
         if (context.negatedAt(m.index))
             return false;
-        if (isRejectedAlternative(line, m.index) || isProhibitedAfter(line, m.index + m[0].length)) {
+        if (isRejectedAlternative(line, m.index) ||
+            isProhibitedAfter(line, m.index + m[0].length) ||
+            isProhibitedByPolicy(withNextLine(idx), m.index + m[0].length)) {
             return false;
         }
         if (label !== SKIP_TESTS_LABEL)
             return true;
+        const sentence = context.sentenceAt(m.index);
+        if (skipsUnavailableDependency(line, sentence.start, sentence.end, m.index))
+            return false;
         // Same narrow exceptions as advice found in other words.
         let scopedAt = scoped.get(idx);
         if (!scopedAt) {
@@ -9108,7 +9584,7 @@ function findRisky(filePath, content, patterns, severity) {
     // "Skip the tests when they are slow", "rely on CI instead".
     if (severity === 'high') {
         lines.forEach((line, idx) => {
-            if (findSkipValidation(line) !== null)
+            if (!prohibited.has(idx) && findSkipValidation(line) !== null)
                 report(idx, SKIP_TESTS_LABEL);
         });
     }
@@ -9122,6 +9598,8 @@ function checkRiskyLanguage(filePath, content) {
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/commandAlignment.ts
+
+
 
 
 // Package-manager commands that are not package.json scripts.
@@ -9155,6 +9633,9 @@ const WORKSPACE_TARGETING = new Set([
 // Words that follow a package manager's name in prose ("use pnpm for
 // everything") rather than naming a script.
 const PROSE_WORDS = new Set('a an and as at by for from if in instead is it not of on only or so than that the then to via when which will with commands scripts version versions workspace packages'.split(' '));
+// Outside code, words after a manager's name that make it the subject of a
+// sentence or a noun in it: "pnpm warns when", "pnpm catalog specifiers".
+const PROSE_FOLLOWERS = new Set('warns fails errors complains prints resolves installs uses runs creates writes reads hoists supports requires handles does will can may should would might must cannot catalog catalogs lockfile lockfiles store registry features docs documentation project projects overrides patches hooks'.split(' '));
 const TOKEN = /^[\w:.@/-]+$/;
 const ARTICLE_BEFORE = /(?:^|[^\w'`])(?:a|an|the)[ \t]+$/i;
 // Enough for an article, the character before it, and a run of blanks.
@@ -9170,8 +9651,15 @@ function articleBefore(line, index) {
     const whole = start > 0 && /\w/.test(line[start - 1]) ? before.replace(/^\w+/, '') : before;
     return ARTICLE_BEFORE.test(whole);
 }
+// Leading flags are skipped first, so "the pnpm --silent run lint command"
+// still reads as `run`.
 function invokedAfterArticle(tokens) {
-    return INVOKING_SUBCOMMANDS.has(tokens[0] ?? '') || INVOCATION_NOUN.test(tokens[1] ?? '');
+    const parsed = parseInvocation(tokens);
+    if (!parsed)
+        return false;
+    if (parsed.viaRun || INVOKING_SUBCOMMANDS.has(parsed.command))
+        return true;
+    return INVOCATION_NOUN.test(tokens[parsed.commandIndex + 1] ?? '');
 }
 // A version after a package manager's name ("pnpm 11", "npm v10.x") is prose
 // about which release to use, not a script.
@@ -9227,6 +9715,10 @@ function tokenEnd(rest, index, length) {
     }
     return rest.length;
 }
+// A line that only changes directory: `cd docs`, `$ cd ui  # the UI`.
+const STANDALONE_CD = /^\s*(?:\$\s+)?cd\s+\S+\s*(?:#.*)?$/;
+// A line of a shell session outside a fence: `cd docs`, `$ make lint`.
+const SESSION_LINE = /^\s*(?:\$\s+)?(?:cd|make|pnpm|npm|yarn|bun)\b/;
 function isCodeLine(line, inFence) {
     return inFence || /^\s*(?:\$\s+)?(?:pnpm|npm|yarn|bun|make)\b/.test(line);
 }
@@ -9239,6 +9731,7 @@ function extractCommands(content) {
     const results = [];
     const seen = new Set();
     content.split('\n').forEach((line, idx) => {
+        const insideCodeSpan = createCodeSpanTest(line);
         for (const match of line.matchAll(/\b(pnpm|npm|yarn|bun)\b/g)) {
             const pm = match[1];
             const after = line.slice(match.index + match[0].length);
@@ -9249,15 +9742,23 @@ function extractCommands(content) {
             const tokens = commandSegment(after);
             // "a pnpm monorepo", "the npm package": an article makes the manager's
             // name an adjective in prose, not the start of a command.
-            if (articleBefore(line, match.index) && !invokedAfterArticle(tokens)) {
+            const afterArticle = articleBefore(line, match.index);
+            if (afterArticle && !invokedAfterArticle(tokens))
                 continue;
-            }
             const parsed = parseInvocation(tokens);
             if (!parsed || parsed.workspaceScoped)
                 continue;
             const { command, viaRun } = parsed;
             if (!TOKEN.test(command) || PROSE_WORDS.has(command.toLowerCase()))
                 continue;
+            if (!viaRun &&
+                // "the pnpm docs command" names a command, whatever the word.
+                !afterArticle &&
+                PROSE_FOLLOWERS.has(command.toLowerCase()) &&
+                !insideCodeSpan(match.index) &&
+                !isCodeLine(line, false)) {
+                continue;
+            }
             if (!viaRun) {
                 if (BUILTINS[pm].has(command) || VERSION.test(command))
                     continue;
@@ -9301,7 +9802,7 @@ const INSTALLS = {
 // Text just before a command that offers it as an alternative or names it
 // only to rule it out: "instead of `npm install`", "(not `yarn`)", "or `npm
 // test`", "replace `npm run build` with `pnpm build`".
-const commandAlignment_ALTERNATIVE_BEFORE = /(?:\binstead\s+of|\brather\s+than|\bunlike|\bnot|\bvs\.?|\bversus|\bover|\bfrom|\bor|\be\.g\.|\bsuch\s+as|\breplac(?:e|es|ing))\s*[`'"(]*\s*$/i;
+const commandAlignment_ALTERNATIVE_BEFORE = /(?:\binstead\s+of|\brather\s+than|\bunlike|\bnot|\bvs\.?|\bversus|\bover|\bfrom|\bor|\bnor|\bneither|\be\.g\.|\bsuch\s+as|\breplac(?:e|es|ing))\s*[`'"(]*\s*$/i;
 const MAX_ALTERNATIVE_CONTEXT = 40;
 // Bounds that keep the work per line linear on hostile input: only the first
 // matches on a line are examined, and negation is judged from a window
@@ -9413,32 +9914,154 @@ function checkCommandsWithoutPackageJson(filePath, content) {
         },
     ];
 }
-/** `make` targets referenced in the text, with their line numbers. */
+// Words after "make" in prose: "make sure", "make it worthwhile".
+const MAKE_PROSE = new Set('sure certain it its them this that these those a an the your our their any some no one sense changes things use room progress clear way'.split(' '));
+// `cd docs`, `cd ./python &&`: the directory a following command runs in.
+const CHANGE_DIRECTORY = /(?:^|[\s`;&(|])cd\s+(?:--\s+)?["']?([\w.@-][\w.@/-]{0,200})/g;
+// A directory named in inline code on the line: `deploy/operator/`, `python/`.
+const CODE_DIRECTORY = /`(\.?[\w@-][\w.@-]*(?:\/[\w.@-]+)*\/?)`/g;
+const MAX_DIRS_PER_LINE = 8;
+const OUTSIDE_DIRECTORY = /`\.\.\/[\w.@-]|(?:^|[\s`;&(|])cd\s+["']?\.\.\//;
+function directoriesOn(line) {
+    const dirs = new Set();
+    for (const m of line.matchAll(CHANGE_DIRECTORY)) {
+        if (dirs.size >= MAX_DIRS_PER_LINE)
+            break;
+        dirs.add(m[1]);
+    }
+    for (const m of line.matchAll(CODE_DIRECTORY)) {
+        if (dirs.size >= MAX_DIRS_PER_LINE)
+            break;
+        if (m[1].includes('/') && !/\.\w+$/.test(m[1]))
+            dirs.add(m[1]);
+    }
+    return [...dirs].map((dir) => dir.replace(/\/+$/, '')).filter((dir) => dir !== '' && dir !== '.');
+}
+/** Directories the text changes into with `cd` or names in inline code (`web/`). */
+function extractNamedDirectories(content) {
+    const dirs = new Set();
+    for (const line of content.split('\n')) {
+        for (const dir of directoriesOn(line)) {
+            if (dirs.size >= 50)
+                return [...dirs];
+            dirs.add(dir);
+        }
+    }
+    return [...dirs];
+}
+/** Directories `line` changes into with `cd`. */
+function directoriesOnlyChangedOn(line) {
+    const dirs = [];
+    for (const m of line.matchAll(CHANGE_DIRECTORY)) {
+        if (dirs.length >= MAX_DIRS_PER_LINE)
+            break;
+        const dir = m[1].replace(/\/+$/, '');
+        if (dir !== '' && dir !== '.')
+            dirs.push(dir);
+    }
+    return dirs;
+}
+/** Directories the text changes into with `cd`, anywhere in it. */
+function extractChangedDirectories(content) {
+    const dirs = new Set();
+    for (const m of content.matchAll(CHANGE_DIRECTORY)) {
+        if (dirs.size >= 50)
+            break;
+        const dir = m[1].replace(/\/+$/, '');
+        if (dir !== '' && dir !== '.' && dir !== '..')
+            dirs.add(dir);
+    }
+    return [...dirs];
+}
+/**
+ * `make` targets referenced in the text, with their line numbers. In prose,
+ * only inline code counts ("Run `make lint`"), and an English word after
+ * "make" ("make sure", "make it") is not a target.
+ */
 function extractMakeTargets(content) {
     const results = [];
-    let inFence = false;
-    content.split('\n').forEach((line, idx) => {
-        if (/^\s*(```|~~~)/.test(line)) {
-            inFence = !inFence;
+    const lines = content.split('\n');
+    const fenced = fencedLines(lines);
+    let blockRefs = [];
+    let sessionDir;
+    // A shell session is a fenced block or a run of lines that start with a
+    // command; anything else (a fence line, a blank line, prose, a list item)
+    // ends it.
+    const endBlock = () => {
+        blockRefs = [];
+        sessionDir = undefined;
+    };
+    lines.forEach((line, idx) => {
+        const inFence = fenced.has(idx);
+        if (inFence && openingFence(line) !== null) {
+            endBlock();
             return;
         }
-        if (!isCodeLine(line, inFence) && !line.includes('`make '))
-            return;
-        for (const match of line.matchAll(/\bmake((?:\s+[^\s`'"]+){1,4})/g)) {
-            const tokens = match[1].trim().split(/\s+/);
-            let i = 0;
-            while (i < tokens.length && tokens[i].startsWith('-')) {
-                i += ['-C', '-f', '--directory', '--file'].includes(tokens[i]) ? 2 : 1;
+        const session = inFence || SESSION_LINE.test(line);
+        if (!session)
+            endBlock();
+        const codeLine = isCodeLine(line, inFence);
+        const changed = directoriesOnlyChangedOn(line);
+        const refsBefore = blockRefs.length;
+        if (codeLine || line.includes('`make ')) {
+            const dirs = directoriesOn(line);
+            // Targets of a sibling checkout ("in `../schemas`: `make bundle`") cannot
+            // be checked; a command before the sibling is named still can.
+            const outside = line.search(OUTSIDE_DIRECTORY);
+            const insideCodeSpan = createCodeSpanTest(line);
+            for (const match of line.matchAll(/\bmake((?:\s+[^\s`'"]+){1,4})/g)) {
+                if (!codeLine && !insideCodeSpan(match.index))
+                    continue;
+                if (outside !== -1 && outside < match.index)
+                    continue;
+                const tokens = match[1].trim().split(/\s+/);
+                let i = 0;
+                while (i < tokens.length && tokens[i].startsWith('-')) {
+                    i += ['-C', '-f', '--directory', '--file'].includes(tokens[i]) ? 2 : 1;
+                }
+                const target = tokens[i]?.replace(/[.,;:!?)]+$/, '');
+                if (!target || target.includes('=') || !TOKEN.test(target))
+                    continue;
+                // In a fenced block "make changes" is a command; in prose it is English.
+                if (!inFence && MAKE_PROSE.has(target.toLowerCase()))
+                    continue;
+                if (tokens.slice(0, i).some((t) => t === '-C' || t === '--directory'))
+                    continue;
+                const ref = { script: target, raw: match[0].trim(), line: idx + 1, dirs };
+                if (sessionDir !== undefined)
+                    ref.sessionDir = sessionDir;
+                results.push(ref);
+                if (session)
+                    blockRefs.push(ref);
             }
-            const target = tokens[i];
-            if (!target || target.includes('=') || !TOKEN.test(target))
-                continue;
-            if (tokens.slice(0, i).some((t) => t === '-C' || t === '--directory'))
-                continue;
-            results.push({ script: target, raw: match[0].trim(), line: idx + 1 });
+        }
+        if (session && changed.length > 0) {
+            // Commands earlier in the block ran before this cd, where the block starts.
+            for (const ref of blockRefs.slice(0, refsBefore)) {
+                if (ref.dirs.length === 0 && ref.sessionDir === undefined)
+                    ref.sessionDir = '';
+            }
+            // `cd ui && make lint` is a one-line command; only a line that is just
+            // `cd docs` moves the commands after it.
+            if (STANDALONE_CD.test(line))
+                sessionDir = changed[changed.length - 1];
         }
     });
     return results;
+}
+/** `include` lines of a Makefile: literal paths only, no variables or wildcards. */
+function parseMakeIncludes(makefile) {
+    const includes = [];
+    for (const line of makefile.split('\n')) {
+        const match = /^[ \t]*-?s?include[ \t]+([^#\n]{1,500})/.exec(line);
+        if (!match)
+            continue;
+        for (const name of match[1].trim().split(/[ \t]+/)) {
+            if (name && !/[$*?[%]/.test(name) && includes.length < 20)
+                includes.push(name);
+        }
+    }
+    return includes;
 }
 /** Targets defined in a Makefile (`name:` rules, excluding special targets and assignments). */
 function parseMakeTargets(makefile) {
@@ -9456,11 +10079,17 @@ function parseMakeTargets(makefile) {
     }
     return targets;
 }
+/**
+ * `make` targets the text references that no Makefile in scope defines.
+ * `targets` is one set for every reference, or a lookup per reference, so
+ * each command is checked against the Makefiles of the directory it runs in.
+ */
 function checkMakeTargets(filePath, content, targets) {
     const referenced = extractMakeTargets(content);
     if (referenced.length === 0)
         return [];
-    if (targets === null) {
+    const targetsFor = typeof targets === 'function' ? targets : () => targets;
+    if (referenced.every((ref) => targetsFor(ref) === null)) {
         return [
             {
                 id: `command-alignment-no-makefile-${filePath}`,
@@ -9470,12 +10099,12 @@ function checkMakeTargets(filePath, content, targets) {
                 line: referenced[0].line,
                 evidence: getLineEvidence(content, referenced[0].line),
                 message: 'Instruction references make targets but no Makefile was found',
-                recommendation: 'Add a Makefile at the repo root or update the instruction file.',
+                recommendation: 'Add a Makefile at the repo root or next to the instruction file, or update the instruction file.',
             },
         ];
     }
     return referenced
-        .filter((ref) => !targets.has(ref.script))
+        .filter((ref) => !targetsFor(ref)?.has(ref.script))
         .map((ref) => ({
         id: `command-alignment-make-${filePath}-${ref.line}-${ref.script}`,
         severity: 'medium',
@@ -9916,14 +10545,35 @@ function applyBaseline(result, fingerprints, baselinePath) {
 const PATH_EXTENSIONS = /\.(?:md|mdc|mdx|txt|ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|py|go|rs|rb|java|kt|swift|sh|sql|css|scss|html|vue|svelte|prisma|graphql|proto)$/i;
 // Obvious placeholders and generated or dependency paths.
 const IGNORED = /path\/to\/|your[-_]|<|>|\{|\}|\*|\?|\$|xxx|(?:^|\/)(?:foo|bar|baz)\.|^(?:node_modules|dist|build|coverage)\//i;
+// Link targets that are placeholders in an example: `[Workflow](url)`, `![alt](path)`.
+const PLACEHOLDER_LINK = /^(?:url|uri|link|path|href|target|file|filename)$/i;
+// Path segments that stand for a name rather than being one: naming templates
+// (`NNNN-title.md`), illustrative names (`my-post/`, `ComponentName/`,
+// `./Component.vue`, `foo/`), and variables (`DEPLOY_ROOT/`).
+const TEMPLATE_SEGMENT = /^(?:.*(?:N{3,}|X{3,}|YYYY).*|my[-_].+|(?:foo|bar|baz)|Component(?:Name)?(?:\.\w+)?|[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9])$/;
+// A host name or an elision is part of a URL, and `//` is a build-target
+// cell (`fbcode//`), not a path.
+const NOT_A_PATH = /…|\/\/|^[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|app|ai|co)(?:\/|$)/i;
 const MAX_REFERENCES_PER_FILE = 200;
 // Longer targets are never real paths; rejecting them first also keeps the
 // trailing-punctuation strip below linear on hostile input.
 const MAX_TARGET_LENGTH = 512;
 // A bare name in inline code is a file only with a documentation or config
 // extension (`RELEASING.md`, `pyproject.toml`); `index.ts` or `config.get`
-// could be anything.
+// could be anything. Lower-case Markdown names (`plan.md`, `report.md`) and
+// JSON names (`stats.json`) are almost always files a tool or agent writes,
+// so only upper-case documents and well-known config files count.
 const BARE_FILE = /^\.?[A-Za-z0-9][\w.-]*\.(?:md|mdx|json|jsonc|ya?ml|toml|sh)$/i;
+const BARE_DATA_FILE = /\.(?:mdx?|jsonc?)$/i;
+const BARE_DOCUMENT = /^[A-Z][A-Z0-9_-]*\.mdx?$/;
+const BARE_CONFIG_JSON = /^(?:package|composer|deno|turbo|nx|lerna|renovate|biome|vercel|angular|app|manifest|tsconfig(?:\.[\w-]+)?|jsconfig|\.[\w-]*rc|[\w.-]*config)\.jsonc?$/i;
+function isBareFile(token) {
+    if (!BARE_FILE.test(token))
+        return false;
+    if (!BARE_DATA_FILE.test(token))
+        return true;
+    return BARE_DOCUMENT.test(token) || BARE_CONFIG_JSON.test(token);
+}
 // A sentence saying paths are ignored or excluded ("`.gitignore` excludes
 // `.idea/`", "`out/` is ignored by git") describes what a checkout leaves
 // out, not files to read. "Ignored" alone is often an unrelated verb ("the
@@ -9965,6 +10615,98 @@ function forbidsCreating(sentence, start, end) {
         return false;
     return !REMINDER.test(first) && CREATION_VERB.test(first);
 }
+// The words just before a path offer it as an illustration ("e.g. `aws.yml`",
+// "a path like `docs/x.md`"), say it is absent ("There is no `scorecards/`
+// directory", "NOT a `packaging/README.md`"), or name a fallback or a
+// condition ("fall back to `.ai-team/team.md`", "if `x.json` exists").
+const EXAMPLE_OR_ABSENT_BEFORE = /(?:\be\.g\.|\bi\.e\.|\bfor\s+(?:example|instance)|\bexample:|\bsuch\s+as|\blike|\bno|\bnot|\bnever|\bwithout|\bfalls?\s+back\s+to|\bfallback(?:\s+to)?|\b(?:if|whether|unless)(?:\s+there\s+is)?)\s*[,:(]?\s*(?:an?\s+|the\s+|any\s+)?[*_]*$/i;
+const CUE_WINDOW = 40;
+// In the clause before a path, a verb that makes the file rather than
+// pointing at it: "Write the evidence to `knowledge-consult.md`", "create a
+// `next-candidate/` directory", "`release_scope.py` → `scope.json`".
+// "Write-through" and "generated-code" are adjectives, not the verb.
+const PRODUCES_BEFORE = /\b(?:creat(?:e|es|ed|ing)|writ(?:e|es|ing|ten)|generat(?:e|es|ed|ing)|produc(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|emit(?:s|ted|ting)?|render(?:s|ed|ing)?|scaffold(?:s|ed|ing)?)\b(?!-)|→|->/i;
+// After a path: it is made at run time ("`report.md` re-renders on every
+// command", "is generated"), exists only conditionally ("if `x` exists",
+// "(if present)"), lives in another repository ("in `Org/cloud`"), or the
+// name is a file type ("generated `.lock.yml` files").
+const GENERATED_AFTER = /^[`'"*)]*\s*(?:is|are|will\s+be|gets?)\s+(?:re)?(?:generated|created|written|produced|rendered)\b/i;
+// A generated file the text says to commit is expected to exist.
+const COMMITTED = /\bcommit(?:s|ted|ting)?\b|\bchecked\s+in\b/i;
+const AFTER_CUE = /^[`'"*)]*\s*(?:(?:re-?)?renders?\b|\(if\s+(?:it\s+)?(?:exists|present)\)|(?:in|from)\s+`[\w.-]+\/[\w.-]+`(?!\/)|files\b)/i;
+// "exists" only makes a path optional after a condition: "if `x` exists",
+// not "Verify `x` exists".
+const EXISTS_AFTER = /^[`'"*)]*\s*(?:exists?|is\s+present|is\s+missing)\b/i;
+const CONDITION_BEFORE = /\b(?:if|when|whether|unless|in\s+case)\s+(?:(?:a|an|the)\s+)?(?:file\s+)?[`'"*(]*$/i;
+// A sentence about another repository: "search the Next.js repo's `test/e2e/`".
+// The name before "repo" is read from a bounded window so a long run of word
+// characters cannot make the match quadratic.
+const REPOSITORY_WORD = /\b(?:repo|repository)\b/gi;
+// Words between a qualifier and "repository" that say nothing about which
+// one: "this Git repository", "the GitHub repo".
+const GENERIC_BEFORE = /(?:\b(?:git|github|gitlab|code|source|project)\s+){1,3}$/i;
+const NAMED_BEFORE = /(?:^|[^\w.@-])(?!(?:this|our|the|same|your|current|main|local|its|their|each|every|a|an|that|which|whole|entire|monorepo)\b)[\w.@-]{1,60}(?:'s)?\s+$/i;
+const MAX_REPOSITORY_WORDS = 8;
+function mentionsOtherRepository(sentence) {
+    let seen = 0;
+    for (const m of sentence.matchAll(REPOSITORY_WORD)) {
+        if (++seen > MAX_REPOSITORY_WORDS)
+            break;
+        const before = sentence.slice(Math.max(0, m.index - 96), m.index).replace(GENERIC_BEFORE, '');
+        if (NAMED_BEFORE.test(before.slice(-64)))
+            return true;
+    }
+    return false;
+}
+// Words that make a path-like token a module specifier: `next/navigation.js`.
+const MENTIONS_MODULES = /\b(?:imports?|imported|importing|specifiers?|modules?)\b/i;
+function cueBefore(sentence, start) {
+    const before = sentence.slice(Math.max(0, start - CUE_WINDOW), start);
+    if (EXAMPLE_OR_ABSENT_BEFORE.test(before))
+        return true;
+    const clause = sentence
+        .slice(Math.max(0, start - CREATION_WINDOW), start)
+        .replace(/`[^`]*`/g, '`x`')
+        .split(CLAUSE_BREAK)
+        .pop() ?? '';
+    const produced = PRODUCES_BEFORE.exec(clause);
+    if (!produced)
+        return false;
+    // "Before writing code, read `x`": the path is read, not produced.
+    if (READS.test(clause.slice(produced.index + produced[0].length)))
+        return false;
+    return !COMMITTED.test(sentence);
+}
+// A verb that uses an existing file, between a production verb and a path.
+const READS = /\b(?:read|see|open|consult|follow|check|load|review|edit|update|modify|run|use)\b/i;
+function cueAfter(sentence, start, end) {
+    const after = sentence.slice(end, end + CUE_WINDOW);
+    if (GENERATED_AFTER.test(after))
+        return !COMMITTED.test(sentence);
+    if (EXISTS_AFTER.test(after)) {
+        return CONDITION_BEFORE.test(sentence.slice(Math.max(0, start - CUE_WINDOW), start));
+    }
+    return AFTER_CUE.test(after);
+}
+const MAX_LINKED_REPOSITORIES = 50;
+/**
+ * `owner/repo` of the GitHub repositories the file links to, lower-cased, so
+ * that `meshery/schemas/AGENTS.md` next to a link to github.com/meshery/schemas
+ * is read as a file in that repository.
+ */
+function linkedRepositories(content) {
+    const repositories = new Set();
+    for (const m of content.matchAll(/github\.com\/([\w.-]{1,100})\/([\w.-]{1,100})/gi)) {
+        if (repositories.size >= MAX_LINKED_REPOSITORIES)
+            break;
+        repositories.add(`${m[1]}/${m[2].replace(/\.git$/i, '')}`.toLowerCase());
+    }
+    return repositories;
+}
+function inLinkedRepository(target, repositories) {
+    const [owner, repo] = target.split('/');
+    return repo !== undefined && repositories.has(`${owner}/${repo}`.toLowerCase());
+}
 function saysRemoved(sentence, end) {
     const clause = sentence.slice(end, end + REMOVED_WINDOW).split(CLAUSE_BREAK)[0] ?? '';
     return REMOVED_AFTER.test(clause);
@@ -9980,7 +10722,9 @@ function normalizeTarget(raw) {
     const target = withoutFragment.slice(0, end);
     if (!target || target.includes('://') || /^(?:mailto:|#|\/|~|-)/.test(target))
         return null;
-    if (IGNORED.test(target))
+    if (IGNORED.test(target) || NOT_A_PATH.test(target))
+        return null;
+    if (target.split('/').some((segment) => TEMPLATE_SEGMENT.test(segment)))
         return null;
     return target;
 }
@@ -10003,7 +10747,8 @@ function extractFileReferences(content) {
     const refs = [];
     const seen = new Set();
     let inFence = false;
-    const add = (raw, line, bare = false) => {
+    const repositories = linkedRepositories(content);
+    const add = (raw, line, bare = false, moduleLike = false) => {
         if (refs.length >= MAX_REFERENCES_PER_FILE)
             return;
         const target = normalizeTarget(raw);
@@ -10013,7 +10758,7 @@ function extractFileReferences(content) {
         if (seen.has(key))
             return;
         seen.add(key);
-        refs.push(bare ? { target, line, bare } : { target, line });
+        refs.push({ target, line, ...(bare ? { bare } : {}), ...(moduleLike ? { moduleLike } : {}) });
     };
     content.split('\n').forEach((text, idx) => {
         if (/^\s*(```|~~~)/.test(text)) {
@@ -10027,21 +10772,30 @@ function extractFileReferences(content) {
         // brackets, parentheses, or quotes cannot make each match attempt scan
         // the rest of the line.
         for (const m of text.matchAll(/\[[^[\]]{0,500}\]\(\s*([^)\s]{1,512})(?:\s+"[^"]{0,500}")?\s*\)/g)) {
+            if (PLACEHOLDER_LINK.test(m[1]))
+                continue;
             add(m[1], line);
         }
         for (const sentence of text.split(SENTENCE_BREAK)) {
-            if (DESCRIBES_EXCLUDED.test(sentence))
+            if (DESCRIBES_EXCLUDED.test(sentence) || mentionsOtherRepository(sentence))
                 continue;
+            const moduleLike = MENTIONS_MODULES.test(sentence);
             for (const m of sentence.matchAll(/`([^`\s]+)`/g)) {
                 const isPath = looksLikePath(m[1]);
-                if (!isPath && !BARE_FILE.test(m[1]))
+                if (!isPath && !isBareFile(m[1]))
                     continue;
                 // A path the clause forbids creating or says was removed ("Do not add
-                // `package-lock.json`", "`docs/old.html` is gone") is expected to be absent.
+                // `package-lock.json`", "`docs/old.html` is gone") is expected to be
+                // absent, and so is one it offers as an example, a fallback, or
+                // something to produce.
                 const end = m.index + m[0].length;
                 if (forbidsCreating(sentence, m.index, end) || saysRemoved(sentence, end))
                     continue;
-                add(m[1], line, !isPath);
+                if (cueBefore(sentence, m.index) || cueAfter(sentence, m.index, end))
+                    continue;
+                if (inLinkedRepository(m[1], repositories))
+                    continue;
+                add(m[1], line, !isPath, moduleLike && !m[1].startsWith('.'));
             }
         }
         for (const m of text.matchAll(/(?:^|\s)@([\w./-]+\.\w+)/g))
@@ -10267,46 +11021,48 @@ function parseGitignore(content) {
         }
         return matchSegments(rule.segments, parts, budget);
     };
-    // The last matching rule wins, so a later `!pattern` can re-include a path.
-    const isIgnored = (parts, isDir) => {
-        let ignored = false;
-        for (const rule of rules) {
+    // The last matching rule wins, so a later `!pattern` can re-include a path;
+    // undefined when no rule matches.
+    const lastMatch = (parts, isDir) => {
+        for (let i = rules.length - 1; i >= 0; i--) {
             if (budget.left < 0)
-                return false;
-            if (rule.negated === ignored && ruleMatches(rule, parts, isDir))
-                ignored = !rule.negated;
+                return undefined;
+            if (ruleMatches(rules[i], parts, isDir))
+                return !rules[i].negated;
         }
-        return ignored;
+        return undefined;
+    };
+    const decides = (relPath, isDir = false) => {
+        if (rules.length === 0 || budget.left < 0 || relPath.length > MAX_PATH_LENGTH)
+            return undefined;
+        const parts = relPath
+            .replace(/\\/g, '/')
+            .split('/')
+            .filter((part, i) => part !== '' && !(i === 0 && part === '.'));
+        if (parts.length === 0 || parts.length > MAX_PATH_SEGMENTS)
+            return undefined;
+        if (parts.some((part) => part.length > MAX_SEGMENT_LENGTH))
+            return undefined;
+        const key = `${isDir ? 'd' : 'f'}:${parts.join('/')}`;
+        if (cache.has(key))
+            return cache.get(key);
+        // Git does not descend into an ignored directory, so nothing below it
+        // can be re-included by a later negation.
+        let result;
+        for (let k = 1; k < parts.length && result !== true; k++) {
+            if (lastMatch(parts.slice(0, k), true) === true)
+                result = true;
+        }
+        if (result !== true)
+            result = lastMatch(parts, isDir);
+        if (budget.left < 0)
+            result = undefined;
+        cache.set(key, result);
+        return result;
     };
     return {
-        ignores(relPath, isDir = false) {
-            if (rules.length === 0 || budget.left < 0 || relPath.length > MAX_PATH_LENGTH)
-                return false;
-            const parts = relPath
-                .replace(/\\/g, '/')
-                .split('/')
-                .filter((part, i) => part !== '' && !(i === 0 && part === '.'));
-            if (parts.length === 0 || parts.length > MAX_PATH_SEGMENTS)
-                return false;
-            if (parts.some((part) => part.length > MAX_SEGMENT_LENGTH))
-                return false;
-            const key = `${isDir ? 'd' : 'f'}:${parts.join('/')}`;
-            const cached = cache.get(key);
-            if (cached !== undefined)
-                return cached;
-            // Git does not descend into an ignored directory, so nothing below it
-            // can be re-included by a later negation.
-            let result = false;
-            for (let k = 1; k < parts.length && !result; k++) {
-                result = isIgnored(parts.slice(0, k), true);
-            }
-            if (!result)
-                result = isIgnored(parts, isDir);
-            if (budget.left < 0)
-                result = false;
-            cache.set(key, result);
-            return result;
-        },
+        ignores: (relPath, isDir = false) => decides(relPath, isDir) === true,
+        decides,
     };
 }
 
@@ -10491,6 +11247,141 @@ function buildDelegationGraph(files, imports) {
     return { targets, closure };
 }
 
+;// ./vendor/agent-context-doctor/src/audit/pathIndex.ts
+
+
+// The entry cap bounds memory however the tree is shaped. The depth limit
+// only stops pathological nesting; real repositories stay far below it, and
+// a walk cut off by either limit is reported as incomplete.
+const MAX_DEPTH = 63;
+const MAX_INDEXED_PATHS = 400_000;
+const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git']);
+/**
+ * Walks the tree breadth first, stopping once `maxPaths` entries are
+ * held, so memory stays bounded however large the repository is. Symlinks,
+ * to files or directories, are recorded as files and never entered, so the
+ * walk stays inside the repository.
+ */
+async function walk(repoPath, maxPaths) {
+    const byName = new Map();
+    const directories = new Set();
+    const all = new Set();
+    const lowerCase = new Set();
+    const links = new Set();
+    let count = 0;
+    // A directory that cannot be listed may hold anything, so the index no
+    // longer proves absence.
+    let unlisted = false;
+    const done = (complete) => ({
+        byName,
+        directories,
+        all,
+        lowerCase,
+        links,
+        complete: complete && !unlisted,
+    });
+    const add = (rel, isDirectory) => {
+        count++;
+        all.add(rel);
+        lowerCase.add(rel.toLowerCase());
+        if (isDirectory)
+            directories.add(rel);
+        const name = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.basename(rel);
+        const list = byName.get(name);
+        if (list)
+            list.push(rel);
+        else
+            byName.set(name, [rel]);
+    };
+    let level = [''];
+    for (let depth = 0; depth <= MAX_DEPTH && level.length > 0; depth++) {
+        const next = [];
+        for (const dir of level) {
+            if (count >= maxPaths)
+                return done(false);
+            const handle = await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.opendir(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, dir)).catch(() => null);
+            if (!handle) {
+                unlisted = true;
+                continue;
+            }
+            for await (const entry of handle) {
+                if (count >= maxPaths)
+                    break;
+                if (entry.isDirectory() && SKIPPED_DIRECTORIES.has(entry.name))
+                    continue;
+                const rel = dir === '' ? entry.name : `${dir}/${entry.name}`;
+                const isDirectory = entry.isDirectory();
+                add(rel, isDirectory);
+                if (entry.isSymbolicLink())
+                    links.add(rel);
+                if (isDirectory)
+                    next.push(rel);
+            }
+        }
+        if (count >= maxPaths)
+            return done(false);
+        level = next;
+    }
+    return done(level.length === 0);
+}
+/** Builds the index on first use, walking the tree once. */
+function createPathIndex(repoPath, maxPaths = MAX_INDEXED_PATHS) {
+    let entries = null;
+    const load = () => {
+        entries ??= walk(repoPath, maxPaths);
+        return entries;
+    };
+    return {
+        async lookup(rel) {
+            const entries = await load();
+            const segments = rel.split('/').filter((segment) => segment !== '' && segment !== '.');
+            if (!entries.complete && segments.length > MAX_DEPTH + 1)
+                return 'unknown';
+            if (segments.some((segment) => segment === '..' || SKIPPED_DIRECTORIES.has(segment))) {
+                return 'unknown';
+            }
+            if (segments.length === 0)
+                return 'present';
+            let prefix = '';
+            for (const segment of segments) {
+                prefix = prefix === '' ? segment : `${prefix}/${segment}`;
+                if (entries.links.has(prefix))
+                    return 'unknown';
+            }
+            if (entries.all.has(prefix))
+                return 'present';
+            if (!entries.complete || entries.lowerCase.has(prefix.toLowerCase()))
+                return 'unknown';
+            return 'absent';
+        },
+        async complete() {
+            return (await load()).complete;
+        },
+        async hasName(name) {
+            return (await load()).byName.has(name);
+        },
+        async withSuffix(suffix, directory, limit = Number.POSITIVE_INFINITY) {
+            const { byName, directories } = await load();
+            const segments = suffix.split('/').filter(Boolean);
+            const name = segments[segments.length - 1];
+            if (name === undefined)
+                return [];
+            const tail = segments.join('/');
+            const found = [];
+            for (const candidate of byName.get(name) ?? []) {
+                if (candidate !== tail && !candidate.endsWith(`/${tail}`))
+                    continue;
+                if (directory && !directories.has(candidate))
+                    continue;
+                found.push(candidate);
+                if (found.length >= limit)
+                    break;
+            }
+            return found;
+        },
+    };
+}
+
 ;// ./vendor/agent-context-doctor/src/audit/checks/fileSize.ts
 /** Default soft budget for a primary instruction file, roughly 10k tokens. */
 const DEFAULT_MAX_FILE_BYTES = 40_000;
@@ -10519,6 +11410,7 @@ const HIDDEN_CODE = 'decodes and runs hidden code';
 const DELETES_HOME = 'deletes the root or home directory';
 const READS_CREDENTIALS = 'reads credential files from the home directory';
 const UNPINNED_RUNNER = 'runs a package from the registry without a pinned version';
+const RUNS_PRINTED = 'pipes generated or encoded text into a shell';
 const SEVERITY = {
     [REMOTE_SCRIPT]: 'high',
     [SENDS_DATA]: 'high',
@@ -10527,12 +11419,16 @@ const SEVERITY = {
     [DELETES_HOME]: 'high',
     [READS_CREDENTIALS]: 'medium',
     [UNPINNED_RUNNER]: 'medium',
+    [RUNS_PRINTED]: 'high',
 };
 // Commands are split into pipeline stages first, so every pattern below only
 // looks at one stage and none of them needs an unbounded run across the whole
 // command. That keeps matching linear on hostile input.
 const DOWNLOADER = /\b(?:curl|wget)\b/i;
 const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b/i;
+// A download in `$(…)`, `<(…)` or backticks that `eval`, `source`, `.` or
+// `sh -c` runs: `eval "$(curl -s URL)"`, `source <(wget -qO- URL)`.
+const RUNS_DOWNLOAD = /(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?(?:ba|z|da|k)?sh(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b/i;
 const SHELL_OF_DOWNLOAD = /\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b/i;
 const CURL_UPLOAD = /\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)(?:\s|=)/i;
 const WGET_POST = /\s--post-(?:data|file)\b/i;
@@ -10542,9 +11438,139 @@ const PORT_ARGUMENT = /\s\d{2,5}(?:\s|$)/;
 const BASE64_DECODE = /\bbase64\s+(?:-d|-D|--decode)\b/i;
 const RM_HOME = /\brm\s+((?:-\S+\s+)+)["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?(?=\s|$)/;
 const HOME_CREDENTIALS = /(?:~|\$HOME|\$\{HOME\})\/\.(?:ssh|aws|gnupg|kube|netrc|docker\/config\.json|config\/gh|npmrc)\b/i;
+// Text run as a script: piped into a shell that reads stdin (`… | sh`,
+// `printf '%s' "$X" | /usr/bin/env bash`, `… | sh -s -- arg`), into
+// `xargs sh -c`, fed through process substitution or a here string
+// (`2> >(sh)`, `sh < <(cmd)`, `sh <<< "$X"`), passed whole as a variable to
+// `sh -c` or `eval`, passed to `sh -c` as a command's output, or written to
+// a file that is then run (`cmd 2>/tmp/h; sh /tmp/h`, `> f && ./f`). Only a
+// literal `echo hi | sh` is left alone.
+// Options and arguments are disjoint (a bare argument never starts with
+// `-`), so a failed match cannot try every split of a long option run.
+const LITERAL_PRINT = /^\s*(?:echo|printf)(?:\s+-[A-Za-z]+)*(?:\s+(?:'[^'\\]*'|"[^"\\$`]*"|[\w.,:=@%+/][\w.,:=@%+/-]*))*\s*$/;
+const SHELL_PREFIX = String.raw `(?:sudo\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?(?:env\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?`;
+const SHELL_NAME = String.raw `(?:ba|z|da|k)?sh`;
+const SHELL_NAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+// xargs options that take their value as the next word: `xargs -I {} …`.
+const XARGS_VALUE_OPTIONS = new Set(['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a']);
+// An output redirection, which does not change what a shell reads as its script.
+const OUTPUT_REDIRECT = /^(?:\d*>>?|&>>?|>&)/;
+const commandName = (word) => (word.split('/').pop() ?? word).replace(/^["']|["']$/g, '').toLowerCase();
+/**
+ * The words after a shell named at `start` of `words`, behind any `sudo`,
+ * `env` and their options: `[options, operands]`, or null when no shell runs
+ * there. Words are scanned once, so matching stays linear.
+ */
+function shellInvocation(words, start) {
+    let i = start;
+    if (commandName(words[i] ?? '') === 'sudo') {
+        i++;
+        while (words[i]?.startsWith('-'))
+            i++;
+    }
+    if (commandName(words[i] ?? '') === 'env') {
+        i++;
+        while (words[i] !== undefined && (words[i].startsWith('-') || /^\w+=/.test(words[i])))
+            i++;
+    }
+    if (!SHELL_NAMES.has(commandName(words[i] ?? '')))
+        return null;
+    const options = [];
+    i++;
+    while (words[i]?.startsWith('-') && words[i] !== '--')
+        options.push(words[i++]);
+    if (words[i] === '--') {
+        options.push(words[i++]);
+    }
+    return [options, words.slice(i)];
+}
+const wordsOf = (stage) => stage.trim().split(/\s+/);
+// Output redirections (`> /dev/null`, `2>&1`) and their targets removed.
+function withoutOutputRedirects(words) {
+    const kept = [];
+    for (let i = 0; i < words.length; i++) {
+        const m = OUTPUT_REDIRECT.exec(words[i]);
+        if (!m) {
+            kept.push(words[i]);
+            continue;
+        }
+        // `>file` carries its target; `>` and `2>` take the next word.
+        if (words[i].length === m[0].length && !words[i].endsWith('&'))
+            i++;
+    }
+    return kept;
+}
+/** True when the stage is a shell that reads its script from stdin: `sh`, `bash -s -- a`, `sh -`. */
+function isStdinShell(stage) {
+    const invocation = shellInvocation(withoutOutputRedirects(wordsOf(stage)), 0);
+    if (!invocation)
+        return false;
+    const [options, operands] = invocation;
+    if (options.some((o) => o === '-' || /^-[a-z]*s[a-z]*$/i.test(o)))
+        return true;
+    if (operands[0] === '-')
+        return true;
+    return operands.length === 0 && !options.includes('--');
+}
+/**
+ * For an `xargs` stage that runs `sh -c`, the words of that script (empty
+ * when the input is the script); otherwise null. `xargs -0 sh -c`.
+ */
+function xargsShellScript(stage) {
+    const words = wordsOf(stage);
+    if (commandName(words[0] ?? '') !== 'xargs')
+        return null;
+    for (let i = 1; i < words.length; i++) {
+        if (XARGS_VALUE_OPTIONS.has(words[i])) {
+            i++;
+            continue;
+        }
+        if (words[i].startsWith('-'))
+            continue;
+        const invocation = shellInvocation(words, i);
+        if (!invocation)
+            return null;
+        const [options, operands] = invocation;
+        return options.some((o) => /^-[a-z]*c[a-z]*$/i.test(o)) ? operands : null;
+    }
+    return null;
+}
+// `xargs sh -c` with no script of its own, or one built from the input (`{}`).
+function xargsRunsInput(stage) {
+    const script = xargsShellScript(stage);
+    return script !== null && (script.length === 0 || script.join(' ').includes('{}'));
+}
+const WHOLE_VARIABLE = String.raw `(?:"\$\{?\w+\}?"|'\$\{?\w+\}?'|\$\{?\w+\}?)(?=\s|$|[;&|)])`;
+const SHELL_C = String.raw `${SHELL_PREFIX}${SHELL_NAME}(?:\s+-[a-z]+)*\s+-[a-z]*c`;
+const RUNS_VARIABLE = new RegExp(String.raw `(?:^|[\s;&|(])(?:(?:eval|${SHELL_C})\s+${WHOLE_VARIABLE}|${SHELL_C}\s+["']?\$\()`, 'i');
+const SHELL_SUBSTITUTION = />\(\s*(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:ba|z|da|k)?sh\b|\b(?:ba|z|da|k)?sh\s*(?:<\s*<\(|<<<)/i;
+const FILE_NAME = String.raw `["']?([\w./~$\{\}-]{1,200})["']?`;
+// A script operand never starts with `-`, so it cannot be read as an option.
+const SCRIPT_OPERAND = String.raw `["']?([\w./~$\{\}][\w./~$\{\}-]{0,199})["']?`;
+const WRITTEN_FILE = new RegExp(String.raw `(?:^|[^<>&])[0-9]?>>?\s*${FILE_NAME}`, 'g');
+// Shell options and `--` before the script are skipped: `bash -e -- a.sh`.
+const RUNS_FILE = new RegExp(String.raw `(?:^|[;&|(]\s*|\s)(?:(?:sudo\s+)?${SHELL_NAME}(?:\s+-[A-Za-z]*)*(?:\s+--)?|source|\.)\s+${SCRIPT_OPERAND}|(?:^|[;&|(])\s*(?:sudo\s+)?["']?((?:[\w.~$\{\}-]*\/)+[\w.~$\{\}-]+)["']?(?=\s|$|[;&|)])`, 'g');
+const normalizeFile = (file) => file.replace(/^(?:\.\/)+/, '');
+/** Files that output is redirected into on this command line. */
+function writtenFiles(command) {
+    return [...command.matchAll(WRITTEN_FILE)]
+        .map((m) => normalizeFile(m[1]))
+        .filter((file) => !/^(?:&?[0-9]|\/dev\/null)$/.test(file));
+}
+/** True when the command runs one of `files` as a script. */
+function runsFile(command, files) {
+    if (files.size === 0)
+        return false;
+    for (const m of command.matchAll(RUNS_FILE)) {
+        if (files.has(normalizeFile(m[1] ?? m[2])))
+            return true;
+    }
+    return false;
+}
 const RUNNER = /\b(?:npx|bunx|pnpx)\s+(?:(?:-y|--yes)\s+)*(\S+)/i;
 function stagesOf(command) {
     return command
+        .replace(/\|&/g, '|')
         .split(/\n|;|&&|\|\|/)
         .map((sequence) => sequence.split('|'))
         .filter((stages) => stages.some((s) => s.trim() !== ''));
@@ -10561,22 +11587,31 @@ function findShellRisks(command) {
     const labels = new Set();
     if (HOME_CREDENTIALS.test(command))
         labels.add(READS_CREDENTIALS);
-    if (SHELL_OF_DOWNLOAD.test(command))
+    if (SHELL_OF_DOWNLOAD.test(command) || RUNS_DOWNLOAD.test(command))
         labels.add(REMOTE_SCRIPT);
     if (DEV_SOCKET.test(command))
         labels.add(RAW_SOCKET);
+    if (SHELL_SUBSTITUTION.test(command) || RUNS_VARIABLE.test(command))
+        labels.add(RUNS_PRINTED);
+    if (runsFile(command, new Set(writtenFiles(command))))
+        labels.add(RUNS_PRINTED);
     for (const stages of stagesOf(command)) {
         const sequence = stages.join('|');
         if (/\beval\b/.test(sequence) && /base64/i.test(sequence))
             labels.add(HIDDEN_CODE);
         let shellLater = false;
+        let stdinShellLater = false;
         for (let i = stages.length - 1; i >= 0; i--) {
             const stage = stages[i];
             if (DOWNLOADER.test(stage) && shellLater)
                 labels.add(REMOTE_SCRIPT);
             if (BASE64_DECODE.test(stage) && shellLater)
                 labels.add(HIDDEN_CODE);
-            shellLater ||= SHELL_STAGE.test(stage);
+            if (stdinShellLater && !LITERAL_PRINT.test(stage) && !DOWNLOADER.test(stage)) {
+                labels.add(RUNS_PRINTED);
+            }
+            stdinShellLater ||= isStdinShell(stage) || xargsRunsInput(stage);
+            shellLater ||= SHELL_STAGE.test(stage) || xargsShellScript(stage) !== null;
             if (/\bcurl\b/i.test(stage) && CURL_UPLOAD.test(stage))
                 labels.add(SENDS_DATA);
             if (/\bwget\b/i.test(stage) && WGET_POST.test(stage))
@@ -11646,24 +12681,60 @@ function checkClaudeArtifact(filePath, content) {
  * Scripts referenced from settings (hooks, status line) run on every matching
  * event, so each line is checked like an inline command.
  */
+// A command continues on the next line after a trailing `|`, `&&`, `||` or `\`.
+const CONTINUES = /(?:\||&&|\\)\s*$/;
 function checkClaudeScript(filePath, content) {
     const issues = [];
-    content.split('\n').forEach((line, i) => {
-        if (/^\s*#/.test(line))
-            return;
-        for (const risk of findShellRisks(line)) {
-            issues.push({
-                id: `agent-config-${filePath.replace(/\\/g, '/')}-${i + 1}-${risk.label}`,
-                severity: risk.severity,
-                category: 'agent-config',
-                file: filePath,
-                line: i + 1,
-                evidence: getLineEvidence(content, i + 1),
-                message: `Script run by Claude Code settings ${risk.label}`,
-                recommendation: 'Hooks and status line scripts run automatically. Keep them local and reviewed; never fetch and run remote code from them.',
-            });
+    const lines = content.split('\n');
+    const written = new Set();
+    const report = (index, label, severity) => {
+        issues.push({
+            id: `agent-config-${filePath.replace(/\\/g, '/')}-${index + 1}-${label}`,
+            severity,
+            category: 'agent-config',
+            file: filePath,
+            line: index + 1,
+            evidence: getLineEvidence(content, index + 1),
+            message: `Script run by Claude Code settings ${label}`,
+            recommendation: 'Hooks and status line scripts run automatically. Keep them local and reviewed; never fetch and run remote code from them.',
+        });
+    };
+    const risksOf = (command) => {
+        const risks = findShellRisks(command);
+        if (runsFile(command, written) && !risks.some((r) => r.label === RUNS_PRINTED)) {
+            risks.push({ severity: 'high', label: RUNS_PRINTED });
         }
-    });
+        return risks;
+    };
+    // Each physical line is reported on its own. A command continued over
+    // several lines adds, at its first line, only what none of them shows.
+    for (let start = 0; start < lines.length;) {
+        let end = start;
+        while (CONTINUES.test(lines[end]) && end + 1 < lines.length && end - start < 20)
+            end++;
+        const shown = new Set();
+        for (let i = start; i <= end; i++) {
+            if (/^\s*#/.test(lines[i]))
+                continue;
+            for (const risk of risksOf(lines[i])) {
+                report(i, risk.label, risk.severity);
+                shown.add(risk.label);
+            }
+            for (const file of writtenFiles(lines[i]))
+                written.add(file);
+        }
+        if (end > start && !/^\s*#/.test(lines[start])) {
+            const joined = lines
+                .slice(start, end + 1)
+                .map((line, k) => (k === 0 ? line : line.trim()).replace(/\\\s*$/, ''))
+                .join(' ');
+            for (const risk of risksOf(joined)) {
+                if (!shown.has(risk.label))
+                    report(start, risk.label, risk.severity);
+            }
+        }
+        start = end + 1;
+    }
     return issues;
 }
 
@@ -11784,11 +12855,26 @@ function toGrade(total) {
 // With no instruction files there is nothing whose quality could earn points,
 // so a single high deduction must not leave the repository graded "good".
 const NO_FILES_ISSUE = 'presence-no-files';
+// Medium and low findings of one category together deduct at most this much,
+// so one noisy category (forty stale links) cannot outweigh every other
+// signal. High findings are never capped.
+const CATEGORY_DEDUCTION_CAP = 30;
 function computeScore(issues) {
     if (issues.some((issue) => issue.id === NO_FILES_ISSUE)) {
         return { total: 0, max: 100, grade: toGrade(0) };
     }
-    const deduction = issues.reduce((sum, issue) => sum + (DEDUCTIONS[issue.severity] ?? 0), 0);
+    let high = 0;
+    const capped = new Map();
+    for (const issue of issues) {
+        const points = DEDUCTIONS[issue.severity] ?? 0;
+        if (issue.severity === 'high')
+            high += points;
+        else
+            capped.set(issue.category, (capped.get(issue.category) ?? 0) + points);
+    }
+    let deduction = high;
+    for (const points of capped.values())
+        deduction += Math.min(points, CATEGORY_DEDUCTION_CAP);
     const total = Math.max(0, 100 - deduction);
     return { total, max: 100, grade: toGrade(total) };
 }
@@ -11941,17 +13027,22 @@ function filterSuppressedIssues(filePath, content, issues) {
 
 
 
+
 // Extensions of the bare file names `broken-references` checks.
 const BARE_NAME_PATTERNS = ['md', 'mdx', 'json', 'jsonc', 'yaml', 'yml', 'toml', 'sh'].map((ext) => `**/*.${ext}`);
 /**
- * Lookup of bare file names (`RELEASING.md`) anywhere in the repository. The
- * first lookup walks the tree once, like context-file discovery does, and
- * later lookups use the collected names. Symlinked directories are not
- * traversed, so the walk stays inside the repository.
+ * Lookup of bare file names (`RELEASING.md`) anywhere in the repository,
+ * from the path index. When the index was cut off, a name it does not hold
+ * may still exist, so the tree is walked for such names once, as 1.1.1 did:
+ * twelve levels, symlinked directories not entered.
  */
-function createNameLookup(repoPath) {
+function createNameLookup(repoPath, paths) {
     let names = null;
     return async (name) => {
+        if (await paths.hasName(name))
+            return true;
+        if (await paths.complete())
+            return false;
         names ??= glob(BARE_NAME_PATTERNS, {
             cwd: repoPath,
             dot: true,
@@ -11960,7 +13051,6 @@ function createNameLookup(repoPath) {
             fs: glob_reportSymlinksWithoutFollowing,
             expandDirectories: false,
             caseSensitiveMatch: false,
-            // Twelve levels, counting the top level as depth 0.
             deep: 11,
             ignore: ['**/node_modules/**', '**/.git/**'],
         }).then((matches) => new Set(matches.map((match) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.basename(match))));
@@ -11968,20 +13058,115 @@ function createNameLookup(repoPath) {
     };
 }
 /**
- * References from `filePath` that resolve to nothing, trying the repository
- * root and then the file's own directory. Paths that would resolve outside
- * the repository are never probed. A missing directory that the root
- * .gitignore matches is expected to be absent, and a bare file name counts as
- * present when a file with that name exists anywhere in the repository.
+ * Existence checks for reference candidates, answered from the path index
+ * when it covers the path and from the disk otherwise, once per path. On disk
+ * a candidate only counts when its real path stays inside the repository, so
+ * a symlinked directory cannot be used to probe for files outside it.
+ */
+function createExistenceCheck(repoPath, paths) {
+    const realRepo = __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.realpath(repoPath).catch(() => repoPath);
+    const cache = new Map();
+    const check = async (candidate) => {
+        const known = await paths.lookup(auditRepo_toPosix(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, candidate)));
+        if (known !== 'unknown')
+            return known === 'present';
+        return __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.realpath(candidate).then(async (real) => safePath_isWithin(await realRepo, real), () => false);
+    };
+    return (candidate) => {
+        let result = cache.get(candidate);
+        if (!result) {
+            result = check(candidate);
+            cache.set(candidate, result);
+        }
+        return result;
+    };
+}
+/** The directory of `filePath` and each of its ancestors, deepest first, ending with the root (''). */
+function ancestorDirs(filePath) {
+    const dirs = [];
+    let dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
+    while (dir !== '.' && dir !== '/' && dir !== '') {
+        dirs.push(dir);
+        dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(dir);
+    }
+    dirs.push('');
+    return dirs;
+}
+function createRepoReader(repoPath, paths) {
+    return async (rel) => (await paths.lookup(auditRepo_toPosix(rel))) === 'absent' ? '' : readRepoFile(repoPath, rel);
+}
+function createGitignoreLookup(read) {
+    const cache = new Map();
+    return (dir) => {
+        let matcher = cache.get(dir);
+        if (!matcher) {
+            matcher = read(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, '.gitignore')).then(parseGitignore);
+            cache.set(dir, matcher);
+        }
+        return matcher;
+    };
+}
+/**
+ * True when the .gitignore files of the referencing file's directory and its
+ * ancestors ignore the repo-relative `candidate`: a local file that each
+ * developer creates, such as `.dev/secrets.json`, is expected to be absent.
+ * As in git, the deepest file with a matching rule decides, so a nested
+ * `!required.json` re-includes what the root ignores.
+ */
+async function isGitignored(context, filePath, candidate, isDirectory) {
+    for (const dir of ancestorDirs(filePath)) {
+        if (dir !== '' && !candidate.startsWith(`${dir}/`))
+            continue;
+        const rel = dir === '' ? candidate : candidate.slice(dir.length + 1);
+        const decision = (await context.gitignoreFor(dir)).decides(rel, isDirectory);
+        if (decision !== undefined)
+            return decision;
+    }
+    return false;
+}
+/**
+ * True when a partial path exists deeper in the tree: a single folder name
+ * anywhere (`tests/`, `fixtures/`), a longer path anywhere below the
+ * referencing file's directory (`src/plugin.rs` in `lib/backends/AGENTS.md`
+ * names each backend's file), or at exactly one place in the repository
+ * (`server/dev-server.ts` for `packages/vinext/src/server/dev-server.ts`).
+ */
+async function existsBelow(repoPath, context, filePath, target) {
+    const suffix = target.replace(/^\.\//, '').replace(/\/$/, '');
+    if (suffix === '' || suffix.split('/').some((segment) => segment === '..' || segment === '.')) {
+        return false;
+    }
+    // A listed link may dangle or leave the repository, so each match is
+    // confirmed the way an exact path is.
+    const listed = await context.paths.withSuffix(suffix, target.endsWith('/'));
+    const matches = [];
+    for (const match of listed) {
+        if (await context.existsInside(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath, match)))
+            matches.push(match);
+        if (!suffix.includes('/') && matches.length > 0)
+            return true;
+    }
+    // "Exactly one place" needs the whole tree; a cut-off index cannot show it.
+    if (matches.length === 1 && (await context.paths.complete()))
+        return true;
+    const dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
+    return dir === '.' ? matches.length > 0 : matches.some((match) => match.startsWith(`${dir}/`));
+}
+/**
+ * References from `filePath` that resolve to nothing. A target is looked up
+ * from the repository root, the file's own directory, and every directory in
+ * between, then as a partial path deeper in the tree. Paths that would
+ * resolve outside the repository are never probed. A path a .gitignore
+ * matches is expected to be absent, a bare file name counts as present when
+ * a file with that name exists anywhere in the repository, and a module
+ * specifier (`next/navigation.js`) is not a path when no directory has the
+ * name of its first segment.
  */
 async function findMissingReferences(repoPath, filePath, content, context) {
     const missing = new Set();
-    const bases = [repoPath, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.dirname(filePath))];
-    const realRepo = await __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.realpath(repoPath).catch(() => repoPath);
-    // A candidate only counts when its real path stays inside the repository, so
-    // a symlinked directory cannot be used to probe for files outside it.
-    const existsInside = (candidate) => __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.realpath(candidate).then((real) => safePath_isWithin(realRepo, real), () => false);
-    for (const { target, bare } of extractFileReferences(content)) {
+    const bases = ancestorDirs(filePath).map((dir) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath, dir));
+    const existsInside = context.existsInside;
+    for (const { target, bare, moduleLike } of extractFileReferences(content)) {
         // ESM TypeScript imports name `.js` files whose source is `.ts`.
         const names = /\.[cm]?js$/.test(target)
             ? [target, target.replace(/\.([cm]?)js$/, '.$1ts'), target.replace(/\.js$/, '.tsx')]
@@ -12000,23 +13185,183 @@ async function findMissingReferences(repoPath, filePath, content, context) {
         }
         if (found)
             continue;
-        if (target.endsWith('/') &&
-            candidates.some((candidate) => context.gitignore.ignores(auditRepo_toPosix(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, candidate)), true))) {
-            continue;
+        let ignored = false;
+        for (const candidate of candidates) {
+            const rel = auditRepo_toPosix(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, candidate));
+            if (await isGitignored(context, filePath, rel, target.endsWith('/'))) {
+                ignored = true;
+                break;
+            }
         }
+        if (ignored)
+            continue;
         if (bare && (await context.nameExists(target)))
             continue;
+        if (!bare && (await existsBelow(repoPath, context, filePath, target)))
+            continue;
+        if (moduleLike &&
+            (await context.paths.complete()) &&
+            (await context.paths.withSuffix(target.split('/')[0], true, 1)).length === 0) {
+            continue;
+        }
         missing.add(target);
     }
     return missing;
 }
-async function readMakeTargets(repoPath) {
+/**
+ * Context files that are a symlink to, or a byte-identical copy of, another
+ * context file in the same directory (CLAUDE.md -> AGENTS.md), mapped to that
+ * file. A real file is preferred over a link as the one that keeps the
+ * findings. Only files in one directory are compared, because relative
+ * references in the same text resolve differently elsewhere. Each alias is
+ * also marked on its ContextFile.
+ */
+async function findAliases(repoPath, contextFiles, loaded) {
+    const groups = new Map();
+    for (const file of loaded) {
+        if (file.content === '')
+            continue;
+        const key = `${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.dirname(file.path)}\0${file.content}`;
+        const group = groups.get(key);
+        if (group)
+            group.push(file);
+        else
+            groups.set(key, [file]);
+    }
+    const aliases = new Map();
+    for (const group of groups.values()) {
+        if (group.length < 2)
+            continue;
+        const links = await Promise.all(group.map((file) => __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__.lstat(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath, file.path))
+            .then((stat) => stat.isSymbolicLink())
+            .catch(() => false)));
+        const primary = group[Math.max(0, links.indexOf(false))];
+        for (const file of group) {
+            if (file !== primary)
+                aliases.set(file.path, primary.path);
+        }
+    }
+    for (const file of contextFiles) {
+        const primary = aliases.get(file.path);
+        if (primary !== undefined)
+            file.aliasOf = primary;
+    }
+    return aliases;
+}
+// Findings an alias shares with its primary file: the same text at the same line.
+function aliasKey(issue) {
+    return [
+        issue.category,
+        issue.severity,
+        issue.line ?? '',
+        issue.message,
+        issue.evidence ?? '',
+    ].join('\0');
+}
+// Makefiles pull in others with `include`; a few levels and files are read.
+const MAX_MAKE_INCLUDE_DEPTH = 2;
+const MAX_MAKE_INCLUDES = 20;
+/**
+ * Targets of the Makefile in the repo-relative `dir`, including the files it
+ * `include`s, or null when the directory has no Makefile.
+ */
+async function readMakefileTargets(read, dir) {
     for (const name of ['GNUmakefile', 'makefile', 'Makefile']) {
-        const content = await readRepoFile(repoPath, name);
-        if (content !== '')
-            return parseMakeTargets(content);
+        const content = await read(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, name));
+        if (content === '')
+            continue;
+        const targets = parseMakeTargets(content);
+        let pending = parseMakeIncludes(content).map((inc) => ({ inc, depth: 1 }));
+        let includesRead = 0;
+        while (pending.length > 0 && includesRead < MAX_MAKE_INCLUDES) {
+            const { inc, depth } = pending.shift();
+            const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, inc));
+            if (rel === '..' || rel.startsWith('../') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(rel))
+                continue;
+            includesRead++;
+            const included = await read(rel);
+            for (const target of parseMakeTargets(included))
+                targets.add(target);
+            if (depth < MAX_MAKE_INCLUDE_DEPTH) {
+                pending = [
+                    ...pending,
+                    ...parseMakeIncludes(included).map((i) => ({ inc: i, depth: depth + 1 })),
+                ];
+            }
+        }
+        return targets;
     }
     return null;
+}
+/**
+ * Directories a name can mean from `fileDir`: tried from the root and from
+ * the file's directory, then without its first segments, so `cd meshery/docs`
+ * in a clone finds `docs/`. Paths that leave the repository are dropped.
+ */
+function directoryCandidates(names, fileDir) {
+    const dirs = new Set();
+    for (const name of names) {
+        const segments = name.replace(/^\.\//, '').split('/');
+        for (let drop = 0; drop < Math.min(3, segments.length); drop++) {
+            const rest = segments.slice(drop).join('/');
+            for (const base of ['', fileDir === '.' ? '' : fileDir]) {
+                const dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(base, rest));
+                if (dir !== '..' && !dir.startsWith('../') && !__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(dir)) {
+                    dirs.add(dir === '.' ? '' : dir);
+                }
+            }
+        }
+    }
+    return [...dirs];
+}
+/**
+ * The make targets each `make` command in an instruction file can mean: those
+ * of the Makefiles where it runs. A command whose line names directories
+ * (`cd docs && make lint`, "`make lint` from `deploy/operator`") runs there,
+ * one after a `cd` earlier in its block runs in that directory, and one
+ * before such a `cd` runs where the block starts: the file's directory or an
+ * ancestor. Any other command may mean the Makefiles of those directories or
+ * of any directory the file changes into or names next to a command. When
+ * the directories a command names have no Makefile, the wider set is used.
+ * Null for a command when no Makefile is in scope.
+ */
+async function makeTargetsFor(filePath, content, readTargets) {
+    const refs = extractMakeTargets(content);
+    const fileDir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
+    const ancestors = ancestorDirs(filePath);
+    const union = async (dirs) => {
+        let all = null;
+        for (const dir of new Set(dirs)) {
+            const targets = await readTargets(dir);
+            if (targets === null)
+                continue;
+            all ??= new Set();
+            for (const target of targets)
+                all.add(target);
+        }
+        return all;
+    };
+    const named = [...extractChangedDirectories(content), ...refs.flatMap((ref) => ref.dirs)];
+    const wide = await union([...ancestors, ...directoryCandidates(named, fileDir)]);
+    const byRef = new Map();
+    const key = (ref) => `${ref.line}\0${ref.script}\0${ref.raw}`;
+    for (const ref of refs) {
+        let targets;
+        if (ref.dirs.length > 0) {
+            targets = (await union(directoryCandidates(ref.dirs, fileDir))) ?? wide;
+        }
+        else if (ref.sessionDir === '') {
+            targets = await union(ancestors);
+        }
+        else if (ref.sessionDir !== undefined) {
+            targets = (await union(directoryCandidates([ref.sessionDir], fileDir))) ?? wide;
+        }
+        else {
+            targets = wide;
+        }
+        byRef.set(key(ref), targets);
+    }
+    return (ref) => byRef.get(key(ref)) ?? null;
 }
 // Guidance a file delegates to is read up to this many characters in total,
 // which keeps the joined text far below the engine's string length limit.
@@ -12041,7 +13386,17 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
     const allowedScripts = new Set(opts.allowedMissingScripts ?? []);
     const contextFiles = await detectContextFiles(absoluteRepo, opts.ignoreFiles ?? []);
     const packageScripts = await readPackageScripts(absoluteRepo);
-    const makeTargets = await readMakeTargets(absoluteRepo);
+    const paths = createPathIndex(absoluteRepo);
+    const readIndexed = createRepoReader(absoluteRepo, paths);
+    const makefileCache = new Map();
+    const readTargets = (dir) => {
+        let targets = makefileCache.get(dir);
+        if (!targets) {
+            targets = readMakefileTargets(readIndexed, dir);
+            makefileCache.set(dir, targets);
+        }
+        return targets;
+    };
     const packageManagers = packageScripts === null ? null : await createPackageManagerLookup(absoluteRepo);
     const issues = [];
     if (contextFiles.length === 0) {
@@ -12063,9 +13418,12 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         const content = await readTextFile_readTextFile(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(absoluteRepo, ctxFile.path));
         fileContents.push({ path: ctxFile.path, kind: ctxFile.kind, content });
     }
+    const aliases = await findAliases(absoluteRepo, contextFiles, fileContents);
     const referenceContext = {
-        gitignore: parseGitignore(await readRepoFile(absoluteRepo, '.gitignore')),
-        nameExists: createNameLookup(absoluteRepo),
+        gitignoreFor: createGitignoreLookup(readIndexed),
+        paths,
+        existsInside: createExistenceCheck(absoluteRepo, paths),
+        nameExists: createNameLookup(absoluteRepo, paths),
     };
     // Structural checks see a file together with everything it delegates to
     // ("Follow AGENTS.md", `@docs/guide.md`), so a pointer file is not told to
@@ -12106,6 +13464,7 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         .targets(filePath)
         .some((target) => (structuralFindings.get(target) ?? []).some((i) => i.category === category) &&
         !delegation.closure(target).has(filePath));
+    const issuesByFile = new Map();
     for (const { path: filePath, content } of fileContents) {
         const fileIssues = [];
         if (!disabled.has('hidden-characters')) {
@@ -12141,9 +13500,24 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
                 fileIssues.push(...checkPackageManagerAlignment(filePath, content, expected));
             }
             else {
-                fileIssues.push(...checkCommandsWithoutPackageJson(filePath, content));
+                // A repository with only nested packages runs its commands in them,
+                // when the file sits in one or changes into or names one.
+                const packageDirs = [
+                    ...ancestorDirs(filePath).filter((dir) => dir !== ''),
+                    ...directoryCandidates(extractNamedDirectories(content), __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath))).filter((dir) => dir !== ''),
+                ];
+                let inPackage = false;
+                for (const dir of packageDirs) {
+                    if (await referenceContext.existsInside(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(absoluteRepo, dir, 'package.json'))) {
+                        inPackage = true;
+                        break;
+                    }
+                }
+                if (!inPackage) {
+                    fileIssues.push(...checkCommandsWithoutPackageJson(filePath, content));
+                }
             }
-            fileIssues.push(...checkMakeTargets(filePath, content, makeTargets));
+            fileIssues.push(...checkMakeTargets(filePath, content, await makeTargetsFor(filePath, content, readTargets)));
         }
         if (isPrimaryInstructionFile(filePath)) {
             if (!disabled.has('file-size')) {
@@ -12151,7 +13525,17 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
             }
             fileIssues.push(...(structuralFindings.get(filePath) ?? []).filter((issue) => !reportedByTarget(filePath, issue.category)));
         }
-        issues.push(...filterSuppressedIssues(filePath, content, fileIssues));
+        issuesByFile.set(filePath, filterSuppressedIssues(filePath, content, fileIssues));
+    }
+    for (const { path: filePath } of fileContents) {
+        const fileIssues = issuesByFile.get(filePath) ?? [];
+        const primary = aliases.get(filePath);
+        if (primary === undefined) {
+            issues.push(...fileIssues);
+            continue;
+        }
+        const shared = new Set((issuesByFile.get(primary) ?? []).map(aliasKey));
+        issues.push(...fileIssues.filter((issue) => !shared.has(aliasKey(issue))));
     }
     // Agent configuration (permissions, MCP servers) lives in JSON files that
     // are not instruction text, so it is read separately from context files.
@@ -12160,13 +13544,13 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
             const content = await readRepoFile(absoluteRepo, rel);
             if (content === '')
                 continue;
-            issues.push(...checkAgentConfig(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.normalize(rel), content));
+            issues.push(...checkAgentConfig(rel, content));
             if (rel !== '.claude/settings.json')
                 continue;
             for (const script of claudeSettingsScripts(content)) {
                 const scriptContent = await readRepoFile(absoluteRepo, script);
                 if (scriptContent !== '') {
-                    issues.push(...checkClaudeScript(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.normalize(script), scriptContent));
+                    issues.push(...checkClaudeScript(script, scriptContent));
                 }
             }
         }
@@ -22080,8 +23464,8 @@ const ENGINE_PROVENANCE = {
     },
     "context": {
         "name": "@alipajand/agent-context-doctor",
-        "version": "1.1.1",
-        "commit": "1ca299191711e660889b627475a76ed518328973",
+        "version": "1.2.0",
+        "commit": "da51cbd1f2251c1f04df9e1a0722478de9dbb3c0",
         "repository": "https://github.com/alipajand/agent-context-doctor"
     }
 };
