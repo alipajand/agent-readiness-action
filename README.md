@@ -253,8 +253,8 @@ fully trust. Both engines are bundled from pinned submodules
   project. The audit engine is now bundled from a pinned commit of
   [agent-readiness-kit](https://github.com/alipajand/agent-readiness-kit).
 - **No repository configuration runs.** Every git process runs with
-  `safe.bareRepository=explicit`, `GIT_NO_LAZY_FETCH=1`, and no hooks. A pull request that commits
-  the files of a bare repository under `repo-path` cannot get git to use it and run its config.
+  `safe.bareRepository=explicit` and no hooks. A pull request that commits the files of a bare
+  repository under `repo-path` cannot get git to use it and run its config.
 - **Contained writes.** The Markdown report must resolve inside `repo-path` and is never
   written through a symlink. The audit does not write score history into the repository.
 - **Log and comment safety.** Audit details are logged with workflow commands paused, so a

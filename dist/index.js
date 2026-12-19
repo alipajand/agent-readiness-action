@@ -58195,9 +58195,14 @@ async function auditAtRef(repoPath, ref, tempRoot = __WEBPACK_EXTERNAL_MODULE_no
  * missing object, or hooks during `git worktree add`.
  *
  * - `safe.bareRepository=explicit` stops discovery from using a bare
- *   repository, so git finds the real checkout above it or fails.
- * - `GIT_NO_LAZY_FETCH=1` stops any lazy fetch from a promisor remote.
- * - `core.hooksPath=/dev/null` runs no hooks during `git worktree add`.
+ *   repository, so git finds the real checkout above it or fails, and never
+ *   reads the planted config.
+ * - `core.hooksPath=/dev/null` runs no hooks during `git worktree add`, even
+ *   when an install step pointed `core.hooksPath` at a directory the pull
+ *   request controls (husky does this).
+ *
+ * Lazy fetching stays on: in a blobless clone the baseline worktree needs it,
+ * and it uses the real checkout's remote, which the pull request cannot change.
  */
 const GIT_CONFIG = [
     ['safe.bareRepository', 'explicit'],
@@ -58205,7 +58210,7 @@ const GIT_CONFIG = [
 ];
 /**
  * Add the settings above to `env` through `GIT_CONFIG_COUNT`, after any
- * entries already there, and set `GIT_NO_LAZY_FETCH`.
+ * entries already there.
  */
 function hardenGitEnvironment(env = process.env) {
     const existing = Number(env.GIT_CONFIG_COUNT ?? '0');
@@ -58216,7 +58221,6 @@ function hardenGitEnvironment(env = process.env) {
         count += 1;
     }
     env.GIT_CONFIG_COUNT = String(count);
-    env.GIT_NO_LAZY_FETCH = '1';
 }
 
 ;// ./src/index.ts

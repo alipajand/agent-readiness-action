@@ -25,8 +25,9 @@ describe('hardenGitEnvironment', () => {
       GIT_CONFIG_KEY_1: 'safe.bareRepository',
       GIT_CONFIG_VALUE_1: 'explicit',
       GIT_CONFIG_KEY_2: 'core.hooksPath',
-      GIT_NO_LAZY_FETCH: '1',
+      GIT_CONFIG_VALUE_2: '/dev/null',
     });
+    expect(env.GIT_NO_LAZY_FETCH).toBeUndefined();
   });
 
   it('starts at 0 when GIT_CONFIG_COUNT is missing or invalid', () => {
