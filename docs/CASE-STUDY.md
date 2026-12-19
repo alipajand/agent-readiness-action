@@ -51,8 +51,9 @@ ci-kit's own CI:
 | v1.2.1  | [ci-kit#160](https://github.com/alipajand/ci-kit/pull/160) | Baseline 87, score 87, context 100/100: identical to v1.2.0                                                        |
 | v1.3.0  | [ci-kit#161](https://github.com/alipajand/ci-kit/pull/161) | Same scores. `pr-risk` in reporting mode flagged the workflow change as high and did not fail the job, as designed |
 | v1.3.1  | [ci-kit#163](https://github.com/alipajand/ci-kit/pull/163) | Same scores and the same `pr-risk` result with the 1.1.1 engines                                                   |
+| v1.4.0  | [ci-kit#164](https://github.com/alipajand/ci-kit/pull/164) | Same scores and the same `pr-risk` result with the 1.2.0 engines                                                   |
 
-All three pull requests were closed without merging. ci-kit pins a commit, so adopting a release there
+All four pull requests were closed without merging. ci-kit pins a commit, so adopting a release there
 is ci-kit's own decision.
 
 ## 4. Running the engines on more repositories
@@ -122,9 +123,9 @@ team has checked them.
 
 ## 6. Distribution: what is published and what is not
 
-- The action is in the GitHub Actions Marketplace (v1.3.1 Latest).
-- The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3 and 0.1.4
-  (with the 1.1.1 engines) are tagged on GitHub but not yet published to npm.
+- The action is in the GitHub Actions Marketplace (v1.4.0 is the latest release, and `v1` points to it).
+- The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3, 0.1.4, and 0.1.5
+  (0.1.5 has the 1.2.0 engines) are tagged on GitHub but not yet published to npm.
 - The three engines are installable from their GitHub release commits. Each has a publish workflow
   that builds, tests, packs, and smoke-tests the tarball on every release. The npm step stops with
   `ENEEDAUTH` because the scoped packages have not had their first publish. That step needs the
