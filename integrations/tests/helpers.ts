@@ -25,3 +25,24 @@ export function runSkill(args: string[], cwd?: string): SpawnSyncReturns<string>
 export function parseJson<T = unknown>(text: string): T {
   return JSON.parse(text) as T;
 }
+
+// npm is a .cmd shim on Windows, which Node starts only through a shell. The
+// arguments used in the tests are fixed flags and temporary paths, quoted for
+// cmd.exe; anything cmd.exe would expand even inside quotes is refused.
+function quoteForCmd(arg: string): string {
+  if (/[%!]/.test(arg)) throw new Error(`Cannot pass ${JSON.stringify(arg)} through cmd.exe.`);
+  return /[\s"&|<>^()]/.test(arg) ? `"${arg.replace(/"/g, '""')}"` : arg;
+}
+
+export function runNpm(args: string[], cwd: string): string {
+  const options = { cwd, encoding: 'utf8' as const, maxBuffer: 64 * 1024 * 1024 };
+  const run =
+    process.platform === 'win32'
+      ? spawnSync(['npm', ...args].map(quoteForCmd).join(' '), { ...options, shell: true })
+      : spawnSync('npm', args, options);
+  if (run.error) throw run.error;
+  if (run.status !== 0) {
+    throw new Error(`npm ${args.join(' ')} exited with ${run.status}:\n${run.stderr}`);
+  }
+  return run.stdout;
+}

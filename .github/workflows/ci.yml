@@ -58,9 +58,14 @@ jobs:
           fi
 
   self-test:
-    name: Run the action on this repository
-    runs-on: ubuntu-latest
+    # The Linux name is a required check, so other platforms only add a suffix.
+    name: Run the action on this repository${{ matrix.os != 'ubuntu-latest' && format(' ({0})', matrix.os) || '' }}
+    runs-on: ${{ matrix.os }}
     needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
       - name: Checkout
@@ -86,6 +91,7 @@ jobs:
           PR_RISK: ${{ steps.audit.outputs.pr-risk }}
           PR_RISK_COUNT: ${{ steps.audit.outputs.pr-risk-finding-count }}
           EVENT: ${{ github.event_name }}
+        shell: bash
         run: |
           echo "score=$SCORE report=$REPORT context=$CONTEXT_SCORE pr-risk=$PR_RISK ($PR_RISK_COUNT)"
           test -n "$SCORE"
@@ -99,11 +105,13 @@ jobs:
           fi
 
   integrations:
-    name: Integrations (skill, plugins, MCP server) · Node ${{ matrix.node }}
-    runs-on: ubuntu-latest
+    # The Linux names are required checks, so other platforms only add a suffix.
+    name: Integrations (skill, plugins, MCP server) · Node ${{ matrix.node }}${{ matrix.os != 'ubuntu-latest' && format(' · {0}', matrix.os) || '' }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         # 22.13 is the oldest release with a stable permission model, which the
         # MCP worker sandbox and the clean-install test rely on.
         node: ['22.13.0', '24']
@@ -130,11 +138,14 @@ jobs:
       - name: Typecheck
         run: pnpm integrations:typecheck
 
+      # Bundles are built and compared on Linux; every platform then tests the
+      # committed files that the skill, the plugins, and the npm package ship.
       - name: Build bundles
+        if: runner.os == 'Linux'
         run: pnpm integrations:build
 
-      # The skill, the plugins, and the npm package ship these committed files.
       - name: Verify committed bundles are up to date
+        if: runner.os == 'Linux'
         run: |
           paths="plugins integrations/mcp-package/dist integrations/src/runtime/provenance.generated.ts"
           if ! git diff --quiet -- $paths || [ -n "$(git status --porcelain -- $paths)" ]; then
@@ -143,12 +154,36 @@ jobs:
             exit 1
           fi
 
+      - name: Run the skill script on a fixture
+        shell: bash
+        run: |
+          fixture="$RUNNER_TEMP/fixture repo"
+          mkdir -p "$fixture/.cursor/rules" "$fixture/src"
+          printf '# Agents\n\n## Commands\n\n- Test: `npm test`\n' > "$fixture/AGENTS.md"
+          printf -- '---\nalwaysApply: true\n---\n\nUse ES modules.\n' > "$fixture/.cursor/rules/style.mdc"
+          printf '{"name":"fixture","private":true,"scripts":{"test":"node --test"}}\n' > "$fixture/package.json"
+          printf 'export const answer = 42;\n' > "$fixture/src/index.js"
+          node plugins/agent-readiness/skills/agent-readiness-audit/scripts/agent-readiness.mjs \
+            audit "$fixture" --format json > "$RUNNER_TEMP/skill-audit.json"
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const readiness = r.readiness.status === "ok" ? r.readiness.result.score : NaN;
+            const context = r.context.status === "ok" ? r.context.result.report.score.total : NaN;
+            console.log(`readiness=${readiness} context=${context}`);
+            for (const s of [readiness, context])
+              if (!Number.isInteger(s) || s < 0 || s > 100) throw new Error("score did not parse");
+          ' "$RUNNER_TEMP/skill-audit.json"
+          node plugins/agent-readiness/skills/agent-readiness-audit/scripts/agent-readiness.mjs \
+            audit "$fixture" > "$RUNNER_TEMP/skill-audit.md"
+          grep -q 'Readiness' "$RUNNER_TEMP/skill-audit.md"
+
       - name: Test (parity, adversarial, plugins, MCP, packaging)
         run: pnpm integrations:test
 
       # skills-ref runs from a checkout of a pinned commit, and its dependencies
       # are installed from wheels pinned by hash, so nothing unpinned executes.
       - name: Validate the skill with skills-ref
+        if: runner.os == 'Linux'
         run: |
           git clone --quiet https://github.com/agentskills/agentskills.git "$RUNNER_TEMP/agentskills"
           git -C "$RUNNER_TEMP/agentskills" checkout --quiet 69ef37e9424c0a7ea9dd2293b559e43ec8176379
@@ -159,6 +194,7 @@ jobs:
             -c 'from skills_ref.cli import main; main()' validate plugins/agent-readiness/skills/agent-readiness-audit
 
       - name: Check the npm package is reproducible
+        if: runner.os == 'Linux'
         working-directory: integrations/mcp-package
         run: |
           mkdir -p "$RUNNER_TEMP/pack-a" "$RUNNER_TEMP/pack-b"
