@@ -36048,7 +36048,6 @@ function isRealpathWithin(root, target) {
 }
 
 ;// ./vendor/agent-readiness-kit/src/fs/findFiles.ts
-/* unused harmony import specifier */ var findFiles_path;
 
 
 
@@ -36076,6 +36075,8 @@ const reportSymlinksWithoutFollowing = {
  * itself (`.github/workflows/*.yml` with `.github -> /elsewhere`), which
  * a glob would otherwise enter. Symlinked files are kept when their target is a
  * regular file inside the repository (for example `CLAUDE.md -> AGENTS.md`).
+ * `caseInsensitive` matches names regardless of case on every platform, for
+ * files people name freely (`Readme.md`, `changelog.md`).
  */
 async function findFiles(repoPath, patterns, options) {
     const patternList = Array.isArray(patterns) ? patterns : [patterns];
@@ -36088,6 +36089,8 @@ async function findFiles(repoPath, patterns, options) {
         fs: reportSymlinksWithoutFollowing,
         // `docs` names that directory only, not everything below it.
         expandDirectories: false,
+        // Off by default: fixed names such as `package.json` match exactly.
+        caseSensitiveMatch: !options?.caseInsensitive,
         // tinyglobby counts the top level as depth 0.
         deep: (options?.deep ?? Infinity) - 1,
         ignore: options?.ignore ?? [
@@ -36135,8 +36138,15 @@ async function isRegularFileInside(realRepo, linkPath) {
         return false;
     }
 }
-function relativeToRepo(repoPath, absolutePath) {
-    return findFiles_path.relative(repoPath, absolutePath);
+/**
+ * The repository-relative path of `absolutePath`, always with `/` separators,
+ * as reports show it and as fixed names such as `docs/API.md` are written. On
+ * Windows `path.relative` returns `docs\API.md`, which made reports differ
+ * by platform and let a file matched both by name and by glob count twice.
+ * `pathApi` is for tests.
+ */
+function relativeToRepo(repoPath, absolutePath, pathApi = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__) {
+    return pathApi.relative(repoPath, absolutePath).split(pathApi.sep).join('/');
 }
 
 ;// ./vendor/agent-readiness-kit/src/fs/readTextFile.ts
@@ -36292,7 +36302,6 @@ async function readJsonFile(filePath) {
 ;// ./vendor/agent-readiness-kit/src/audit/testFiles.ts
 
 
-
 const JS_EXT = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
 const JS_EXT_RE = /\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/;
 /**
@@ -36400,7 +36409,7 @@ async function findTestFiles(repoPath) {
     let hasCargo = false;
     const rustSources = [];
     for (const file of found) {
-        const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, file).split(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep).join('/');
+        const rel = relativeToRepo(repoPath, file);
         const parts = rel.split('/');
         const base = parts[parts.length - 1];
         const dirs = parts.slice(0, -1);
@@ -36443,7 +36452,6 @@ async function findTestFiles(repoPath) {
 }
 
 ;// ./vendor/agent-readiness-kit/src/audit/ecosystems.ts
-
 
 
 /**
@@ -36514,7 +36522,7 @@ async function findInRepo(repoPath, patterns) {
         ignore: ECOSYSTEM_SCAN_IGNORE,
         deep: MANIFEST_SCAN_DEPTH,
     });
-    return files.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f).split(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep).join('/'));
+    return files.map((f) => relativeToRepo(repoPath, f));
 }
 /**
  * Display text for a result's `ecosystems` field: labels for known ids, raw
@@ -36771,13 +36779,14 @@ function isPackageJsonSource(source) {
  */
 async function readTaskSources(repoPath, nodeManifests = []) {
     const sources = [];
-    const add = (source, names) => {
+    const add = (source, names, bodies) => {
         // Names from file contents can reach report messages; keep plain ones.
         const safe = isPackageJsonSource(source)
             ? names
             : names.filter((n) => TASK_NAME.test(n));
-        if (safe.length > 0)
-            sources.push({ source, names: safe });
+        if (safe.length > 0) {
+            sources.push({ source, names: safe, ...(bodies ? { bodies } : {}) });
+        }
     };
     const rootPkg = await readRoot(repoPath, 'package.json');
     const packageFiles = rootPkg !== null
@@ -36791,7 +36800,14 @@ async function readTaskSources(repoPath, nodeManifests = []) {
             : await readJsonFile(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel));
         const scripts = pkg?.scripts;
         if (scripts && typeof scripts === 'object' && !Array.isArray(scripts)) {
-            add(rel, Object.keys(scripts).filter((k) => Boolean(scripts[k])));
+            const names = Object.keys(scripts).filter((k) => Boolean(scripts[k]));
+            const bodies = Object.create(null);
+            for (const name of names) {
+                const body = scripts[name];
+                if (typeof body === 'string')
+                    bodies[name] = body;
+            }
+            add(rel, names, bodies);
         }
     }
     for (const name of ['Makefile', 'makefile', 'GNUmakefile']) {
@@ -36879,6 +36895,46 @@ async function readRoot(repoPath, rel) {
 /** Parse a JSON file at the repository root, read through `readRoot`. */
 async function readRootJson(repoPath, rel) {
     return parseJson(await readRoot(repoPath, rel));
+}
+/**
+ * Parse JSON with comments and trailing commas (tsconfig.json style).
+ * Returns null when the text does not parse.
+ */
+function parseJsonc(raw) {
+    if (raw === null)
+        return null;
+    let out = '';
+    let inString = false;
+    for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (inString) {
+            out += ch;
+            if (ch === '\\') {
+                out += raw[i + 1] ?? '';
+                i++;
+            }
+            else if (ch === '"') {
+                inString = false;
+            }
+        }
+        else if (ch === '"') {
+            inString = true;
+            out += ch;
+        }
+        else if (ch === '/' && raw[i + 1] === '/') {
+            while (i < raw.length && raw[i] !== '\n')
+                i++;
+            out += '\n';
+        }
+        else if (ch === '/' && raw[i + 1] === '*') {
+            const end = raw.indexOf('*/', i + 2);
+            i = end < 0 ? raw.length : end + 1;
+        }
+        else {
+            out += ch;
+        }
+    }
+    return parseJson(out.replace(/,(\s*[}\]])/g, '$1'));
 }
 function parseJson(raw) {
     if (raw === null)
@@ -36979,11 +37035,11 @@ async function checkAgentInstructions(repoPath) {
     }
     const cursorMdc = await findFiles(repoPath, '.cursor/rules/**/*.mdc');
     if (cursorMdc.length > 0) {
-        detected.push(...cursorMdc.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)));
+        detected.push(...cursorMdc.map((f) => relativeToRepo(repoPath, f)));
         findings.push({
             status: 'pass',
             message: 'Cursor rules (.mdc) found',
-            files: cursorMdc.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)),
+            files: cursorMdc.map((f) => relativeToRepo(repoPath, f)),
         });
     }
     // Claude Code files. CLAUDE.md at the repo root is canonical; lowercase and
@@ -37028,7 +37084,7 @@ async function checkAgentInstructions(repoPath) {
     }
     const claudeCommands = await findFiles(repoPath, '.claude/commands/**/*.md');
     if (claudeCommands.length > 0) {
-        const relCommands = claudeCommands.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f));
+        const relCommands = claudeCommands.map((f) => relativeToRepo(repoPath, f));
         detected.push(...relCommands);
         findings.push({
             status: 'pass',
@@ -37040,7 +37096,7 @@ async function checkAgentInstructions(repoPath) {
         '.claude/agents/**/*.md',
         '.claude/skills/**/SKILL.md',
         '.claude/rules/**/*.md',
-    ])).map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f));
+    ])).map((f) => relativeToRepo(repoPath, f));
     if (claudeExtras.length > 0) {
         detected.push(...claudeExtras);
         findings.push({
@@ -37058,7 +37114,7 @@ async function checkAgentInstructions(repoPath) {
         });
     }
     for (const { label, patterns } of OTHER_TOOL_FILES) {
-        const found = (await findFiles(repoPath, patterns)).map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f));
+        const found = (await findFiles(repoPath, patterns)).map((f) => relativeToRepo(repoPath, f));
         if (found.length === 0)
             continue;
         detected.push(...found);
@@ -37185,7 +37241,7 @@ async function checkDependencies(repoPath, detected) {
         findings.push({
             status: 'pass',
             message: 'Renovate config found',
-            files: renovateFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 3),
+            files: renovateFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 3),
         });
     }
     else {
@@ -37467,24 +37523,412 @@ async function evaluateVersionPin(repoPath, ecosystems, id) {
     return missing;
 }
 
+;// ./vendor/agent-readiness-kit/src/audit/projectLayout.ts
+
+
+
+
+
+
+/**
+ * Repository layout helpers shared by the architecture, navigability, and
+ * documentation checks. Everything here is a bounded glob from a fixed
+ * prefix, so large repositories are not walked from the root.
+ */
+const DOC_EXT = '{md,mdx,rst}';
+/** Fixture, example, and build directories never describe the repository. */
+const LAYOUT_IGNORE = [...ECOSYSTEM_SCAN_IGNORE];
+async function find(repoPath, patterns, deep, caseInsensitive = false) {
+    const files = await findFiles(repoPath, patterns, {
+        ignore: LAYOUT_IGNORE,
+        caseInsensitive,
+        ...(deep !== undefined ? { deep } : {}),
+    });
+    return files.map((f) => relativeToRepo(repoPath, f));
+}
+/**
+ * The first of `rels` that exists, matched case-insensitively on every
+ * platform (`Readme.md`, `changelog.md`), as its real repository path. An
+ * exact-case match wins when both exist.
+ */
+async function findFileIgnoringCase(repoPath, rels) {
+    for (const rel of rels) {
+        const matches = await find(repoPath, [escapePath(rel)], undefined, true);
+        if (matches.length > 0) {
+            return matches.includes(rel) ? rel : matches[0];
+        }
+    }
+    return null;
+}
+/** Upper bound on pages read to check that they have content. */
+const MAX_PAGES_READ = 500;
+/** True when the file has at least one non-blank line. */
+async function hasContent(repoPath, rel) {
+    const text = await readTextFile(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel));
+    return text !== null && /\S/.test(text);
+}
+/**
+ * The files of `rels` with content, in order, stopping after `limit` found
+ * or `MAX_PAGES_READ` read. Empty placeholder files do not count as docs.
+ */
+async function withContent(repoPath, rels, limit = Infinity) {
+    const files = [];
+    let read = 0;
+    for (const rel of rels) {
+        if (files.length >= limit)
+            break;
+        if (read >= MAX_PAGES_READ)
+            return { files, truncated: true };
+        read++;
+        if (await hasContent(repoPath, rel))
+            files.push(rel);
+    }
+    return { files, truncated: false };
+}
+/**
+ * The repository root (`''`) followed by each top-level folder that holds a
+ * project manifest of its own, such as `frontend/` with `frontend/package.json`
+ * or `backend/` with `backend/pyproject.toml`.
+ */
+function projectRoots(ecosystems) {
+    const folders = new Set();
+    for (const list of Object.values(ecosystems.manifests)) {
+        for (const rel of list ?? []) {
+            const parts = rel.split('/');
+            if (parts.length === 2)
+                folders.add(parts[0]);
+        }
+    }
+    return ['', ...[...folders].sort().slice(0, MAX_PROJECT_FOLDERS)];
+}
+/** Bounds the globs repeated per project folder in very wide repositories. */
+const MAX_PROJECT_FOLDERS = 20;
+/** True when a project manifest sits at the repository root. */
+function hasRootManifest(ecosystems) {
+    return Object.values(ecosystems.manifests).some((list) => (list ?? []).some((rel) => !rel.includes('/')));
+}
+function under(root, pattern) {
+    return root === '' ? pattern : `${escapePath(root)}/${pattern}`;
+}
+/**
+ * The README a reader of the repository sees. GitHub shows `.github/`, then
+ * the root, then `docs/`; an organization's `.github` repository shows
+ * `profile/README.md` on the organization page; and a repository whose only
+ * project lives in one folder (`frontend/README.md`) is documented there.
+ */
+async function findReadme(repoPath, ecosystems) {
+    // README names are matched in any case (`Readme.md`), on every platform.
+    const root = await findFileIgnoringCase(repoPath, ['README.md']);
+    if (root)
+        return { rel: root, kind: 'root' };
+    for (const [rel, kind] of [
+        ['.github/README.md', 'github'],
+        ['docs/README.md', 'docs'],
+    ]) {
+        const found = await findFileIgnoringCase(repoPath, [rel]);
+        if (found)
+            return { rel: found, kind };
+    }
+    // Only when the root is not a project itself: a Go module at the root with
+    // a `web/README.md` beside it still lacks a README.
+    const folders = projectRoots(ecosystems).slice(1);
+    if (folders.length === 1 && !hasRootManifest(ecosystems)) {
+        const found = await findFileIgnoringCase(repoPath, [
+            `${folders[0]}/README.md`,
+        ]);
+        if (found)
+            return { rel: found, kind: 'project' };
+    }
+    if (ecosystems.ids.length === 0) {
+        const found = await findFileIgnoringCase(repoPath, ['profile/README.md']);
+        if (found)
+            return { rel: found, kind: 'profile' };
+    }
+    return null;
+}
+function describeReadme(readme) {
+    switch (readme.kind) {
+        case 'root':
+            return `${readme.rel} found`;
+        case 'github':
+        case 'docs':
+            return `README found: ${readme.rel} (GitHub shows it as the repository README)`;
+        case 'profile':
+            return `Organization profile README found: ${readme.rel}`;
+        case 'project':
+            return `README found in the project folder: ${readme.rel}`;
+    }
+}
+const ARCH_NAMES = '{architecture,Architecture,ARCHITECTURE}';
+/**
+ * Architecture and project layout documents: `ARCHITECTURE.md` at a project
+ * root, any `docs/**` file with "architecture" in its name or inside an
+ * `architecture/` folder, and `docs/**` project layout or structure guides.
+ * Exact `docs/ARCHITECTURE.md` and `docs/architecture.md` come first. Empty
+ * files do not count; at most five are returned.
+ */
+async function findArchitectureDocs(repoPath, roots) {
+    const preferred = ['docs/ARCHITECTURE.md', 'docs/architecture.md'];
+    const patterns = roots.flatMap((root) => [
+        under(root, `${ARCH_NAMES}.md`),
+        under(root, `docs/**/*${ARCH_NAMES}*.${DOC_EXT}`),
+        under(root, `docs/**/${ARCH_NAMES}/**/*.${DOC_EXT}`),
+        under(root, `docs/**/*{project-layout,project-structure,PROJECT_LAYOUT,PROJECT_STRUCTURE}*.${DOC_EXT}`),
+    ]);
+    const found = await find(repoPath, patterns);
+    const ordered = [
+        ...preferred.filter((p) => found.includes(p)),
+        ...found.filter((p) => !preferred.includes(p)),
+    ];
+    return (await withContent(repoPath, ordered, 5)).files;
+}
+const DECISION_FOLDER = /^(?:adrs?|decisions|decision-records|rfcs?)$/i;
+function inDecisionFolder(rel) {
+    return rel
+        .split('/')
+        .slice(0, -1)
+        .some((p) => DECISION_FOLDER.test(p));
+}
+/** Words that may come before the decision word in a decision log's name. */
+const DECISION_QUALIFIERS = new Set([
+    'architecture',
+    'architectural',
+    'design',
+    'technical',
+    'tech',
+    'key',
+    'project',
+]);
+/**
+ * A decision log file name: after an optional number prefix and qualifiers
+ * such as "architecture" or "design", the whole word `decisions`, `adr`, or
+ * `decision` followed by `record(s)` or `log`. `06-decisions.md` and
+ * `design-decisions.md` count; `no-decisions.md` and `decision-tree.md` do
+ * not.
+ */
+function isDecisionLogName(base) {
+    const words = base
+        .replace(/\.(?:md|mdx|rst)$/i, '')
+        .toLowerCase()
+        .split(/[-_.\s]+/)
+        .filter((w) => w !== '' && !/^\d+$/.test(w));
+    let i = 0;
+    while (i < words.length && DECISION_QUALIFIERS.has(words[i]))
+        i++;
+    const word = words[i];
+    const next = words[i + 1];
+    return (word === 'decisions' ||
+        word === 'adr' ||
+        word === 'adrs' ||
+        (word === 'decision' &&
+            (next === 'record' || next === 'records' || next === 'log')));
+}
+const DECISION_DIRS = '{adr,adrs,ADR,ADRs,decisions,decision-records,rfcs,RFCs,RFC,rfc}';
+/**
+ * Architecture decision records and design proposals: files in an `adr/`,
+ * `decisions/`, or `rfcs/` folder under `docs/`, `doc/`, `dev-docs/`, or at
+ * the root, and `docs/**` decision logs named as `isDecisionLogName`
+ * describes. Empty files do not count. Returns the folders (or files) that
+ * hold them.
+ */
+async function findDecisionRecords(repoPath, roots) {
+    const patterns = roots.flatMap((root) => [
+        under(root, `{docs,doc,dev-docs}/**/${DECISION_DIRS}/**/*.${DOC_EXT}`),
+        under(root, `${DECISION_DIRS}/**/*.${DOC_EXT}`),
+        under(root, `docs/**/*{decision,Decision,DECISION}*.${DOC_EXT}`),
+    ]);
+    const candidates = (await find(repoPath, patterns)).filter((rel) => inDecisionFolder(rel) || isDecisionLogName(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.basename(rel)));
+    const { files } = await withContent(repoPath, candidates);
+    const holders = new Set();
+    for (const rel of files) {
+        const parts = rel.split('/');
+        const idx = parts.slice(0, -1).findIndex((p) => DECISION_FOLDER.test(p));
+        holders.add(idx >= 0 ? parts.slice(0, idx + 1).join('/') : rel);
+    }
+    return [...holders].sort();
+}
+const NEXT_ROUTE_FILES = '{page,layout,route}.{tsx,jsx,ts,js,mdx}';
+const PY_NON_PACKAGES = new Set([
+    'tests',
+    'test',
+    'docs',
+    'doc',
+    'examples',
+    'example',
+    'scripts',
+    'tools',
+    'benchmarks',
+    'bench',
+]);
+/**
+ * Conventional source layouts that tell an agent where code lives: Next.js
+ * App Router route folders, JavaScript workspace packages, Go `cmd/` with
+ * `internal/` or `pkg/`, Rust workspaces, and Python packages in `src/` or
+ * with subpackages. Checked at the root and in each project folder.
+ */
+async function detectModuleLayouts(repoPath, roots) {
+    const layouts = [];
+    const seen = new Set();
+    const add = (kind, label, files) => {
+        if (seen.has(kind))
+            return;
+        seen.add(kind);
+        layouts.push({ label, files });
+    };
+    for (const root of roots) {
+        const prefix = root === '' ? '' : `${root}/`;
+        const appRoutes = (await usesNext(repoPath, prefix))
+            ? await find(repoPath, [
+                under(root, `app/**/${NEXT_ROUTE_FILES}`),
+                under(root, `src/app/**/${NEXT_ROUTE_FILES}`),
+            ])
+            : [];
+        if (appRoutes.length > 0) {
+            const dir = appRoutes[0].startsWith(`${prefix}src/app/`)
+                ? `${prefix}src/app`
+                : `${prefix}app`;
+            add('next-app', `Next.js App Router routes: ${dir}/`, [dir]);
+        }
+        if (root === '') {
+            const pkgs = await find(repoPath, ['{packages,apps,modules,libs,services}/*/package.json'], 3);
+            if (pkgs.length >= 2) {
+                const dirs = [...new Set(pkgs.map((p) => p.split('/')[0]))];
+                add('workspace', `Workspace packages (${pkgs.length}): ${dirs.map((d) => `${d}/`).join(', ')}`, dirs);
+            }
+        }
+        const goCmd = await find(repoPath, [under(root, 'cmd/**/*.go')], 4);
+        if (goCmd.length > 0) {
+            const goPkgs = await find(repoPath, [under(root, '{internal,pkg}/**/*.go')], 4);
+            if (goPkgs.length > 0) {
+                const dirs = [
+                    `${prefix}cmd`,
+                    ...new Set(goPkgs.map((p) => p
+                        .split('/')
+                        .slice(0, prefix ? 2 : 1)
+                        .join('/'))),
+                ];
+                add('go', `Go layout: ${dirs.map((d) => `${d}/`).join(', ')}`, dirs);
+            }
+        }
+        const cargo = await readRoot(repoPath, `${prefix}Cargo.toml`);
+        if (cargo && hasTomlTable(tomlTables(cargo), 'workspace')) {
+            const members = (await find(repoPath, [under(root, '*/Cargo.toml'), under(root, '*/*/Cargo.toml')], prefix ? 4 : 3)).filter((p) => !/(?:^|\/)(?:fuzz|benches|examples)\//.test(p));
+            if (members.length >= 2) {
+                const depth = prefix ? 2 : 1;
+                const dirs = [
+                    ...new Set(members.map((m) => m.split('/').slice(0, depth).join('/'))),
+                ];
+                add('rust', `Rust workspace (${members.length} crates): ${dirs.map((d) => `${d}/`).join(', ')}`, dirs);
+            }
+        }
+        const pyProject = (await repoFileExists(repoPath, `${prefix}pyproject.toml`)) ||
+            (await repoFileExists(repoPath, `${prefix}setup.py`)) ||
+            (await repoFileExists(repoPath, `${prefix}setup.cfg`));
+        if (pyProject) {
+            const srcPkgs = await find(repoPath, [under(root, 'src/*/__init__.py')], 4);
+            if (srcPkgs.length > 0) {
+                const pkg = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(srcPkgs[0]);
+                add('python', `Python src layout: ${pkg}/`, [pkg]);
+            }
+            else {
+                const subpackages = (await find(repoPath, [under(root, '*/*/__init__.py')], prefix ? 4 : 3)).filter((p) => !PY_NON_PACKAGES.has(p.split('/')[prefix ? 1 : 0]));
+                const byPackage = new Map();
+                for (const p of subpackages) {
+                    const pkg = p
+                        .split('/')
+                        .slice(0, prefix ? 2 : 1)
+                        .join('/');
+                    if (await repoFileExists(repoPath, `${pkg}/__init__.py`)) {
+                        byPackage.set(pkg, (byPackage.get(pkg) ?? 0) + 1);
+                    }
+                }
+                const top = [...byPackage.entries()].find(([, n]) => n >= 2);
+                if (top) {
+                    add('python', `Python package with subpackages: ${top[0]}/ (${top[1]})`, [top[0]]);
+                }
+            }
+        }
+    }
+    return layouts;
+}
+/** A `next.config.*` file or a `next` dependency in the folder's package.json. */
+async function usesNext(repoPath, prefix) {
+    const configs = await find(repoPath, [`${escapePath(prefix)}next.config.{js,mjs,cjs,ts,mts}`], prefix ? 2 : 1);
+    if (configs.length > 0)
+        return true;
+    const pkg = await readRootJson(repoPath, `${prefix}package.json`);
+    return Boolean(pkg?.dependencies?.next ?? pkg?.devDependencies?.next);
+}
+/**
+ * Markdown, MDX, and reStructuredText files under `docs/` of each root.
+ * Prompt templates (`docs/prompts/`) are scored as prompt assets instead, and
+ * are what `ark init` scaffolds, so they are left out, as are reports ark
+ * itself writes (`docs/agent-readiness-report.md`).
+ */
+async function findDocsFiles(repoPath, roots) {
+    const files = await find(repoPath, roots.map((root) => under(root, `docs/**/*.${DOC_EXT}`)));
+    return files.filter((f) => !/(?:^|\/)docs\/prompts\//.test(f) &&
+        !/(?:^|\/)agent-readiness-report\.[^/]+$/.test(f));
+}
+/** The `docs` folder a page from `findDocsFiles` belongs to. */
+function docsFolderOf(rel) {
+    return rel.startsWith('docs/') ? 'docs' : `${rel.split('/')[0]}/docs`;
+}
+/**
+ * Changelogs and release notes beyond the root `CHANGELOG.md`: common root
+ * names, `docs/**` changelog or release-note files and folders, and
+ * per-package changelogs written by tools such as Changesets.
+ */
+async function findChangelogs(repoPath) {
+    const rootNames = [
+        'CHANGELOG.md',
+        'CHANGELOG',
+        'CHANGELOG.rst',
+        'CHANGES.md',
+        'CHANGES.rst',
+        'CHANGES',
+        'HISTORY.md',
+        'HISTORY.rst',
+        'NEWS.md',
+        'NEWS.rst',
+        'NEWS',
+        'RELEASES.md',
+        'RELEASE_NOTES.md',
+        'RELEASE-NOTES.md',
+        'docs/CHANGELOG.md',
+    ];
+    // Names are matched in any case (`changelog.md`), on every platform.
+    const root = await findFileIgnoringCase(repoPath, rootNames);
+    if (root)
+        return [root];
+    return find(repoPath, [
+        `docs/**/{changelog,changes,history,release-notes,release_notes,releases,whats-new}.${DOC_EXT}`,
+        `docs/**/{release,releases,release-notes,changelog}/**/*.${DOC_EXT}`,
+        '{packages,apps,crates,modules}/*/CHANGELOG.md',
+    ], undefined, true);
+}
+
 ;// ./vendor/agent-readiness-kit/src/audit/checks/architecture.ts
 
 
 
 
 
+
+
 const architecture_MAX_SCORE = 15;
-async function checkArchitecture(repoPath) {
+async function checkArchitecture(repoPath, detected) {
     const findings = [];
     let score = 0;
-    const readme = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, 'README.md');
-    const hasReadme = await fileExists(readme);
-    if (hasReadme) {
+    const ecosystems = detected ?? (await detectEcosystems(repoPath));
+    const roots = projectRoots(ecosystems);
+    const readme = await findReadme(repoPath, ecosystems);
+    if (readme) {
         score += 5;
         findings.push({
             status: 'pass',
-            message: 'README.md found',
-            files: ['README.md'],
+            message: describeReadme(readme),
+            files: [readme.rel],
         });
     }
     else {
@@ -37493,20 +37937,16 @@ async function checkArchitecture(repoPath) {
             message: 'README.md not found (required for >5 points)',
         });
     }
-    const archPaths = ['docs/ARCHITECTURE.md', 'docs/architecture.md'];
     let hasArchDoc = false;
-    let archDocRel = null;
-    for (const rel of archPaths) {
-        if (await fileExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel))) {
-            hasArchDoc = true;
-            archDocRel = rel;
-            findings.push({
-                status: 'pass',
-                message: `Architecture doc: ${rel}`,
-                files: [rel],
-            });
-            break;
-        }
+    const archDocs = await findArchitectureDocs(repoPath, roots);
+    const archDocRel = archDocs[0] ?? null;
+    if (archDocRel) {
+        hasArchDoc = true;
+        findings.push({
+            status: 'pass',
+            message: `Architecture doc: ${archDocRel}`,
+            files: archDocs.slice(0, 5),
+        });
     }
     if (archDocRel &&
         containsPlaceholderContent((await readRoot(repoPath, archDocRel)) ?? '')) {
@@ -37516,17 +37956,23 @@ async function checkArchitecture(repoPath) {
             files: [archDocRel],
         });
     }
-    const adrDirs = ['docs/adr', 'docs/decisions'];
-    for (const rel of adrDirs) {
-        if (await dirExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel))) {
-            hasArchDoc = true;
-            findings.push({
-                status: 'pass',
-                message: `ADR/decisions directory: ${rel}`,
-                files: [rel],
-            });
-            break;
+    // An empty docs/adr or docs/decisions folder still counts, as before.
+    const decisions = await findDecisionRecords(repoPath, roots);
+    for (const rel of ['docs/adr', 'docs/decisions']) {
+        if (!decisions.includes(rel) &&
+            (await dirExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel)))) {
+            decisions.unshift(rel);
         }
+    }
+    if (decisions.length > 0) {
+        hasArchDoc = true;
+        findings.push({
+            status: 'pass',
+            message: /\.(?:md|mdx|rst)$/.test(decisions[0])
+                ? `Decision record: ${decisions[0]}`
+                : `ADR/decisions directory: ${decisions[0]}`,
+            files: decisions.slice(0, 5),
+        });
     }
     if (hasArchDoc) {
         score += 7;
@@ -37595,6 +38041,7 @@ async function checkArchitecture(repoPath) {
 ;// ./vendor/agent-readiness-kit/src/audit/checks/workflow.ts
 
 
+
 const workflow_MAX_SCORE = 15;
 const ALL_SCRIPTS = [
     'dev',
@@ -37617,8 +38064,8 @@ const SCRIPT_POINTS = {
 /**
  * Names that fill each role in task runners. `test`, `lint`, `typecheck`,
  * `build`, and `format` also match prefixed names such as `test-unit`.
- * package.json scripts use these aliases only for `typecheck` (see
- * `PACKAGE_JSON_ALIAS_ROLES`); other npm scripts keep their exact names.
+ * package.json scripts use their own, narrower typecheck names (see
+ * `PACKAGE_JSON_TYPECHECK_PREFIXES`); other npm scripts keep their exact names.
  */
 const ROLE_ALIASES = {
     dev: ['dev', 'run', 'serve', 'start', 'watch'],
@@ -37637,29 +38084,220 @@ const PREFIX_ROLES = new Set([
     'format',
 ]);
 /**
- * Roles whose aliases also apply to package.json scripts. `type-check` and
- * `tsc` are common npm script names for type checking; npm's `start`,
- * `test:unit`, and similar keep their exact-name meaning.
+ * package.json script names that fill the typecheck role. Narrower than
+ * `ROLE_ALIASES.typecheck`: npm scripts such as `types:generate` or
+ * `types:build` emit declarations and check nothing, so `types` is left out.
+ * `typecheck` and `type-check` also match prefixed names (`typecheck:watch`);
+ * `tsc` and the `check:types` forms match exactly, so `tsc-alias`, a path
+ * rewriting tool, does not count. Any other script counts when its command
+ * runs a type checker without emitting (`runsTypecheck`), so `"types":
+ * "tsc --noEmit"` counts and `"types": "tsc --emitDeclarationOnly"` does not.
+ * Other npm
+ * scripts keep their exact names (`start` is not `dev`, `test:unit` is not
+ * `test`).
  */
-const PACKAGE_JSON_ALIAS_ROLES = new Set(['typecheck']);
+const PACKAGE_JSON_TYPECHECK_PREFIXES = ['typecheck', 'type-check'];
+const PACKAGE_JSON_TYPECHECK_NAMES = new Set([
+    'tsc',
+    'check:types',
+    'check-types',
+    'types:check',
+]);
 /** Ecosystems whose compiler type-checks during a build. */
 const COMPILED = new Set(['go', 'rust']);
 const TASK_RUNNER_LIST = 'package.json scripts, Makefile, justfile, Taskfile, pyproject.toml tasks, tox.ini, or noxfile.py';
-function commandFillsRole(source, name, role) {
-    if (isPackageJsonSource(source) && !PACKAGE_JSON_ALIAS_ROLES.has(role)) {
-        return name === role;
-    }
+function commandFillsRole(source, name, role, body, noEmitConfigs) {
     const lower = name.toLowerCase();
-    return ROLE_ALIASES[role].some((alias) => lower === alias ||
-        (PREFIX_ROLES.has(role) &&
+    if (isPackageJsonSource(source)) {
+        if (role !== 'typecheck')
+            return name === role;
+        return (PACKAGE_JSON_TYPECHECK_NAMES.has(lower) ||
+            matchesAlias(lower, PACKAGE_JSON_TYPECHECK_PREFIXES, true) ||
+            // A script named for another role (`lint: "tsc --noEmit"`) keeps
+            // that role only, as before.
+            (body !== undefined &&
+                !ALL_SCRIPTS.includes(name) &&
+                runsTypecheck(body, (project) => {
+                    const rel = resolveProject(source, project);
+                    return rel !== null && (noEmitConfigs?.has(rel) ?? false);
+                })));
+    }
+    return matchesAlias(lower, ROLE_ALIASES[role], PREFIX_ROLES.has(role));
+}
+/** Python type checkers that count when they are the command a segment runs. */
+const PYTHON_CHECKERS = new Set(['mypy', 'pyright', 'basedpyright']);
+/**
+ * The command a script segment runs, after environment assignments and
+ * runner prefixes: `npx`, `bunx`, `pnpm exec`, `yarn`, `uv run`,
+ * `poetry run`, `pipenv run`, `pdm run`, `hatch run`, and `python -m`. Flags
+ * between a prefix and the command (`uv run --frozen mypy`) are skipped.
+ */
+function commandWords(words) {
+    let rest = words.filter((w) => w !== '');
+    for (;;) {
+        while (rest.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0])) {
+            rest = rest.slice(1);
+        }
+        const [first, second] = rest;
+        let drop = 0;
+        if (first === 'npx' || first === 'bunx' || first === 'yarn')
+            drop = 1;
+        else if (first === 'pnpm' && second === 'exec')
+            drop = 2;
+        else if (['uv', 'poetry', 'pipenv', 'pdm', 'hatch'].includes(first) &&
+            second === 'run') {
+            drop = 2;
+        }
+        else if (/^python(?:3(?:\.\d+)?)?$/.test(first ?? '') &&
+            second === '-m') {
+            drop = 2;
+        }
+        if (drop === 0)
+            return rest;
+        rest = rest.slice(drop);
+        while (rest.length > 0 && rest[0].startsWith('-'))
+            rest = rest.slice(1);
+    }
+}
+/**
+ * True when an npm script body runs a type checker without emitting files:
+ * `tsc` or `vue-tsc` with `--noEmit` (and not `--emitDeclarationOnly`),
+ * `svelte-check`, or a Python checker run as the command (`mypy`, `pyright`,
+ * `basedpyright`, `pyre check`, also through `uv run`, `poetry run`,
+ * `python -m`, or `npx`). Each `&&`, `||`, `;`, or `|` segment is checked on
+ * its own, so `tsc --emitDeclarationOnly && tsc --noEmit` counts,
+ * `tsc -p . && eslint --noEmit` does not, and `pip install mypy` does not.
+ */
+function runsTypecheck(body, isNoEmitProject) {
+    for (const segment of body.split(/&&|\|\||[;|]/)) {
+        const words = segment.trim().split(/\s+/);
+        const tool = (w) => w.split('/').pop() ?? w;
+        if (words.some((w) => tool(w) === 'svelte-check'))
+            return true;
+        if (runsTypecheckScript(words))
+            return true;
+        const command = commandWords(words);
+        const name = command.length > 0 ? tool(command[0]) : '';
+        if (PYTHON_CHECKERS.has(name))
+            return true;
+        if (name === 'pyre' && command[1] === 'check')
+            return true;
+        const at = words.findIndex((w) => tool(w) === 'tsc' || tool(w) === 'vue-tsc');
+        if (at < 0)
+            continue;
+        const flags = words.map((w) => w.toLowerCase());
+        if (flags.some((f) => f.startsWith('--emitdeclarationonly')))
+            continue;
+        if (flags.some((f) => f === '--noemit' || f.startsWith('--noemit=true'))) {
+            return true;
+        }
+        // `tsc`, `tsc -b`, or `tsc -p tsconfig.check.json` emit nothing when that
+        // tsconfig sets `compilerOptions.noEmit`, as Next.js's default does.
+        if (isNoEmitProject?.(tscProject(words.slice(at + 1))))
+            return true;
+    }
+    return false;
+}
+/** Runners whose arguments name scripts or tasks to run. */
+const SCRIPT_RUNNERS = new Set([
+    'npm',
+    'pnpm',
+    'yarn',
+    'bun',
+    'npx',
+    'turbo',
+    'nx',
+    'lerna',
+]);
+/**
+ * True when a segment runs a script or task named `typecheck` or
+ * `type-check` (`turbo run typecheck`, `pnpm -r typecheck`,
+ * `npm run typecheck`, `yarn typecheck`, `nx run-many -t typecheck`).
+ */
+function runsTypecheckScript(words) {
+    let i = 0;
+    while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]))
+        i++;
+    if (!SCRIPT_RUNNERS.has(words[i] ?? ''))
+        return false;
+    return words
+        .slice(i + 1)
+        .some((w) => /^type-?check(?::[A-Za-z0-9_:.-]+)?$/.test(w));
+}
+/**
+ * The tsconfig a `tsc` invocation uses: the `-p`/`--project` value, the
+ * `-b`/`--build` target, or `tsconfig.json`. A directory means its
+ * `tsconfig.json`.
+ */
+function tscProject(args) {
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        const eq = /^(?:-p|--project)=(.+)$/.exec(arg);
+        if (eq)
+            return eq[1];
+        if (arg === '-p' || arg === '--project')
+            return args[i + 1] ?? 'tsconfig.json';
+        if (arg === '-b' || arg === '--build') {
+            const next = args[i + 1];
+            return next && !next.startsWith('-') ? next : 'tsconfig.json';
+        }
+    }
+    return 'tsconfig.json';
+}
+/** Repository-relative tsconfig path for a project argument of a script. */
+function resolveProject(source, project) {
+    const base = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(source);
+    const target = project.endsWith('.json')
+        ? project
+        : __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(project, 'tsconfig.json');
+    const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(base, target));
+    if (rel.startsWith('..') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(rel))
+        return null;
+    return rel;
+}
+/**
+ * tsconfig files named by `tsc` in package.json scripts that set
+ * `compilerOptions.noEmit: true`. Read as JSONC; a file that does not parse
+ * is ignored. `extends` is not followed.
+ */
+async function noEmitProjects(repoPath, sources) {
+    const wanted = new Set();
+    for (const { source, bodies } of sources) {
+        if (!bodies)
+            continue;
+        for (const body of Object.values(bodies)) {
+            for (const segment of body.split(/&&|\|\||[;|]/)) {
+                const words = segment.trim().split(/\s+/);
+                const at = words.findIndex((w) => ['tsc', 'vue-tsc'].includes(w.split('/').pop() ?? w));
+                if (at < 0)
+                    continue;
+                const rel = resolveProject(source, tscProject(words.slice(at + 1)));
+                if (rel)
+                    wanted.add(rel);
+            }
+        }
+    }
+    const noEmit = new Set();
+    for (const rel of [...wanted].slice(0, MAX_TSCONFIGS_READ)) {
+        const config = parseJsonc(await readRoot(repoPath, rel));
+        if (config?.compilerOptions?.noEmit === true)
+            noEmit.add(rel);
+    }
+    return noEmit;
+}
+/** Bounds the tsconfig files read for one audit. */
+const MAX_TSCONFIGS_READ = 20;
+function matchesAlias(lower, aliases, prefixed) {
+    return aliases.some((alias) => lower === alias ||
+        (prefixed &&
             (lower.startsWith(`${alias}-`) ||
                 lower.startsWith(`${alias}_`) ||
                 lower.startsWith(`${alias}:`))));
 }
 /** First source and command name that fills `role`, if any. */
-function findRoleCommand(sources, role) {
-    for (const { source, names } of sources) {
-        const name = names.find((n) => commandFillsRole(source, n, role));
+function findRoleCommand(sources, role, noEmitConfigs) {
+    for (const { source, names, bodies } of sources) {
+        const name = names.find((n) => commandFillsRole(source, n, role, bodies?.[n], noEmitConfigs));
         if (name !== undefined)
             return { source, name };
     }
@@ -37675,9 +38313,10 @@ async function checkWorkflow(repoPath, detected) {
             : `No task runner commands found (${TASK_RUNNER_LIST})`;
         return result(0, [{ status: 'fail', message }]);
     }
+    const noEmitConfigs = await noEmitProjects(repoPath, sources);
     const found = new Map();
     for (const role of ALL_SCRIPTS) {
-        const hit = findRoleCommand(sources, role);
+        const hit = findRoleCommand(sources, role, noEmitConfigs);
         if (hit)
             found.set(role, hit);
     }
@@ -37788,7 +38427,7 @@ async function checkTesting(repoPath, detected) {
         findings.push({
             status: 'pass',
             message: `Test files found (${testFiles.length}): ${languages.join(', ')}`,
-            files: testFiles.slice(0, 10).map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)),
+            files: testFiles.slice(0, 10).map((f) => relativeToRepo(repoPath, f)),
         });
     }
     else {
@@ -37801,7 +38440,7 @@ async function checkTesting(repoPath, detected) {
             ? {
                 satisfied: true,
                 passMessage: 'Test runner config found',
-                files: configs.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)),
+                files: configs.map((f) => relativeToRepo(repoPath, f)),
             }
             : { satisfied: false, missingMessage: NODE_RUNNER_MISSING };
     };
@@ -37867,7 +38506,7 @@ async function checkTesting(repoPath, detected) {
         findings.push({
             status: 'pass',
             message: 'CI workflow present',
-            files: ciWorkflows.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: ciWorkflows.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     else {
@@ -38141,7 +38780,7 @@ async function checkSafety(repoPath) {
     for (const file of docCandidates.slice(0, 30)) {
         if (await fileMentionsSafety(file)) {
             keywordHits++;
-            keywordFiles.push(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, file));
+            keywordFiles.push(relativeToRepo(repoPath, file));
         }
     }
     if (keywordHits > 0) {
@@ -38201,6 +38840,8 @@ async function checkSafety(repoPath) {
 
 
 
+
+
 const navigability_MAX_SCORE = 10;
 const PRIMARY_NAV_DOCS = [
     { rel: 'docs/ROUTES.md', points: 2 },
@@ -38215,7 +38856,11 @@ const SECONDARY_NAV_DOCS = [
 const PRIMARY_NAV_GLOBS = [
     { pattern: 'docs/**/ROUTES.md', label: 'routes doc', points: 2 },
     { pattern: 'docs/**/*API*.md', label: 'API structure doc', points: 2 },
-    { pattern: 'docs/**/*STRUCTURE*.md', label: 'structure doc', points: 1 },
+    {
+        pattern: 'docs/**/*{STRUCTURE,project-structure,project-layout,PROJECT_LAYOUT}*.md',
+        label: 'structure doc',
+        points: 1,
+    },
 ];
 const CLI_MODULE_DIRS = [
     'src/audit',
@@ -38224,9 +38869,13 @@ const CLI_MODULE_DIRS = [
     'src/config',
     'src/fs',
 ];
-async function checkNavigability(repoPath) {
+/** Points for a recognised source layout, and for a second distinct one. */
+const LAYOUT_POINTS = 3;
+const EXTRA_LAYOUT_POINTS = 1;
+async function checkNavigability(repoPath, detected) {
     const findings = [];
     let score = 0;
+    const ecosystems = detected ?? (await detectEcosystems(repoPath));
     const scoredDocGlobs = new Set();
     for (const { rel, points } of PRIMARY_NAV_DOCS) {
         if (await fileExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel))) {
@@ -38253,10 +38902,10 @@ async function checkNavigability(repoPath) {
     // Monorepo-aware: look for nav docs nested inside docs subdirectories
     for (const { pattern, label, points } of PRIMARY_NAV_GLOBS) {
         const matches = await findFiles(repoPath, pattern);
-        const newMatches = matches.filter((f) => !scoredDocGlobs.has(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)));
+        const newMatches = matches.filter((f) => !scoredDocGlobs.has(relativeToRepo(repoPath, f)));
         if (newMatches.length > 0) {
             score += points;
-            const rels = newMatches.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f));
+            const rels = newMatches.map((f) => relativeToRepo(repoPath, f));
             rels.forEach((r) => scoredDocGlobs.add(r));
             findings.push({
                 status: 'pass',
@@ -38275,7 +38924,7 @@ async function checkNavigability(repoPath) {
         findings.push({
             status: 'pass',
             message: 'OpenAPI spec found',
-            files: openApi.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: openApi.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     const routeConstants = await findFiles(repoPath, [
@@ -38289,7 +38938,7 @@ async function checkNavigability(repoPath) {
         findings.push({
             status: 'pass',
             message: 'Typed route constants or route modules found',
-            files: routeConstants.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: routeConstants.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     const featureDirs = [
@@ -38304,8 +38953,8 @@ async function checkNavigability(repoPath) {
             foundFeatureDir = true;
             findings.push({
                 status: 'pass',
-                message: `Feature/module directory: ${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, dir)}`,
-                files: [__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, dir)],
+                message: `Feature/module directory: ${relativeToRepo(repoPath, dir)}`,
+                files: [relativeToRepo(repoPath, dir)],
             });
             break;
         }
@@ -38316,10 +38965,10 @@ async function checkNavigability(repoPath) {
         const appFeatureDirMatches = await findFiles(repoPath, 'apps/*/features/**/*');
         if (appFeatureDirMatches.length > 0) {
             score += 2;
-            const exampleRel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.dirname(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, appFeatureDirMatches[0]))
-                .split(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep)
+            const exampleRel = relativeToRepo(repoPath, appFeatureDirMatches[0])
+                .split('/')
                 .slice(0, 3)
-                .join(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep);
+                .join('/');
             findings.push({
                 status: 'pass',
                 message: `Feature/module directory (monorepo): ${exampleRel}`,
@@ -38348,6 +38997,17 @@ async function checkNavigability(repoPath) {
             message: 'Full CLI module layout detected',
             files: cliModulesFound,
         });
+    }
+    const layouts = await detectModuleLayouts(repoPath, projectRoots(ecosystems));
+    if (layouts.length > 0) {
+        score += LAYOUT_POINTS + (layouts.length > 1 ? EXTRA_LAYOUT_POINTS : 0);
+        for (const layout of layouts) {
+            findings.push({
+                status: 'pass',
+                message: `Module layout: ${layout.label}`,
+                files: layout.files.slice(0, 5),
+            });
+        }
     }
     score = Math.min(navigability_MAX_SCORE, score);
     if (score === 0) {
@@ -38399,8 +39059,8 @@ async function checkPromptAssets(repoPath) {
             score += 2;
             findings.push({
                 status: 'pass',
-                message: `Prompt directory: ${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, dir)}`,
-                files: [__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, dir)],
+                message: `Prompt directory: ${relativeToRepo(repoPath, dir)}`,
+                files: [relativeToRepo(repoPath, dir)],
             });
         }
     }
@@ -38414,15 +39074,15 @@ async function checkPromptAssets(repoPath) {
         findings.push({
             status: 'pass',
             message: `Prompt/template files found (${promptFiles.length})`,
-            files: promptFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 10),
+            files: promptFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 10),
         });
     }
     const docsPromptFiles = promptFiles.filter((f) => {
-        const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f);
-        return (rel.startsWith(`docs${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep}prompts${__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.sep}`) && rel.endsWith('.md'));
+        const rel = relativeToRepo(repoPath, f);
+        return rel.startsWith('docs/prompts/') && rel.endsWith('.md');
     });
     for (const file of docsPromptFiles) {
-        const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, file);
+        const rel = relativeToRepo(repoPath, file);
         if (await fileHasPlaceholderContent(file)) {
             findings.push({
                 status: 'warn',
@@ -38440,7 +39100,7 @@ async function checkPromptAssets(repoPath) {
         findings.push({
             status: 'pass',
             message: 'Reusable task prompts (QA/refactor/bugfix/feature) detected',
-            files: categorized.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 8),
+            files: categorized.map((f) => relativeToRepo(repoPath, f)).slice(0, 8),
         });
     }
     else if (promptFiles.length > 0) {
@@ -38567,7 +39227,7 @@ async function checkCodeStyle(repoPath, detected) {
         findings.push({
             status: 'pass',
             message: 'Biome config found (lint + format)',
-            files: biomeFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 3),
+            files: biomeFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 3),
         });
     }
     score = Math.min(codeStyle_MAX_SCORE, score);
@@ -38798,6 +39458,8 @@ function pushResults(findings, results, kind) {
 
 
 
+
+
 const documentation_MAX_SCORE = 10;
 const README_QUALITY_KEYWORDS = [
     'install',
@@ -38809,11 +39471,18 @@ const README_QUALITY_KEYWORDS = [
     'license',
     'overview',
 ];
-async function checkDocumentation(repoPath) {
+/** A docs/ tree with at least this many pages counts as documentation. */
+const MIN_DOCS_PAGES = 3;
+const DOCS_DIR_POINTS = 2;
+async function checkDocumentation(repoPath, detected) {
     const findings = [];
     let score = 0;
+    const ecosystems = detected ?? (await detectEcosystems(repoPath));
+    const roots = projectRoots(ecosystems);
     // README quality
-    const readmeContent = await readRoot(repoPath, 'README.md');
+    const readme = await findReadme(repoPath, ecosystems);
+    const readmeRel = readme?.rel ?? 'README.md';
+    const readmeContent = readme ? await readRoot(repoPath, readme.rel) : null;
     if (readmeContent) {
         const lower = readmeContent.toLowerCase();
         const keywordsFound = README_QUALITY_KEYWORDS.filter((kw) => lower.includes(kw));
@@ -38822,68 +39491,51 @@ async function checkDocumentation(repoPath) {
             score += 4;
             findings.push({
                 status: 'pass',
-                message: `README.md is well-structured (${lineCount} lines, ${keywordsFound.length} quality sections)`,
-                files: ['README.md'],
+                message: `${readmeRel} is well-structured (${lineCount} lines, ${keywordsFound.length} quality sections)`,
+                files: [readmeRel],
             });
         }
         else if (keywordsFound.length >= 2 || lineCount >= 15) {
             score += 2;
             findings.push({
                 status: 'warn',
-                message: `README.md exists but could be more complete (${lineCount} lines, ${keywordsFound.length}/${README_QUALITY_KEYWORDS.length} quality sections)`,
-                files: ['README.md'],
+                message: `${readmeRel} exists but could be more complete (${lineCount} lines, ${keywordsFound.length}/${README_QUALITY_KEYWORDS.length} quality sections)`,
+                files: [readmeRel],
             });
         }
         else {
             score += 1;
             findings.push({
                 status: 'warn',
-                message: 'README.md is minimal — add setup, usage, and development sections',
-                files: ['README.md'],
+                message: `${readmeRel} is minimal — add setup, usage, and development sections`,
+                files: [readmeRel],
             });
         }
     }
     else {
         findings.push({ status: 'fail', message: 'README.md not found' });
     }
-    // CHANGELOG
-    const changelogPaths = [
-        'CHANGELOG.md',
-        'CHANGELOG',
-        'HISTORY.md',
-        'docs/CHANGELOG.md',
-    ];
-    let foundChangelog = null;
-    for (const rel of changelogPaths) {
-        if (await fileExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel))) {
-            foundChangelog = rel;
-            break;
-        }
-    }
-    if (foundChangelog) {
+    // CHANGELOG or release notes
+    const changelogs = await findChangelogs(repoPath);
+    if (changelogs.length > 0) {
         score += 3;
         findings.push({
             status: 'pass',
-            message: `CHANGELOG found: ${foundChangelog}`,
-            files: [foundChangelog],
+            message: `CHANGELOG found: ${changelogs[0]}`,
+            files: changelogs.slice(0, 5),
         });
     }
     else {
         findings.push({ status: 'warn', message: 'No CHANGELOG.md found' });
     }
     // CONTRIBUTING
-    const contributingPaths = [
+    // Matched in any case (`Contributing.md`), on every platform.
+    const foundContributing = await findFileIgnoringCase(repoPath, [
         'CONTRIBUTING.md',
+        'CONTRIBUTING.rst',
         'docs/CONTRIBUTING.md',
         '.github/CONTRIBUTING.md',
-    ];
-    let foundContributing = null;
-    for (const rel of contributingPaths) {
-        if (await fileExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, rel))) {
-            foundContributing = rel;
-            break;
-        }
-    }
+    ]);
     if (foundContributing) {
         score += 2;
         findings.push({
@@ -38907,6 +39559,18 @@ async function checkDocumentation(repoPath) {
             });
             break;
         }
+    }
+    // Pages under docs/ (or a project folder's docs/)
+    // Only pages with content count, so empty placeholder files earn nothing.
+    const { files: docsPages, truncated } = await withContent(repoPath, await findDocsFiles(repoPath, roots));
+    if (docsPages.length >= MIN_DOCS_PAGES) {
+        score += DOCS_DIR_POINTS;
+        const dirs = [...new Set(docsPages.map(docsFolderOf))];
+        findings.push({
+            status: 'pass',
+            message: `Documentation pages: ${docsPages.length}${truncated ? '+' : ''} in ${dirs.map((d) => `${d}/`).join(', ')}`,
+            files: dirs.slice(0, 5),
+        });
     }
     score = Math.min(documentation_MAX_SCORE, score);
     if (score === 0) {
@@ -39053,12 +39717,12 @@ async function checkGitHygiene(repoPath, detected) {
             findings.push({
                 status: 'pass',
                 message: 'Husky hooks directory found',
-                files: huskyFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 3),
+                files: huskyFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 3),
             });
         }
         else if (hookConfigs.length > 0) {
             score += 1;
-            const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, hookConfigs[0]);
+            const rel = relativeToRepo(repoPath, hookConfigs[0]);
             findings.push({
                 status: 'pass',
                 message: `Git hooks configured: ${rel}`,
@@ -39115,7 +39779,7 @@ async function checkGitHygiene(repoPath, detected) {
         const label = foundRelease ??
             (changesetDir
                 ? '.changeset/config.json'
-                : __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, semRelConfig[0]));
+                : relativeToRepo(repoPath, semRelConfig[0]));
         findings.push({
             status: 'pass',
             message: `Release automation config found: ${label}`,
@@ -39160,7 +39824,7 @@ async function checkContainerization(repoPath) {
         findings.push({
             status: 'pass',
             message: `Dockerfile found (${dockerfiles.length})`,
-            files: dockerfiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: dockerfiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     else {
@@ -39180,7 +39844,7 @@ async function checkContainerization(repoPath) {
         findings.push({
             status: 'pass',
             message: 'Docker Compose config found',
-            files: composeFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: composeFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     // .dockerignore, or BuildKit's `<Dockerfile>.dockerignore` beside every
@@ -39204,7 +39868,7 @@ async function checkContainerization(repoPath) {
         findings.push({
             status: 'pass',
             message: 'Per-Dockerfile .dockerignore found',
-            files: perDockerfile.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
+            files: perDockerfile.map((f) => relativeToRepo(repoPath, f)).slice(0, 5),
         });
     }
     else if (dockerfiles.length > 0) {
@@ -39303,7 +39967,7 @@ async function checkIdeConfig(repoPath) {
         findings.push({
             status: 'pass',
             message: 'VS Code workspace file found',
-            files: workspaceFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 3),
+            files: workspaceFiles.map((f) => relativeToRepo(repoPath, f)).slice(0, 3),
         });
     }
     score = Math.min(ideConfig_MAX_SCORE, score);
@@ -39323,9 +39987,26 @@ async function checkIdeConfig(repoPath) {
 }
 
 ;// ./vendor/agent-readiness-kit/src/audit/scoring.ts
+/** The headline score: the sum of category scores, capped at 100. */
 function sumCategoryScores(categories) {
-    const total = categories.reduce((sum, cat) => sum + cat.score, 0);
-    return Math.min(100, total);
+    return Math.min(100, sumCategoryPoints(categories).points);
+}
+/**
+ * Uncapped totals. Category maxima add up to more than 100, so the capped
+ * score cannot show gaps once the sum passes 100; these totals can.
+ */
+function sumCategoryPoints(categories) {
+    let points = 0;
+    let maxPoints = 0;
+    for (const cat of categories) {
+        points += cat.score;
+        maxPoints += cat.maxScore;
+    }
+    return { points, maxPoints };
+}
+/** Categories below their maximum, in report order. */
+function categoriesWithGaps(categories) {
+    return categories.filter((c) => c.score < c.maxScore);
 }
 function buildMissingAndRecommendations(categories, repoPath, ecosystems) {
     // Recommend package.json changes only where Node.js is (or may be) in use.
@@ -39418,10 +40099,13 @@ function buildMissingAndRecommendations(categories, repoPath, ecosystems) {
 }
 function finalizeAuditResult(repoPath, categories, ecosystems) {
     const score = sumCategoryScores(categories);
+    const { points, maxPoints } = sumCategoryPoints(categories);
     const { missing, recommendations } = buildMissingAndRecommendations(categories, repoPath, ecosystems);
     return {
         repoPath,
         score,
+        points,
+        maxPoints,
         ...(ecosystems ? { ecosystems: [...ecosystems] } : {}),
         categories,
         missing,
@@ -39560,6 +40244,7 @@ function codeSpan(value) {
 ;// ./vendor/agent-readiness-kit/src/report/markdownReport.ts
 
 
+
 function formatMarkdownReport(result) {
     const timestamp = new Date().toISOString();
     const lines = [];
@@ -39567,6 +40252,15 @@ function formatMarkdownReport(result) {
     lines.push('');
     lines.push(`**Repository:** ${codeSpan(result.repoPath)}`);
     lines.push(`**Score:** ${result.score} / 100`);
+    if (result.points !== undefined && result.maxPoints !== undefined) {
+        lines.push(`**Points:** ${result.points} / ${result.maxPoints} (the score is this total capped at 100)`);
+        const gaps = categoriesWithGaps(result.categories);
+        if (result.score === 100 && gaps.length > 0) {
+            lines.push(`**Below maximum:** ${gaps
+                .map((c) => `${escapeMarkdown(c.label)} ${c.score}/${c.maxScore}`)
+                .join(', ')}`);
+        }
+    }
     if (result.ecosystems) {
         lines.push(`**Ecosystems:** ${escapeMarkdown(describeEcosystems(result.ecosystems))}`);
     }
@@ -54199,15 +54893,198 @@ function isTestFile(view) {
             matchesAny(file.previousPath, TEST_PATHS)));
 }
 /**
+ * Lowercase words of a path fragment, split at punctuation and camelCase:
+ * `card-payments-term.ts` gives card, payments, term, ts; `useSubscription`
+ * gives use, subscription; `MFABackup` gives mfa, backup.
+ */
+function pathWords(text) {
+    return (text.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+/g) ?? []).map((w) => w.toLowerCase());
+}
+const IS_WORD_CHAR = /[A-Za-z0-9]/;
+// Look-back limits keep `precedingWords` constant-time per keyword, so a long
+// path with many keywords stays linear. Past a limit nothing is skipped.
+const MAX_LOOKBACK_WORD = 40;
+const MAX_LOOKBACK_SEPARATORS = 3;
+/**
+ * Up to `count` words right before `end`, nearest first, from the same path
+ * segment only: `acceptable-use-policy.md` gives use, acceptable. Returns
+ * fewer words at the start of a segment, and none when a run of letters or
+ * separators is longer than the look-back limits.
+ */
+function precedingWords(path, end, count) {
+    const words = [];
+    let i = end;
+    while (words.length < count) {
+        let separators = 0;
+        while (i > 0 && !IS_WORD_CHAR.test(path[i - 1])) {
+            if (path[i - 1] === "/" || path[i - 1] === "\\")
+                return words;
+            if (++separators > MAX_LOOKBACK_SEPARATORS)
+                return words;
+            i--;
+        }
+        if (i === 0)
+            return words;
+        const runEnd = i;
+        while (i > 0 && IS_WORD_CHAR.test(path[i - 1])) {
+            if (runEnd - i >= MAX_LOOKBACK_WORD)
+                return words;
+            i--;
+        }
+        const run = pathWords(path.slice(i, runEnd));
+        for (let w = run.length - 1; w >= 0 && words.length < count; w--) {
+            words.push(run[w]);
+        }
+    }
+    return words;
+}
+/**
+ * Words that, right before a keyword in the same path segment, show it means
+ * something else: a calendar or GraphQL subscription is not a paid one, meal
+ * plans are not pricing plans, and a privacy policy is legal copy, not an
+ * access policy. A word is listed only when, joined to the keyword, it never
+ * names the sensitive meaning; when in doubt it is left out, because a false
+ * positive is cheaper than a missed billing or security change.
+ */
+const UNRELATED_BEFORE_KEYWORD = {
+    subscription: new Set([
+        "calendar",
+        "feed",
+        "graphql",
+        "mailing",
+        "newsletter",
+        "notification",
+        "notifications",
+        "pubsub",
+        "push",
+        "realtime",
+        "rss",
+        "topic",
+        "websocket",
+    ]),
+    plans: new Set([
+        "day",
+        "diet",
+        "execution",
+        "exercise",
+        "lesson",
+        "meal",
+        "migration",
+        "nutrition",
+        "pension",
+        "query",
+        "registered",
+        "retirement",
+        "sprint",
+        "study",
+        "terraform",
+        "training",
+        "travel",
+        "trip",
+        "workout",
+    ]),
+    policy: new Set([
+        "cancellation",
+        "privacy",
+        "refund",
+        "return",
+        "returns",
+        "shipping",
+    ]),
+};
+/** True for a keyword that the word before it shows to be unrelated. */
+function isUnrelatedKeyword(path, index, text) {
+    const keyword = text.toLowerCase();
+    if (keyword === "checkout") {
+        // `actions/checkout` wrappers and the `post-checkout` hook. The CI and
+        // git-hooks rules report every such path on their own.
+        return matchesAny(path, CI_PATHS) || matchesAny(path, GIT_HOOK_PATHS);
+    }
+    const unrelated = UNRELATED_BEFORE_KEYWORD[keyword];
+    if (!unrelated)
+        return false;
+    const [word, before] = precedingWords(path, index, 2);
+    if (word === undefined)
+        return false;
+    if (unrelated.has(word))
+        return true;
+    // `acceptable-use-policy`: `use` alone is too common (`use-policy.ts`).
+    return keyword === "policy" && word === "use" && before === "acceptable";
+}
+/**
+ * Every place in `path` where one of `patterns` matches. With
+ * `skipUnrelated`, keywords that the word before them shows to be unrelated
+ * are left out.
+ */
+function keywordHits(path, patterns, skipUnrelated = true) {
+    const hits = [];
+    for (const pattern of patterns) {
+        const flags = pattern.flags.includes("g")
+            ? pattern.flags
+            : `${pattern.flags}g`;
+        for (const m of path.matchAll(new RegExp(pattern.source, flags))) {
+            if (!skipUnrelated || !isUnrelatedKeyword(path, m.index, m[0])) {
+                hits.push({ pattern, index: m.index, text: m[0] });
+            }
+        }
+    }
+    return hits;
+}
+// The only adjacent words joined before lookup. Pairs such as log+in and
+// open+id are left out: `appendLogInFile.ts` and `getOpenId.ts` are not auth.
+const JOINED_WORDS = new Set([
+    "2fa",
+    "oauth",
+    "passkey",
+    "passkeys",
+    "paypal",
+    "signin",
+    "signout",
+    "signup",
+    "webauthn",
+]);
+function keywordInPath(path, keywords) {
+    for (const segment of path.split("/")) {
+        const words = pathWords(segment);
+        for (let i = 0; i < words.length; i++) {
+            if (keywords.words.has(words[i]))
+                return words[i];
+            if (i + 1 < words.length) {
+                const joined = words[i] + words[i + 1];
+                if (JOINED_WORDS.has(joined) && keywords.words.has(joined)) {
+                    return joined;
+                }
+            }
+        }
+    }
+    return null;
+}
+/**
+ * True when any sensitive-area rule matches `path` without skipping. A
+ * keyword is only skipped as unrelated in a path that has no other
+ * sensitive-area signal, so `billing/privacy-policy.ts` keeps its security
+ * finding and `payments/calendar-subscription.ts` its pricing finding.
+ */
+function hasAreaSignal(path) {
+    return ([AUTH_PATHS, BILLING_PATHS, SECURITY_PATHS, PRICING_COPY_PATHS].some((patterns) => keywordHits(path, patterns).length > 0) ||
+        [AUTH_KEYWORDS, BILLING_KEYWORDS, SECURITY_KEYWORDS].some((keywords) => keywordInPath(path, keywords) !== null));
+}
+/**
  * Match for a sensitive area (auth, billing, security, pricing). Test files
  * for the area are still reported, one level lower: they exercise the area
  * rather than change it.
  */
-function sensitiveAreaMatch(file, patterns, area, reason) {
-    const matched = firstMatchingPattern(file.path, patterns);
-    if (!matched)
-        return null;
-    const explain = `Matched built-in path pattern ${matched.toString()}`;
+function sensitiveAreaMatch(file, patterns, area, reason, keywords) {
+    let hits = keywordHits(file.path, patterns);
+    const keyword = keywords ? keywordInPath(file.path, keywords) : null;
+    if (hits.length === 0 && keyword === null) {
+        hits = keywordHits(file.path, patterns, false);
+        if (hits.length === 0 || !hasAreaSignal(file.path))
+            return null;
+    }
+    const explain = hits.length > 0
+        ? `Matched built-in path pattern ${hits[0].pattern.toString()}`
+        : `Matched built-in keyword '${keyword}'`;
     if (isTestFile(file)) {
         return {
             reason: `Test file '${file.path}' is a test for ${area}`,
@@ -54249,6 +55126,96 @@ const SECURITY_PATHS = [
     /\bcsrf\b/i,
     /\bcors\b/i,
 ];
+// Whole words for each area, matched with `keywordInPath`. The patterns above
+// cover folder and file names such as `/auth/` and `stripe.ts`; these catch
+// the same areas named inside longer file names (`oauth-client.service.ts`,
+// `stripe_event_handler_job.rb`, `PermissionSeeder.php`).
+const AUTH_KEYWORDS = {
+    words: new Set([
+        "2fa",
+        "auth",
+        "authenticate",
+        "authentication",
+        "authenticator",
+        "authenticators",
+        "authn",
+        "credential",
+        "credentials",
+        "login",
+        "logins",
+        "logout",
+        "mfa",
+        "nextauth",
+        "oauth",
+        "oidc",
+        "openid",
+        "passkey",
+        "passkeys",
+        "passwd",
+        "password",
+        "passwords",
+        "saml",
+        "signin",
+        "signout",
+        "signup",
+        "sso",
+        "totp",
+        "webauthn",
+    ]),
+};
+const BILLING_KEYWORDS = {
+    words: new Set([
+        "billable",
+        "billing",
+        "billings",
+        "chargeback",
+        "chargebacks",
+        "coupon",
+        "coupons",
+        "invoice",
+        "invoices",
+        "invoicing",
+        "payout",
+        "payouts",
+        "refund",
+        "refunds",
+        // Payment providers. Exact words only: `StripedRow.tsx` is a table row.
+        "adyen",
+        "braintree",
+        "btcpay",
+        "btcpayserver",
+        "chargebee",
+        "lemonsqueezy",
+        "mollie",
+        "paypal",
+        "razorpay",
+        "recurly",
+        "stripe",
+        "stripepayment",
+    ]),
+};
+const SECURITY_KEYWORDS = {
+    words: new Set([
+        "acl",
+        "acls",
+        "authorization",
+        "authz",
+        "cors",
+        "csp",
+        "csrf",
+        "decrypt",
+        "decrypted",
+        "decryption",
+        "encrypt",
+        "encrypted",
+        "encryption",
+        "permission",
+        "permissions",
+        "rbac",
+        "security",
+        "xsrf",
+    ]),
+};
 const MIGRATION_PATHS = [
     /^supabase\/migrations\//,
     /^migrations\//,
@@ -54630,7 +55597,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "auth/session",
         match(file) {
-            return sensitiveAreaMatch(file, AUTH_PATHS, "authentication or session logic", `File '${file.path}' touches authentication or session logic`);
+            return sensitiveAreaMatch(file, AUTH_PATHS, "authentication or session logic", `File '${file.path}' touches authentication or session logic`, AUTH_KEYWORDS);
         },
     },
     {
@@ -54639,7 +55606,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "billing/payments",
         match(file) {
-            return sensitiveAreaMatch(file, BILLING_PATHS, "billing or payment logic", `File '${file.path}' touches billing or payment logic`);
+            return sensitiveAreaMatch(file, BILLING_PATHS, "billing or payment logic", `File '${file.path}' touches billing or payment logic`, BILLING_KEYWORDS);
         },
     },
     {
@@ -54648,7 +55615,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "security/access-control",
         match(file) {
-            return sensitiveAreaMatch(file, SECURITY_PATHS, "security or access-control logic", `File '${file.path}' touches security or access-control logic`);
+            return sensitiveAreaMatch(file, SECURITY_PATHS, "security or access-control logic", `File '${file.path}' touches security or access-control logic`, SECURITY_KEYWORDS);
         },
     },
     {
