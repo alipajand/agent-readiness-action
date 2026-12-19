@@ -41,7 +41,12 @@ help most), and the action version or commit SHA you ran.
 ## Design boundaries
 
 - **Nothing is fetched at run time.** The engines are compiled into `dist/index.js` from pinned
-  submodules.
+  submodules. Earlier versions ran `npx --yes agent-readiness-kit`, which fetched whatever package
+  owned that name on npm; that name belongs to an unrelated project.
+- **No repository configuration runs.** Every git process runs with `safe.bareRepository=explicit`
+  and no hooks, so a pull request that commits the files of a bare repository under `repo-path`
+  cannot get git to use it and run its config. This needs git 2.38 or later, which GitHub-hosted
+  runners have; on an older git, `baseline-ref` fails instead of running.
 - **A pull request cannot weaken its own review.** With `pr-risk`, agent-pr-reviewer-lite's config
   and CODEOWNERS are read from the pull request's base commit, never from its checkout, and the
   review only reads git objects: nothing from the repository is executed.
