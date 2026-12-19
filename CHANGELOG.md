@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-19
+
+### Changed
+
+- The bundled engines move to 1.1.1 (agent-readiness-kit `35a197b`, agent-context-doctor `1ca2991`, agent-pr-reviewer-lite `6835a0b`). They fix wrong findings found by running 1.1.0 on real repositories. **Scores, context findings, and pull request risk can change**, generally toward fewer false positives:
+  - Readiness: a `type-check` script counts as the typecheck command. BuildKit's `<Dockerfile>.dockerignore` counts as an ignore file and is no longer counted as a Dockerfile. Python formatter and linter config is read beside nested Python manifests.
+  - Context: prohibitions ("Do not leave TODO comments", "Do not add `package-lock.json`"), paths the text says were removed, `mdc:` links, `bun.lock`, and Cursor manual rules no longer produce false issues. A "YOLO mode" mention is high only when tied to permission prompts, otherwise medium.
+  - Pull request risk: auth, billing, security, and pricing findings on test files are one level lower, conditional test skips are medium, and the route and generated-file messages no longer overclaim. A file renamed out of the test suite, or a skip whose condition is not visible, keeps full severity.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added

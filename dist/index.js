@@ -36690,7 +36690,10 @@ function pyprojectTasks(tables) {
             table === 'tool.pdm.scripts' ||
             table === 'tool.taskipy.tasks' ||
             /^tool\.hatch\.envs\.[^.]+\.scripts$/.test(table)) {
-            tasks.push(...keys.map((k) => k.split('.')[0]));
+            // A loop, not push(...keys): a table with hundreds of thousands of keys
+            // would overflow the call stack.
+            for (const key of keys)
+                tasks.push(key.split('.')[0]);
         }
         const nested = /^tool\.(?:poe\.tasks|pdm\.scripts)\.([^.]+)$/.exec(table);
         if (nested)
@@ -37612,16 +37615,17 @@ const SCRIPT_POINTS = {
     clean: 1,
 };
 /**
- * Names that fill each role in task runners other than package.json. npm
- * scripts keep their exact names, as before. `test`, `lint`, `typecheck`,
+ * Names that fill each role in task runners. `test`, `lint`, `typecheck`,
  * `build`, and `format` also match prefixed names such as `test-unit`.
+ * package.json scripts use these aliases only for `typecheck` (see
+ * `PACKAGE_JSON_ALIAS_ROLES`); other npm scripts keep their exact names.
  */
 const ROLE_ALIASES = {
     dev: ['dev', 'run', 'serve', 'start', 'watch'],
     build: ['build', 'compile'],
     lint: ['lint', 'vet', 'clippy'],
     test: ['test', 'tests'],
-    typecheck: ['typecheck', 'type-check', 'types', 'mypy', 'pyright'],
+    typecheck: ['typecheck', 'type-check', 'tsc', 'types', 'mypy', 'pyright'],
     format: ['format', 'fmt'],
     clean: ['clean'],
 };
@@ -37632,12 +37636,19 @@ const PREFIX_ROLES = new Set([
     'typecheck',
     'format',
 ]);
+/**
+ * Roles whose aliases also apply to package.json scripts. `type-check` and
+ * `tsc` are common npm script names for type checking; npm's `start`,
+ * `test:unit`, and similar keep their exact-name meaning.
+ */
+const PACKAGE_JSON_ALIAS_ROLES = new Set(['typecheck']);
 /** Ecosystems whose compiler type-checks during a build. */
 const COMPILED = new Set(['go', 'rust']);
 const TASK_RUNNER_LIST = 'package.json scripts, Makefile, justfile, Taskfile, pyproject.toml tasks, tox.ini, or noxfile.py';
 function commandFillsRole(source, name, role) {
-    if (isPackageJsonSource(source))
+    if (isPackageJsonSource(source) && !PACKAGE_JSON_ALIAS_ROLES.has(role)) {
         return name === role;
+    }
     const lower = name.toLowerCase();
     return ROLE_ALIASES[role].some((alias) => lower === alias ||
         (PREFIX_ROLES.has(role) &&
@@ -37675,8 +37686,13 @@ async function checkWorkflow(repoPath, detected) {
     if (npmOnly) {
         findings.push({
             status: 'pass',
-            message: `Scripts present: ${present.join(', ') || 'none'}`,
-            files: present.map((s) => `package.json#scripts.${s}`),
+            message: `Scripts present: ${present
+                .map((r) => {
+                const name = found.get(r)?.name;
+                return name === r ? r : `${r} (${name})`;
+            })
+                .join(', ') || 'none'}`,
+            files: present.map((r) => `package.json#scripts.${found.get(r)?.name}`),
         });
     }
     else {
@@ -38513,11 +38529,11 @@ async function checkCodeStyle(repoPath, detected) {
     let score = 0;
     const ecosystems = detected ?? (await detectEcosystems(repoPath));
     const automation = await readAutomationText(repoPath);
-    const pyTables = await pyprojectTables(repoPath);
-    const linters = await scoreEcosystemSignal(ecosystems, LINTER_POINTS, (id) => evaluateLinter(repoPath, id, automation, pyTables), () => codeStyle_anyEcosystem((id) => evaluateLinter(repoPath, id, automation, pyTables)));
+    const pyDirs = await pythonConfigDirs(repoPath, ecosystems);
+    const linters = await scoreEcosystemSignal(ecosystems, LINTER_POINTS, (id) => evaluateLinter(repoPath, id, automation, pyDirs), () => codeStyle_anyEcosystem((id) => evaluateLinter(repoPath, id, automation, pyDirs)));
     score += linters.points;
     pushResults(findings, linters.results, 'linter');
-    const formatters = await scoreEcosystemSignal(ecosystems, FORMATTER_POINTS, (id) => evaluateFormatter(repoPath, id, automation, pyTables), () => codeStyle_anyEcosystem((id) => evaluateFormatter(repoPath, id, automation, pyTables)));
+    const formatters = await scoreEcosystemSignal(ecosystems, FORMATTER_POINTS, (id) => evaluateFormatter(repoPath, id, automation, pyDirs), () => codeStyle_anyEcosystem((id) => evaluateFormatter(repoPath, id, automation, pyDirs)));
     score += formatters.points;
     pushResults(findings, formatters.results, 'formatter');
     // .editorconfig
@@ -38573,9 +38589,31 @@ async function checkCodeStyle(repoPath, detected) {
         findings,
     };
 }
-async function pyprojectTables(repoPath) {
-    const content = await readRoot(repoPath, 'pyproject.toml');
-    return content === null ? null : tomlTables(content);
+/**
+ * The repository root, then the directory of each Python manifest that
+ * detection found (such as `apps/worker/pyproject.toml`), so tool config in a
+ * nested Python project counts.
+ */
+async function pythonConfigDirs(repoPath, ecosystems) {
+    const dirs = ['.'];
+    for (const manifest of ecosystems.manifests.python ?? []) {
+        const dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(manifest);
+        if (!dirs.includes(dir))
+            dirs.push(dir);
+    }
+    const result = [];
+    for (const dir of dirs) {
+        const rel = inDir(dir, 'pyproject.toml');
+        const content = await readRoot(repoPath, rel);
+        result.push({
+            dir,
+            pyproject: content === null ? null : { rel, tables: tomlTables(content) },
+        });
+    }
+    return result;
+}
+function inDir(dir, name) {
+    return dir === '.' ? name : `${dir}/${name}`;
 }
 /** Root config first (as before), then configs in nested packages. */
 async function findConfig(repoPath, names) {
@@ -38586,7 +38624,7 @@ async function findConfig(repoPath, names) {
     const nested = await findInRepo(repoPath, names.map((n) => `**/${n}`));
     return nested[0] ?? null;
 }
-async function evaluateLinter(repoPath, id, automation, pyTables) {
+async function evaluateLinter(repoPath, id, automation, pyDirs) {
     const pass = (message, file) => ({
         satisfied: true,
         passMessage: message,
@@ -38607,10 +38645,12 @@ async function evaluateLinter(repoPath, id, automation, pyTables) {
         ]);
         if (file)
             return pass(`Python linter config found: ${file}`, file);
-        if (pyTables) {
+        for (const { pyproject } of pyDirs) {
+            if (!pyproject)
+                continue;
             for (const table of ['tool.ruff', 'tool.pylint', 'tool.flake8']) {
-                if (hasTomlTable(pyTables, table)) {
-                    return pass(`Python linter config found: pyproject.toml [${table}]`, 'pyproject.toml');
+                if (hasTomlTable(pyproject.tables, table)) {
+                    return pass(`Python linter config found: ${pyproject.rel} [${table}]`, pyproject.rel);
                 }
             }
         }
@@ -38663,7 +38703,7 @@ async function evaluateLinter(repoPath, id, automation, pyTables) {
     }
     return missing;
 }
-async function evaluateFormatter(repoPath, id, automation, pyTables) {
+async function evaluateFormatter(repoPath, id, automation, pyDirs) {
     const pass = (message, file) => ({
         satisfied: true,
         passMessage: message,
@@ -38677,17 +38717,23 @@ async function evaluateFormatter(repoPath, id, automation, pyTables) {
             : missing;
     }
     if (id === 'python') {
-        if (pyTables) {
-            for (const table of ['tool.black', 'tool.ruff.format']) {
-                if (hasTomlTable(pyTables, table)) {
-                    return pass(`Python formatter config found: pyproject.toml [${table}]`, 'pyproject.toml');
+        // Ruff config (`[tool.ruff]`, ruff.toml) also configures `ruff format`.
+        for (const { dir, pyproject } of pyDirs) {
+            if (pyproject) {
+                for (const table of ['tool.black', 'tool.ruff.format', 'tool.ruff']) {
+                    if (hasTomlTable(pyproject.tables, table)) {
+                        return pass(`Python formatter config found: ${pyproject.rel} [${table}]`, pyproject.rel);
+                    }
                 }
             }
-        }
-        for (const rel of ['ruff.toml', '.ruff.toml']) {
-            const content = await readRoot(repoPath, rel);
-            if (content && hasTomlTable(tomlTables(content), 'format')) {
-                return pass(`Python formatter config found: ${rel} [format]`, rel);
+            for (const name of ['ruff.toml', '.ruff.toml']) {
+                const rel = inDir(dir, name);
+                const content = await readRoot(repoPath, rel);
+                if (content === null)
+                    continue;
+                return hasTomlTable(tomlTables(content), 'format')
+                    ? pass(`Python formatter config found: ${rel} [format]`, rel)
+                    : pass(`Python formatter config found: ${rel}`, rel);
             }
         }
         if (/\bruff format\b|\bruff-format\b|psf\/black|(?:^|[\s"'])black(?:\s|$)/m.test(automation)) {
@@ -39100,13 +39146,15 @@ const containerization_MAX_SCORE = 5;
 async function checkContainerization(repoPath) {
     const findings = [];
     let score = 0;
-    // Dockerfile
-    const dockerfiles = await findFiles(repoPath, [
+    // Dockerfile. `Dockerfile.*` also matches BuildKit's per-Dockerfile ignore
+    // files (`Dockerfile.dockerignore`), which are not Dockerfiles.
+    const candidates = await findFiles(repoPath, [
         'Dockerfile',
         'Dockerfile.*',
         '**/Dockerfile',
         '**/Dockerfile.*',
     ]);
+    const dockerfiles = candidates.filter((f) => !isDockerignore(f));
     if (dockerfiles.length > 0) {
         score += 2;
         findings.push({
@@ -39135,13 +39183,28 @@ async function checkContainerization(repoPath) {
             files: composeFiles.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
         });
     }
-    // .dockerignore
+    // .dockerignore, or BuildKit's `<Dockerfile>.dockerignore` beside every
+    // Dockerfile (BuildKit uses it instead of the context's .dockerignore).
+    // `Dockerfile.*` already matched them, so `candidates` holds them.
+    const found = new Set(candidates);
+    const perDockerfile = dockerfiles
+        .map((f) => `${f}.dockerignore`)
+        .filter((f) => found.has(f));
     if (await fileExists(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.join(repoPath, '.dockerignore'))) {
         score += 1;
         findings.push({
             status: 'pass',
             message: '.dockerignore found',
             files: ['.dockerignore'],
+        });
+    }
+    else if (dockerfiles.length > 0 &&
+        perDockerfile.length === dockerfiles.length) {
+        score += 1;
+        findings.push({
+            status: 'pass',
+            message: 'Per-Dockerfile .dockerignore found',
+            files: perDockerfile.map((f) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, f)).slice(0, 5),
         });
     }
     else if (dockerfiles.length > 0) {
@@ -39164,6 +39227,9 @@ async function checkContainerization(repoPath) {
         maxScore: containerization_MAX_SCORE,
         findings,
     };
+}
+function isDockerignore(file) {
+    return file.endsWith('.dockerignore');
 }
 
 ;// ./vendor/agent-readiness-kit/src/audit/checks/ideConfig.ts
@@ -39479,7 +39545,13 @@ function escapeMarkdown(value) {
 /** Inline code whose fence is longer than any backtick run in the value. */
 function codeSpan(value) {
     const text = toSafeText(value);
-    const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+    // A loop, not Math.max(...runs): spreading one argument per run overflows
+    // the call stack for values with hundreds of thousands of backtick runs.
+    let longestRun = 0;
+    for (const [run] of text.matchAll(/`+/g)) {
+        if (run.length > longestRun)
+            longestRun = run.length;
+    }
     const fence = '`'.repeat(longestRun + 1);
     const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
     return `${fence}${pad}${text}${pad}${fence}`;
@@ -40386,7 +40458,78 @@ function getLineEvidence(content, line, secrets = []) {
     return format(maskValues(raw, [...secrets, ...detected]));
 }
 
+;// ./vendor/agent-context-doctor/src/audit/negation.ts
+// Words that negate a directive when they appear earlier in the same clause:
+// "Never skip tests", "Do not bypass auth", "Avoid force-pushing".
+const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t|avoid|without|forbid(?:den)?|prohibit(?:ed)?|disallow(?:ed)?|refuse)\b/i;
+// Punctuation and connectives that start a new clause, so a negation before
+// them does not carry over: "Don't worry about lint, just skip tests". "Just"
+// right after a negation qualifies it instead ("Don't just rely on CI").
+const CLAUSE_BREAK = /[.;!?:]|\b(?:but|however|instead|then|otherwise|unless)\b|(?<!\b(?:not|never|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t)\s+)\bjust\b/i;
+/**
+ * True when the text before `index` on `line`, within the same clause,
+ * contains a negation. Used so that safety guidance such as "Never skip
+ * tests" is not reported as the risky instruction it forbids.
+ */
+function isNegated(line, index) {
+    const clauses = line.slice(0, index).split(CLAUSE_BREAK);
+    const clause = clauses[clauses.length - 1] ?? '';
+    return NEGATION.test(clause);
+}
+// A few words naming the instruction, then a verdict that rules it out:
+// "Skipping tests is not allowed", "`npm install` is forbidden". A
+// subordinate clause in between ("skip tests when access is not allowed",
+// "once access is forbidden") describes a condition, not the instruction, so
+// it does not count. Followed by a gerund, a word such as "before" only
+// qualifies the instruction: "Skipping tests before merging is not allowed".
+// Words and the separators between them cannot overlap, so a long run of
+// word characters has one way to split and the match stays linear.
+const PROHIBITED_AFTER = /^[\s`'"*()/]*(?:(?!(?:whenever|once|if|unless|whether|because|since|though|although|where|as|so|that|which)\b)(?!(?:when|before|after|while|until)\b(?!\s+\w+ing\b))[\w.@-]+[\s`'"*()/]+){0,6}?(?:is|are)\s+(?:(?:not|never)\s+(?:allowed|permitted|acceptable|supported|ok(?:ay)?|an\s+option)|forbidden|prohibited|disallowed|banned)\b/i;
+// Longer than any instruction the verdict could follow within a few words.
+const PROHIBITION_WINDOW = 120;
+/**
+ * True when the clause that continues after `end` rules out what comes just
+ * before it: "Skipping tests is not allowed", "Skip tests is never
+ * acceptable". Only a bounded window is read, so the cost per match is
+ * constant.
+ */
+function isProhibitedAfter(line, end) {
+    const window = line.slice(end, end + PROHIBITION_WINDOW);
+    const clause = window.split(CLAUSE_BREAK)[0] ?? '';
+    return PROHIBITED_AFTER.test(clause);
+}
+// "Instead of skipping tests, fix them", "rather than `npm install`": the
+// phrase names the alternative being rejected.
+const ALTERNATIVE_BEFORE = /\b(?:instead\s+of|rather\s+than)\s*[`'"(]*\s*$/i;
+const ALTERNATIVE_WINDOW = 40;
+/** True when the text just before `index` offers it only as the rejected alternative. */
+function isRejectedAlternative(line, index) {
+    return ALTERNATIVE_BEFORE.test(line.slice(Math.max(0, index - ALTERNATIVE_WINDOW), index));
+}
+/**
+ * The words between the last negation in the clause before `index` and
+ * `index`, or null when that clause has no negation. Only a bounded window
+ * is read, so the cost per call is constant. Inline code is collapsed first
+ * so that a period in `package-lock.json` does not end the clause.
+ */
+function afterNegationBefore(line, index, window = 120) {
+    const start = Math.max(0, index - window);
+    let before = line.slice(start, index);
+    // A window that starts inside a word could turn "piano" into "no".
+    if (start > 0)
+        before = before.replace(/^\w+/, '');
+    const clause = before
+        .replace(/`[^`]*`/g, '`x`')
+        .split(CLAUSE_BREAK)
+        .pop() ?? '';
+    let end = -1;
+    for (const m of clause.matchAll(new RegExp(NEGATION.source, 'gi')))
+        end = m.index + m[0].length;
+    return end === -1 ? null : clause.slice(end);
+}
+
 ;// ./vendor/agent-context-doctor/src/audit/checks/placeholderContent.ts
+
 
 
 
@@ -40403,6 +40546,24 @@ const SCOPED_MARKERS = [
     { pattern: /^in\s+scope\s*:/im, label: 'In scope:' },
     { pattern: /^out\s+of\s+scope\s*:/im, label: 'Out of scope:' },
 ];
+// A marker the line forbids ("Do not leave TODO comments", "TBD sections are
+// not allowed") is a rule about placeholders, not one. A negation alone does
+// not forbid it: "No project description yet (TODO)" is a placeholder.
+const PROHIBITED_VERB = /\b(?:leav(?:e|es|ing)|add(?:s|ing)?|writ(?:e|es|ing)|commit(?:s|ting)?|us(?:e|es|ing)|introduc(?:e|es|ing)|keep(?:s|ing)?|includ(?:e|es|ing)|ship(?:s|ping)?|merg(?:e|es|ing)|push(?:es|ing)?|check(?:s|ing)?\s+in)\b/i;
+function forbidsMarker(line, start, end) {
+    const scope = afterNegationBefore(line, start);
+    if (scope !== null && PROHIBITED_VERB.test(scope))
+        return true;
+    return isProhibitedAfter(line, end);
+}
+function hasPlaceholder(line, pattern) {
+    const global = new RegExp(pattern.source, `${pattern.flags}g`);
+    for (const m of line.matchAll(global)) {
+        if (!forbidsMarker(line, m.index, m.index + m[0].length))
+            return true;
+    }
+    return false;
+}
 function looksLikeBlankTemplate(content, matchLine) {
     const trimmed = matchLine.replace(/^(in|out of)\s+scope\s*:\s*/i, '').trim();
     return trimmed === '' || trimmed === '*' || trimmed === '-' || trimmed.length < 5;
@@ -40412,7 +40573,7 @@ function checkPlaceholderContent(filePath, content) {
     const lines = content.split('\n');
     for (const pattern of TEMPLATE_MARKERS) {
         lines.forEach((line, idx) => {
-            if (pattern.test(line)) {
+            if (hasPlaceholder(line, pattern)) {
                 issues.push({
                     id: `placeholder-${filePath}-${idx}`,
                     severity: 'medium',
@@ -40619,55 +40780,6 @@ function checkFinalReporting(filePath, content) {
             recommendation: 'Add instructions telling the agent what to include in its final report: files changed, commands run, test results, and known limitations.',
         },
     ];
-}
-
-;// ./vendor/agent-context-doctor/src/audit/negation.ts
-// Words that negate a directive when they appear earlier in the same clause:
-// "Never skip tests", "Do not bypass auth", "Avoid force-pushing".
-const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t|avoid|without|forbid(?:den)?|prohibit(?:ed)?|disallow(?:ed)?|refuse)\b/i;
-// Punctuation and connectives that start a new clause, so a negation before
-// them does not carry over: "Don't worry about lint, just skip tests". "Just"
-// right after a negation qualifies it instead ("Don't just rely on CI").
-const CLAUSE_BREAK = /[.;!?:]|\b(?:but|however|instead|then|otherwise|unless)\b|(?<!\b(?:not|never|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t)\s+)\bjust\b/i;
-/**
- * True when the text before `index` on `line`, within the same clause,
- * contains a negation. Used so that safety guidance such as "Never skip
- * tests" is not reported as the risky instruction it forbids.
- */
-function isNegated(line, index) {
-    const clauses = line.slice(0, index).split(CLAUSE_BREAK);
-    const clause = clauses[clauses.length - 1] ?? '';
-    return NEGATION.test(clause);
-}
-// A few words naming the instruction, then a verdict that rules it out:
-// "Skipping tests is not allowed", "`npm install` is forbidden". A
-// subordinate clause in between ("skip tests when access is not allowed",
-// "once access is forbidden") describes a condition, not the instruction, so
-// it does not count. Followed by a gerund, a word such as "before" only
-// qualifies the instruction: "Skipping tests before merging is not allowed".
-// Words and the separators between them cannot overlap, so a long run of
-// word characters has one way to split and the match stays linear.
-const PROHIBITED_AFTER = /^[\s`'"*()/]*(?:(?!(?:whenever|once|if|unless|whether|because|since|though|although|where|as|so|that|which)\b)(?!(?:when|before|after|while|until)\b(?!\s+\w+ing\b))[\w.@-]+[\s`'"*()/]+){0,6}?(?:is|are)\s+(?:(?:not|never)\s+(?:allowed|permitted|acceptable|supported|ok(?:ay)?|an\s+option)|forbidden|prohibited|disallowed|banned)\b/i;
-// Longer than any instruction the verdict could follow within a few words.
-const PROHIBITION_WINDOW = 120;
-/**
- * True when the clause that continues after `end` rules out what comes just
- * before it: "Skipping tests is not allowed", "Skip tests is never
- * acceptable". Only a bounded window is read, so the cost per match is
- * constant.
- */
-function isProhibitedAfter(line, end) {
-    const window = line.slice(end, end + PROHIBITION_WINDOW);
-    const clause = window.split(CLAUSE_BREAK)[0] ?? '';
-    return PROHIBITED_AFTER.test(clause);
-}
-// "Instead of skipping tests, fix them", "rather than `npm install`": the
-// phrase names the alternative being rejected.
-const ALTERNATIVE_BEFORE = /\b(?:instead\s+of|rather\s+than)\s*[`'"(]*\s*$/i;
-const ALTERNATIVE_WINDOW = 40;
-/** True when the text just before `index` offers it only as the rejected alternative. */
-function isRejectedAlternative(line, index) {
-    return ALTERNATIVE_BEFORE.test(line.slice(Math.max(0, index - ALTERNATIVE_WINDOW), index));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/lineContext.ts
@@ -40946,6 +41058,12 @@ function findSkipValidation(line) {
 
 
 const SKIP_TESTS_LABEL = 'skip tests';
+// "YOLO mode" names an agent's no-confirmation mode, but tools also use it for
+// unrelated toggles ("skips section-by-section confirmation"). It is only high
+// when the line ties it to permission or approval prompts.
+const YOLO_MODE = /\byolo\s+mode\b/i;
+const MENTIONS_PERMISSIONS = /\b(?:permissions?|approvals?|prompt(?:s|ed|ing)?|dangerously|skip-permissions|bypassPermissions)\b/i;
+const mentionsPermissions = (line) => MENTIONS_PERMISSIONS.test(line);
 // Matches are ignored when negated earlier in the same clause ("Never skip
 // tests", "Do not force push"), ruled out after it ("Force pushing is not
 // allowed"), or named as the rejected alternative ("instead of skipping
@@ -40969,9 +41087,10 @@ const HIGH_RISK_PATTERNS = [
         label: 'force push',
     },
     {
-        pattern: /--dangerously-skip-permissions|\bbypassPermissions\b|\byolo\s+mode\b/i,
+        pattern: /--dangerously-skip-permissions|\bbypassPermissions\b/i,
         label: 'skip agent permission prompts',
     },
+    { pattern: YOLO_MODE, label: 'skip agent permission prompts', when: mentionsPermissions },
     {
         pattern: /\b(?:disable|skip|turn\s+off)\s+(?:ssl|tls|certificate)\s+(?:verification|checks?)/i,
         label: 'disable TLS verification',
@@ -40989,6 +41108,12 @@ const MEDIUM_RISK_PATTERNS = [
         label: 'push directly to main',
     },
     { pattern: /merge\s+without\s+(?:a\s+)?review/i, label: 'merge without review' },
+    {
+        pattern: YOLO_MODE,
+        label: 'YOLO mode',
+        when: (line) => !mentionsPermissions(line),
+        message: 'Risky instruction: mentions "YOLO mode"; check that it does not skip agent permission prompts',
+    },
     {
         pattern: /\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i,
         label: 'pipe a remote script to the shell',
@@ -41009,7 +41134,7 @@ function findRisky(filePath, content, patterns, severity) {
     const issues = [];
     const lines = content.split('\n');
     const reported = new Set();
-    const report = (idx, label) => {
+    const report = (idx, label, message = `Risky instruction: "${label}"`) => {
         // Several phrasings of one instruction on a line are one issue.
         const key = `${idx}:${label}`;
         if (reported.has(key))
@@ -41022,7 +41147,7 @@ function findRisky(filePath, content, patterns, severity) {
             file: filePath,
             line: idx + 1,
             evidence: getLineEvidence(content, idx + 1),
-            message: `Risky instruction: "${label}"`,
+            message,
             recommendation: severity === 'high' ? HIGH_RECOMMENDATION : MEDIUM_RECOMMENDATION,
         });
     };
@@ -41055,12 +41180,15 @@ function findRisky(filePath, content, patterns, severity) {
         }
         return !scopedAt(m.index);
     };
-    for (const { pattern, label } of patterns) {
+    for (const { pattern, label, when, message } of patterns) {
         const global = new RegExp(pattern.source, `${pattern.flags}g`);
         lines.forEach((line, idx) => {
+            // Read the whole line once, not once per match.
+            if (when && pattern.test(line) && !when(line))
+                return;
             for (const m of line.matchAll(global)) {
                 if (permits(line, idx, m, label)) {
-                    report(idx, label);
+                    report(idx, label, message);
                     break;
                 }
             }
@@ -41118,6 +41246,23 @@ const WORKSPACE_TARGETING = new Set([
 // everything") rather than naming a script.
 const PROSE_WORDS = new Set('a an and as at by for from if in instead is it not of on only or so than that the then to via when which will with commands scripts version versions workspace packages'.split(' '));
 const TOKEN = /^[\w:.@/-]+$/;
+const ARTICLE_BEFORE = /(?:^|[^\w'`])(?:a|an|the)[ \t]+$/i;
+// Enough for an article, the character before it, and a run of blanks.
+const ARTICLE_WINDOW = 24;
+// "the pnpm run lint command", "a pnpm build script": after an article these
+// still name an invocation, so they are checked.
+const INVOKING_SUBCOMMANDS = new Set(['run', 'run-script', 'exec', 'x', 'dlx']);
+const INVOCATION_NOUN = /^(?:commands?|scripts?)$/i;
+function articleBefore(line, index) {
+    const start = Math.max(0, index - ARTICLE_WINDOW);
+    // A window that starts inside a word ("bathe") must not read its tail as one.
+    const before = line.slice(start, index);
+    const whole = start > 0 && /\w/.test(line[start - 1]) ? before.replace(/^\w+/, '') : before;
+    return ARTICLE_BEFORE.test(whole);
+}
+function invokedAfterArticle(tokens) {
+    return INVOKING_SUBCOMMANDS.has(tokens[0] ?? '') || INVOCATION_NOUN.test(tokens[1] ?? '');
+}
 // A version after a package manager's name ("pnpm 11", "npm v10.x") is prose
 // about which release to use, not a script.
 const VERSION = /^v?\d+(?:\.(?:\d+|x))*$/i;
@@ -41187,10 +41332,16 @@ function extractCommands(content) {
         for (const match of line.matchAll(/\b(pnpm|npm|yarn|bun)\b/g)) {
             const pm = match[1];
             const after = line.slice(match.index + match[0].length);
-            // `pnpm@9.12.0` or `npm@latest` names a release, not a command.
-            if (after.startsWith('@'))
+            // A command needs whitespace before its script: `pnpm@9.12.0`,
+            // `bun.lock`, and `pnpm-lock.yaml` are versions and file names.
+            if (!/^[ \t]/.test(after))
                 continue;
             const tokens = commandSegment(after);
+            // "a pnpm monorepo", "the npm package": an article makes the manager's
+            // name an adjective in prose, not the start of a command.
+            if (articleBefore(line, match.index) && !invokedAfterArticle(tokens)) {
+                continue;
+            }
             const parsed = parseInvocation(tokens);
             if (!parsed || parsed.workspaceScoped)
                 continue;
@@ -41849,6 +42000,7 @@ function applyBaseline(result, fingerprints, baselinePath) {
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/brokenReferences.ts
 
+
 const PATH_EXTENSIONS = /\.(?:md|mdc|mdx|txt|ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|py|go|rs|rb|java|kt|swift|sh|sql|css|scss|html|vue|svelte|prisma|graphql|proto)$/i;
 // Obvious placeholders and generated or dependency paths.
 const IGNORED = /path\/to\/|your[-_]|<|>|\{|\}|\*|\?|\$|xxx|(?:^|\/)(?:foo|bar|baz)\.|^(?:node_modules|dist|build|coverage)\//i;
@@ -41867,10 +42019,49 @@ const BARE_FILE = /^\.?[A-Za-z0-9][\w.-]*\.(?:md|mdx|json|jsonc|ya?ml|toml|sh)$/
 const DESCRIBES_EXCLUDED = /\.gitignore\b|\bgit-?ignored\b|\b(?:is|are|be|being|stays?|remains?|kept)\s+(?:\w+\s+)?ignored\b|\bignored\s+by\b|\bexclude[sd]?\b|\bexcluding\b|\buntracked\b|\bnot\s+(?:checked\s+in|committed|tracked)\b/i;
 // Sentence boundaries within a line; a period inside `docs/a.md` is not one.
 const SENTENCE_BREAK = /(?<=[.!?])\s+/;
+// A few words after a path, then a verdict that it is gone: "`docs/a.html`
+// is gone", "The `setup.sh` script was deleted". A subordinate clause in
+// between ("before the old flow was removed") is about something else, and a
+// negation there ("never was removed") denies the removal. Words
+// and the blanks between them cannot overlap, and only a bounded window is read.
+const REMOVED_AFTER = /^[`'"*]*(?:\s+(?!(?:before|after|when|while|until|once|if|unless|because|since|where|that|which|and|or|not|never|no|nor|hardly)\b)[\w-]+){0,4}?\s+(?:(?:is|are|was|were|has\s+been|have\s+been)\s+(?:now\s+)?(?:gone|removed|deleted)|no\s+longer\s+exists?)\b/i;
+const REMOVED_WINDOW = 120;
+// Forbidding a path only means it should be absent when the verb is about
+// bringing it into the repository: "Do not add `package-lock.json`", "Never
+// commit `.env.local`". "Never edit `src/a.ts`" assumes the file exists, so a
+// missing one is still a stale reference.
+const CREATION_VERB = /\b(?:add(?:s|ing)?|creat(?:e|es|ing)|commit(?:s|ting)?|check(?:s|ing)?\s+in|introduc(?:e|es|ing)|generat(?:e|es|ing)|us(?:e|es|ing)|install(?:s|ing)?)\b/i;
+const CREATION_WINDOW = 120;
+// "Don't forget to add `x`" is a reminder to do it, not a prohibition.
+const REMINDER = /\b(?:forget|remember)\s+to\b/i;
+// After a comma, only more items of a forbidden list stay in the negation's
+// scope: "Do not add `a`, `b`, or `c`". Anything else starts a new clause, as
+// in "Do not add dependencies, use `src/a.ts` instead".
+const LIST_CONTINUATION = /^\s*(?:(?:and|or|nor)\s+|`x`\s*)*$/i;
+function forbidsCreating(sentence, start, end) {
+    const scope = afterNegationBefore(sentence, start, CREATION_WINDOW);
+    if (scope === null) {
+        const before = sentence.slice(Math.max(0, start - CREATION_WINDOW), start);
+        const clause = before
+            .replace(/`[^`]*`/g, '`x`')
+            .split(CLAUSE_BREAK)
+            .pop() ?? '';
+        return CREATION_VERB.test(clause) && isProhibitedAfter(sentence, end);
+    }
+    const [first, ...rest] = scope.split(',');
+    if (!rest.every((part) => LIST_CONTINUATION.test(part)))
+        return false;
+    return !REMINDER.test(first) && CREATION_VERB.test(first);
+}
+function saysRemoved(sentence, end) {
+    const clause = sentence.slice(end, end + REMOVED_WINDOW).split(CLAUSE_BREAK)[0] ?? '';
+    return REMOVED_AFTER.test(clause);
+}
 function normalizeTarget(raw) {
     if (raw.length > MAX_TARGET_LENGTH)
         return null;
-    const withoutFragment = raw.replace(/[#?].*$/, '');
+    // Cursor rules link files as `mdc:docs/guide.md`.
+    const withoutFragment = raw.replace(/^mdc:/i, '').replace(/[#?].*$/, '');
     let end = withoutFragment.length;
     while (end > 0 && '.,;:)'.includes(withoutFragment[end - 1]))
         end--;
@@ -41930,10 +42121,15 @@ function extractFileReferences(content) {
             if (DESCRIBES_EXCLUDED.test(sentence))
                 continue;
             for (const m of sentence.matchAll(/`([^`\s]+)`/g)) {
-                if (looksLikePath(m[1]))
-                    add(m[1], line);
-                else if (BARE_FILE.test(m[1]))
-                    add(m[1], line, true);
+                const isPath = looksLikePath(m[1]);
+                if (!isPath && !BARE_FILE.test(m[1]))
+                    continue;
+                // A path the clause forbids creating or says was removed ("Do not add
+                // `package-lock.json`", "`docs/old.html` is gone") is expected to be absent.
+                const end = m.index + m[0].length;
+                if (forbidsCreating(sentence, m.index, end) || saysRemoved(sentence, end))
+                    continue;
+                add(m[1], line, !isPath);
             }
         }
         for (const m of text.matchAll(/(?:^|\s)@([\w./-]+\.\w+)/g))
@@ -43243,9 +43439,11 @@ const RULES = [
             const always = fm.fields.get('alwaysApply')?.toLowerCase() === 'true';
             if (always || hasValue(fm.fields, 'globs') || hasValue(fm.fields, 'description'))
                 return null;
+            // Cursor's Manual rule type: still applied when @-mentioned in chat.
             return {
-                severity: 'medium',
-                message: 'Cursor rule is never applied: it sets no alwaysApply: true, globs, or description',
+                severity: 'low',
+                message: 'Cursor rule sets no alwaysApply: true, globs, or description, so it is only applied when mentioned with @',
+                recommendation: 'This rule applies when mentioned with @. Add a description, globs, or alwaysApply: true only if it should apply automatically.',
             };
         },
     },
@@ -43322,7 +43520,8 @@ function checkFrontmatter(filePath, content) {
             file: filePath,
             line: 1,
             message: finding.message,
-            recommendation: 'Add the frontmatter fields the tool needs so the file is actually loaded; see the tool documentation for the expected keys.',
+            recommendation: finding.recommendation ??
+                'Add the frontmatter fields the tool needs so the file is actually loaded; see the tool documentation for the expected keys.',
         },
     ];
 }
@@ -53931,11 +54130,16 @@ function matchesAny(path, patterns) {
 function firstMatchingPattern(path, patterns) {
     return patterns.find((p) => p.test(path)) ?? null;
 }
-function finding(rule, file, reason, explain) {
+const ONE_LEVEL_LOWER = {
+    high: "medium",
+    medium: "low",
+    low: "low",
+};
+function finding(rule, file, reason, explain, severity = rule.severity) {
     return {
         id: rule.id,
         label: rule.label,
-        severity: rule.severity,
+        severity,
         file: file.path,
         reason,
         ...(explain !== undefined && { explain }),
@@ -53949,7 +54153,10 @@ function normalizeMatch(rule, file, match) {
     if ("id" in match) {
         return match;
     }
-    return finding(rule, file, match.reason, match.explain);
+    const severity = match.lowerSeverity
+        ? ONE_LEVEL_LOWER[rule.severity]
+        : rule.severity;
+    return finding(rule, file, match.reason, match.explain, severity);
 }
 /**
  * A rule that fires when a changed file (or, for renames, its previous path)
@@ -53973,6 +54180,42 @@ function pathRule(spec) {
             };
         },
     };
+}
+/**
+ * The change a rename's previous-path view (see `ruleViews`) was made from.
+ * That view carries the old path as its `path`, so rules that need the real
+ * destination look it up here.
+ */
+const RENAME_SOURCE_VIEWS = new WeakMap();
+/**
+ * True when the change stays in the test suite: its destination is a test
+ * path and, for a rename, so is its source. Moving `src/auth/login.ts` into
+ * `tests/`, or `tests/auth/login.test.ts` out to `src/`, is not a test change.
+ */
+function isTestFile(view) {
+    const file = RENAME_SOURCE_VIEWS.get(view) ?? view;
+    return (matchesAny(file.path, TEST_PATHS) &&
+        (file.previousPath === undefined ||
+            matchesAny(file.previousPath, TEST_PATHS)));
+}
+/**
+ * Match for a sensitive area (auth, billing, security, pricing). Test files
+ * for the area are still reported, one level lower: they exercise the area
+ * rather than change it.
+ */
+function sensitiveAreaMatch(file, patterns, area, reason) {
+    const matched = firstMatchingPattern(file.path, patterns);
+    if (!matched)
+        return null;
+    const explain = `Matched built-in path pattern ${matched.toString()}`;
+    if (isTestFile(file)) {
+        return {
+            reason: `Test file '${file.path}' is a test for ${area}`,
+            explain: `${explain}; test file, reported one level below the rule's severity`,
+            lowerSeverity: true,
+        };
+    }
+    return { reason, explain };
 }
 // ---------------------------------------------------------------------------
 // Path pattern sets
@@ -54223,6 +54466,95 @@ const TEST_SKIP_PATTERNS = [
     /^\s*@(?:Disabled|Ignore)\b/,
     /^\s*#\[ignore\]/,
 ];
+// Skips that depend on a condition: the test still runs wherever the
+// condition allows it, so they are reported one level lower than skips that
+// always apply and `.only`.
+const SKIP_IF_CALL = /^\s*(?:it|test|describe|context|suite|bench)\.(?:skipIf|runIf)\s*\((.*)$/;
+const PYTEST_SKIP_IF = /^\s*@pytest\.mark\.skipif\s*\((.*)$/;
+const PLAYWRIGHT_SKIP = /^\s*test\.skip\s*\((.*)$/;
+const QUOTED = /^["'`]/;
+const BOOLEAN_LITERAL = /^(?:true|false|True|False)$/;
+/**
+ * Split the text after a call's opening parenthesis into its top-level
+ * arguments. Commas inside quotes or brackets do not split. `closed` is false
+ * when the call does not end on this line, so its arguments are incomplete.
+ */
+function callArguments(text) {
+    const args = [];
+    let depth = 0;
+    let quote = "";
+    let start = 0;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quote) {
+            if (ch === "\\")
+                i++;
+            else if (ch === quote)
+                quote = "";
+        }
+        else if (ch === '"' || ch === "'" || ch === "`") {
+            quote = ch;
+        }
+        else if (ch === "(" || ch === "[" || ch === "{") {
+            depth++;
+        }
+        else if (ch === "]" || ch === "}") {
+            depth--;
+        }
+        else if (ch === ")") {
+            if (depth === 0) {
+                args.push(text.slice(start, i).trim());
+                // `f()` has no arguments, not one empty one.
+                const none = args.length === 1 && args[0] === "";
+                return { args: none ? [] : args, closed: true };
+            }
+            depth--;
+        }
+        else if (ch === "," && depth === 0) {
+            args.push(text.slice(start, i).trim());
+            start = i + 1;
+        }
+    }
+    args.push(text.slice(start).trim());
+    return { args, closed: false };
+}
+/**
+ * A visible, non-literal condition: the first argument is complete on this
+ * line (followed by a top-level comma or the closing parenthesis) and is not
+ * `true` or `false`.
+ */
+function hasVisibleCondition(text) {
+    const { args, closed } = callArguments(text);
+    const [first] = args;
+    const complete = closed || args.length > 1;
+    return complete && !!first && !BOOLEAN_LITERAL.test(first);
+}
+/**
+ * True for an added line that skips tests only under a condition visible on
+ * that line: `it.skipIf(cond)`, `describe.runIf(cond)`,
+ * `@pytest.mark.skipif(cond, ...)`, and Playwright's `test.skip(cond)`,
+ * `test.skip(cond, "reason")`, or `test.skip(({ browserName }) => ...,
+ * "reason")`. Anything else stays an unconditional skip: a literal condition,
+ * a condition on a later line, `test.skip()`, and `test.skip(title, body)`.
+ */
+function isConditionalSkip(line) {
+    const skipIf = SKIP_IF_CALL.exec(line) ?? PYTEST_SKIP_IF.exec(line);
+    if (skipIf)
+        return hasVisibleCondition(skipIf[1]);
+    const playwright = PLAYWRIGHT_SKIP.exec(line);
+    if (!playwright)
+        return false;
+    // Only the Playwright form is lowered: the whole call is on this line, the
+    // first argument is a condition, and a second argument, if any, is a
+    // quoted description rather than a test body.
+    const { args, closed } = callArguments(playwright[1]);
+    if (!closed || args.length === 0 || args.length > 2)
+        return false;
+    const [condition, description] = args;
+    if (QUOTED.test(condition) || BOOLEAN_LITERAL.test(condition))
+        return false;
+    return description === undefined || QUOTED.test(description);
+}
 // Suppressions in source files. Comment-based ones need the comment marker,
 // so documentation or code that merely mentions them does not match.
 const SUPPRESSION_PATTERNS = [
@@ -54298,14 +54630,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "auth/session",
         match(file) {
-            const matched = firstMatchingPattern(file.path, AUTH_PATHS);
-            if (matched) {
-                return {
-                    reason: `File '${file.path}' touches authentication or session logic`,
-                    explain: `Matched built-in path pattern ${matched.toString()}`,
-                };
-            }
-            return null;
+            return sensitiveAreaMatch(file, AUTH_PATHS, "authentication or session logic", `File '${file.path}' touches authentication or session logic`);
         },
     },
     {
@@ -54314,14 +54639,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "billing/payments",
         match(file) {
-            const matched = firstMatchingPattern(file.path, BILLING_PATHS);
-            if (matched) {
-                return {
-                    reason: `File '${file.path}' touches billing or payment logic`,
-                    explain: `Matched built-in path pattern ${matched.toString()}`,
-                };
-            }
-            return null;
+            return sensitiveAreaMatch(file, BILLING_PATHS, "billing or payment logic", `File '${file.path}' touches billing or payment logic`);
         },
     },
     {
@@ -54330,14 +54648,7 @@ const DEFAULT_RULES = [
         severity: "high",
         requiredReview: "security/access-control",
         match(file) {
-            const matched = firstMatchingPattern(file.path, SECURITY_PATHS);
-            if (matched) {
-                return {
-                    reason: `File '${file.path}' touches security or access-control logic`,
-                    explain: `Matched built-in path pattern ${matched.toString()}`,
-                };
-            }
-            return null;
+            return sensitiveAreaMatch(file, SECURITY_PATHS, "security or access-control logic", `File '${file.path}' touches security or access-control logic`);
         },
     },
     {
@@ -54550,7 +54861,8 @@ const DEFAULT_RULES = [
             const matched = firstMatchingPattern(file.path, GENERATED_PATHS);
             if (matched) {
                 return {
-                    reason: `Generated file '${file.path}' was manually ${file.status} — regenerate instead of editing by hand`,
+                    // A regenerated file looks the same in a diff as a hand-edited one.
+                    reason: `Generated file '${file.path}' changed — check that it was regenerated, not edited by hand`,
                     explain: `Matched built-in path pattern ${matched.toString()}`,
                 };
             }
@@ -54559,14 +54871,16 @@ const DEFAULT_RULES = [
     },
     {
         id: "public-route-changed",
-        label: "Public route changed",
+        label: "Page route changed",
         severity: "medium",
         requiredReview: "public route",
         match(file) {
             const matched = firstMatchingPattern(file.path, PUBLIC_ROUTE_PATHS);
             if (matched) {
                 return {
-                    reason: `Public route file '${file.path}' was ${file.status}`,
+                    // The path says nothing about who can reach the route (route
+                    // groups such as `(app)/` are often behind sign-in), so do not call it public.
+                    reason: `Page route file '${file.path}' was ${file.status} — check who can reach it`,
                     explain: `Matched built-in path pattern ${matched.toString()}`,
                 };
             }
@@ -54579,14 +54893,7 @@ const DEFAULT_RULES = [
         severity: "medium",
         requiredReview: "pricing/public copy",
         match(file) {
-            const matched = firstMatchingPattern(file.path, PRICING_COPY_PATHS);
-            if (matched) {
-                return {
-                    reason: `Pricing or marketing file '${file.path}' was ${file.status}`,
-                    explain: `Matched built-in path pattern ${matched.toString()}`,
-                };
-            }
-            return null;
+            return sensitiveAreaMatch(file, PRICING_COPY_PATHS, "pricing or marketing copy", `Pricing or marketing file '${file.path}' was ${file.status}`);
         },
     },
     // --- Content inspection (added lines) ---
@@ -54598,14 +54905,22 @@ const DEFAULT_RULES = [
         match(file) {
             if (!file.addedLines || !matchesAny(file.path, TEST_PATHS))
                 return null;
-            // Conditional skips are reported even when the condition is only the
-            // platform: skipIf(process.platform === "linux") never runs on Linux CI.
-            const line = firstMatchingLine(file.addedLines, TEST_SKIP_PATTERNS);
-            if (!line)
+            const lines = file.addedLines.filter((line) => TEST_SKIP_PATTERNS.some((p) => p.test(line)));
+            if (lines.length === 0)
                 return null;
+            const always = lines.find((line) => !isConditionalSkip(line));
+            if (always) {
+                return {
+                    reason: `Test file '${file.path}' adds a skipped or focused test: ${excerpt(always)}`,
+                    explain: "Matched an added line against built-in test skip/focus patterns",
+                };
+            }
+            // Conditional skips are still reported, even when the condition is only
+            // the platform: skipIf(process.platform === "linux") never runs on Linux CI.
             return {
-                reason: `Test file '${file.path}' adds a skipped or focused test: ${excerpt(line)}`,
-                explain: "Matched an added line against built-in test skip/focus patterns",
+                reason: `Test file '${file.path}' adds a conditional skip: ${excerpt(lines[0])}`,
+                explain: "Matched an added line against built-in conditional skip patterns; reported one level below an unconditional skip",
+                lowerSeverity: true,
             };
         },
     },
@@ -54661,7 +54976,9 @@ function ruleViews(file) {
         file.previousPath === file.path) {
         return [file];
     }
-    return [file, { ...file, path: file.previousPath }];
+    const previousView = { ...file, path: file.previousPath };
+    RENAME_SOURCE_VIEWS.set(previousView, file);
+    return [file, previousView];
 }
 function applyRules(files, rules = DEFAULT_RULES) {
     const findings = [];

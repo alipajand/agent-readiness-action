@@ -6,7 +6,7 @@
 ```jsonc
 {
   "schemaVersion": 1,
-  "tool": { "name": "agent-readiness", "version": "0.1.3" },
+  "tool": { "name": "agent-readiness", "version": "0.1.4" },
   "target": "/absolute/path/after/resolving/symlinks",
   "engines": {
     "readiness": {
