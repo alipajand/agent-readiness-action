@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generated from integrations/src/mcp/main.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.1.0 (4fd5ef860a3cf95fc3b7c973189126e0ddeaa058), @alipajand/agent-context-doctor@1.1.0 (ef0616d23d22a6fb6889ba6d537f1cd6cc5983d9)
+// Engines: @alipajand/agent-readiness-kit@1.1.1 (35a197b7b240fb2e0d6657d8192c4101b2b4866e), @alipajand/agent-context-doctor@1.1.1 (1ca299191711e660889b627475a76ed518328973)
 import { existsSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_existsSync__ } from "node:fs";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { fileURLToPath as __WEBPACK_EXTERNAL_MODULE_node_url_da953c0c_fileURLToPath__ } from "node:url";
@@ -22688,7 +22688,7 @@ function unsupportedNode(version = process.versions.node) {
 
 ;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.3';
+const TOOL_VERSION = '0.1.4';
 
 ;// external "node:util"
 
