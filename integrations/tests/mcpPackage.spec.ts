@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -7,8 +7,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { Ajv } from 'ajv';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TOOL_VERSION } from '../src/runtime/version';
-import { makeTempDir } from './fixtures';
-import { repoRoot } from './helpers';
+import { cleanup, makeTempDir, materialize } from './fixtures';
+import { repoRoot, runNpm } from './helpers';
 
 const pkgDir = path.join(repoRoot, 'integrations/mcp-package');
 const pkg = JSON.parse(readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
@@ -55,10 +55,7 @@ describe('clean installation of the packed tarball', () => {
 
   beforeAll(async () => {
     work = await makeTempDir('ar-mcp-install-');
-    const out = execFileSync('npm', ['pack', '--json', '--pack-destination', work], {
-      cwd: pkgDir,
-      encoding: 'utf8',
-    });
+    const out = runNpm(['pack', '--json', '--pack-destination', work], pkgDir);
     type PackEntry = { filename: string; files: Array<{ path: string }> };
     // npm 10 and 11 print an array of entries; npm 12 prints an object keyed by package name.
     const parsed = JSON.parse(out) as PackEntry[] | Record<string, PackEntry>;
@@ -76,11 +73,10 @@ describe('clean installation of the packed tarball', () => {
       'server.json',
     ]);
     const project = path.join(work, 'project');
-    execFileSync('mkdir', [project]);
+    mkdirSync(project);
     writeFileSync(path.join(project, 'package.json'), '{"name":"consumer","private":true}');
     // --offline proves the package needs nothing from the registry.
-    execFileSync(
-      'npm',
+    runNpm(
       [
         'install',
         '--offline',
@@ -89,9 +85,10 @@ describe('clean installation of the packed tarball', () => {
         '--no-fund',
         path.join(work, filename),
       ],
-      { cwd: project, encoding: 'utf8' },
+      project,
     );
-    installed = path.join(project, 'node_modules/.bin/agent-readiness-mcp');
+    // On Windows npm links a .cmd shim, which MCP clients start through cross-spawn.
+    installed = path.join(project, 'node_modules', '.bin', 'agent-readiness-mcp');
     expect(readdirSync(path.join(project, 'node_modules'))).toEqual([
       '.bin',
       '.package-lock.json',
@@ -121,13 +118,42 @@ describe('clean installation of the packed tarball', () => {
       await client.close();
     }
   });
+
+  it('audits a fixture repository under --root with the sandboxed worker', async () => {
+    const fixture = await materialize('node');
+    const client = new Client({ name: 'install-test', version: '0.0.0' });
+    try {
+      await client.connect(
+        new StdioClientTransport({
+          command: installed,
+          args: ['--root', path.dirname(fixture)],
+          stderr: 'pipe',
+        }),
+      );
+      const result = (await client.callTool({
+        name: 'audit_repository',
+        arguments: { path: path.basename(fixture) },
+      })) as {
+        isError?: boolean;
+        content: Array<{ text?: string }>;
+        structuredContent?: { target: string; score: number; categories: unknown[] };
+      };
+      expect(result.isError, result.content[0]?.text).toBeFalsy();
+      expect(result.structuredContent?.target).toBe(fixture);
+      expect(Number.isInteger(result.structuredContent?.score)).toBe(true);
+      expect(result.structuredContent?.categories.length).toBeGreaterThan(0);
+    } finally {
+      await client.close();
+      await cleanup(fixture);
+    }
+  });
 });
 
 describe('incomplete installation', () => {
   it('refuses to start without its audit worker', async () => {
     const dir = await makeTempDir('ar-mcp-broken-');
     try {
-      execFileSync('cp', [path.join(pkgDir, 'dist/server.js'), dir]);
+      copyFileSync(path.join(pkgDir, 'dist/server.js'), path.join(dir, 'server.js'));
       let status = 0;
       let stderr = '';
       try {

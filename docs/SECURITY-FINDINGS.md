@@ -85,4 +85,7 @@ Best effort or not masked:
 - Claude Code in an interactive session. Variable substitution and the plugin's and skill's
   `allowed-tools` were verified in signed-in headless sessions on 2026-10-12.
 - Cursor loading the plugin.
-- Any Windows run.
+- Windows outside CI. The integrations suite, including the permission-model worker and the
+  read-only clean-install tests, runs on `windows-latest`. Windows forbids control characters and
+  `*` in file names, so two hostile-file-name tests drop the control characters there and the `*`
+  directory test is skipped. No MCP client was run on Windows.

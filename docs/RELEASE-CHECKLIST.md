@@ -84,7 +84,10 @@ fixture repositories):
       file; acceptance steps 1 to 8 in `distribution/SUBMISSIONS.md`). Cursor does not log
       approvals, so those are owner-reported. The MCP server in Cursor was not run
 - [ ] Windows, if it is to be listed as supported: run the skill script and the MCP server once.
-      **Not tested**: no Windows machine or CI job
+      CI covers it on `windows-latest` and `macos-latest` with Node.js 22.13.0 and 24: the
+      committed skill script audits a fixture, and the integrations suite installs the packed MCP
+      package offline, starts it from its npm bin shim, and audits a fixture through the sandboxed
+      worker. No MCP client (Claude Code, Cursor) has been run on Windows
 
 Observed host behavior, not a plugin defect: when a request in plain words made the model load the
 skill on its own, headless Claude Code denied the `Skill` tool call, and the model fell back to

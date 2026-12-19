@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CombinedReport } from '../src/runtime/types';
 import { cleanup, materialize } from './fixtures';
@@ -59,10 +60,11 @@ describe('agent-readiness CLI (bundled skill script)', () => {
 
   it('treats everything after -- as the path, even when it looks like an option', async () => {
     const { mkdir } = await import('node:fs/promises');
-    await mkdir(`${repo}/--format`);
-    const run = runSkill(['audit', '--format', 'json', '--', `${repo}/--format`]);
+    const dir = path.join(repo, '--format');
+    await mkdir(dir);
+    const run = runSkill(['audit', '--format', 'json', '--', dir]);
     expect(run.status).toBe(0);
-    expect(parseJson<CombinedReport>(run.stdout).target).toBe(`${repo}/--format`);
+    expect(parseJson<CombinedReport>(run.stdout).target).toBe(dir);
   });
 
   it('prints versions and engine commits', () => {
