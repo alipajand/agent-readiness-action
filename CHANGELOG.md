@@ -8,11 +8,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ### Added
 
-- `pr-risk: 'true'` runs a third bundled engine, [agent-pr-reviewer-lite](https://github.com/alipajand/agent-pr-reviewer-lite), on `pull_request` and `pull_request_target` events. It flags the changed files that need human review (authentication, billing, migrations, CI, agent permissions and instructions, committed keys, skipped tests, new dependencies, and more) in the log, the job summary, the PR comment, and as annotations. The diff is the pull request's `base...head`, with both SHAs taken from the event payload. `agent-pr-reviewer-lite.config.json` and CODEOWNERS are read from the base commit, so a pull request cannot weaken its own review. It reports only, unless `pr-risk-fail-on` (`low`, `medium`, or `high`) is set. `pr-risk-annotations: 'false'` turns the annotations off. New outputs: `pr-risk` and `pr-risk-finding-count`. Existing inputs, outputs, and defaults are unchanged, and nothing runs unless `pr-risk` is set. The checkout needs `fetch-depth: 0`.
+- `pr-risk: 'true'` runs a third bundled engine, [agent-pr-reviewer-lite](https://github.com/alipajand/agent-pr-reviewer-lite), on `pull_request` and `pull_request_target` events. It flags the changed files that need human review (authentication, billing, migrations, CI, agent permissions and instructions, committed keys, skipped tests, new dependencies, and more) in the log, the job summary, the PR comment, and as annotations. The diff is the pull request's `base...head`, with both SHAs taken from the event payload. `agent-pr-reviewer-lite.config.json` and CODEOWNERS are read from the base commit, so a pull request cannot weaken its own review. It reports only, unless `pr-risk-fail-on` (`low`, `medium`, or `high`) is set; then a review that cannot run (for example a missing commit) fails the job too, and in reporting mode it is a warning. Table cells are capped at 200 characters and owners at five. On `pull_request_target`, the error for a missing head commit shows how to fetch it as objects (`refs/pull/<n>/head`) without checking it out. `pr-risk-annotations: 'false'` turns the annotations off. New outputs: `pr-risk` and `pr-risk-finding-count`. Existing inputs, outputs, and defaults are unchanged, and nothing runs unless `pr-risk` is set. The checkout needs `fetch-depth: 0`.
 
 ### Security
 
 - The job summary and PR comment escape `[` and `]` in audited text, so a file or directory name such as `[Click here](https://example.com)` in a finding cannot render as a link.
+- The job summary and PR comment show `@` in audited text with a zero-width space after it, so a file name or instruction file cannot notify a GitHub user or team.
 
 ### Changed
 
