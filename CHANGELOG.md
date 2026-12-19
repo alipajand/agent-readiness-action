@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-19
+
 ### Added
 
 - `pr-risk: 'true'` runs a third bundled engine, [agent-pr-reviewer-lite](https://github.com/alipajand/agent-pr-reviewer-lite), on `pull_request` and `pull_request_target` events. It flags the changed files that need human review (authentication, billing, migrations, CI, agent permissions and instructions, committed keys, skipped tests, new dependencies, and more) in the log, the job summary, the PR comment, and as annotations. The diff is the pull request's `base...head`, with both SHAs taken from the event payload. `agent-pr-reviewer-lite.config.json` and CODEOWNERS are read from the base commit, so a pull request cannot weaken its own review. It reports only, unless `pr-risk-fail-on` (`low`, `medium`, or `high`) is set; then a review that cannot run (for example a missing commit) fails the job too, and in reporting mode it is a warning. Table cells are capped at 200 characters and owners at five. On `pull_request_target`, the error for a missing head commit shows how to fetch it as objects (`refs/pull/<n>/head`) without checking it out. `pr-risk-annotations: 'false'` turns the annotations off. New outputs: `pr-risk` and `pr-risk-finding-count`. Existing inputs, outputs, and defaults are unchanged, and nothing runs unless `pr-risk` is set. The checkout needs `fetch-depth: 0`.
@@ -13,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 ### Changed
 
 - Bundle agent-readiness-kit [1.1.0](https://github.com/alipajand/agent-readiness-kit/releases/tag/v1.1.0) (from `f89a35d`), and rebuild `dist/` and the integration bundles. **Scores can change**: ecosystem signals are scored on each detected ecosystem's own files (Python, Go, and Rust repositories get credit for their lockfiles, version pins, test runners, linters, and formatters; polyglot repositories are scored on every detected stack), commands are read from Makefiles, justfiles, Taskfiles, tox, and nox as well as `package.json`, and fixed root file names are matched with their exact case on every platform. `baseline-ref` audits the base with the same engine, so `max-score-drop` compares like with like; check `min-score` against a run before moving `@v1` pins. The engine reports name it `@alipajand/agent-readiness-kit`, its npm name.
+- Bundle agent-context-doctor [1.1.0](https://github.com/alipajand/agent-context-doctor/releases/tag/v1.1.0) (from `a2f2067`), and rebuild `dist/` and the integration bundles. Configured MCP credentials and credentials in issue ids are masked in more cases, and instructions that rule themselves out ("Skipping tests is not allowed", "`npm install` is forbidden") are no longer reported, so context findings can change; see its changelog's upgrade notes. The integration runtime still masks issue ids as a second pass; with this engine, `context.result.redactions` is `0`.
 - Bundle agent-pr-reviewer-lite [1.1.0](https://github.com/alipajand/agent-pr-reviewer-lite/releases/tag/v1.1.0) for `pr-risk`. Its git calls also run with `safe.bareRepository=explicit`.
 - `pr-risk` refuses to run on git older than 2.38, like `baseline-ref`.
 

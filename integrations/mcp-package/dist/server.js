@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Generated from integrations/src/mcp/main.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.1.0 (4fd5ef860a3cf95fc3b7c973189126e0ddeaa058), agent-context-doctor@1.0.0 (a2f20671ac399045eeead0558ace31874d27f68f)
+// Engines: @alipajand/agent-readiness-kit@1.1.0 (4fd5ef860a3cf95fc3b7c973189126e0ddeaa058), @alipajand/agent-context-doctor@1.1.0 (ef0616d23d22a6fb6889ba6d537f1cd6cc5983d9)
 import { existsSync as __WEBPACK_EXTERNAL_MODULE_node_fs_75ed2103_existsSync__ } from "node:fs";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { fileURLToPath as __WEBPACK_EXTERNAL_MODULE_node_url_da953c0c_fileURLToPath__ } from "node:url";

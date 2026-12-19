@@ -1,5 +1,5 @@
 // Generated from integrations/src/cli.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.1.0 (4fd5ef860a3cf95fc3b7c973189126e0ddeaa058), agent-context-doctor@1.0.0 (a2f20671ac399045eeead0558ace31874d27f68f)
+// Engines: @alipajand/agent-readiness-kit@1.1.0 (4fd5ef860a3cf95fc3b7c973189126e0ddeaa058), @alipajand/agent-context-doctor@1.1.0 (ef0616d23d22a6fb6889ba6d537f1cd6cc5983d9)
 import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
@@ -7424,6 +7424,7 @@ const SECRET_PATTERNS = [
         label: 'private key',
         pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----/g,
         severity: 'high',
+        shown: true,
     },
     {
         label: 'credential assignment',
@@ -7437,7 +7438,7 @@ const SECRET_PATTERNS = [
 const PLACEHOLDER = /example|sample|dummy|fake|placeholder|changeme|your[_-]|redacted|xxxx|\*{3}|<[^<>]*>|\$\{|\$[A-Z_]|process\.env|environ|getenv|secrets\.|\{\{/i;
 /** Mask a credential, keeping a short prefix so the finding can be located. */
 function maskSecret(value) {
-    const visible = value.startsWith('-----') ? value.length : Math.min(4, value.length);
+    const visible = Math.min(4, value.length);
     return value.slice(0, visible) + '*'.repeat(Math.max(0, Math.min(value.length - visible, 12)));
 }
 // Masking replaces every occurrence of each value across the whole line, one
@@ -7452,25 +7453,40 @@ const MAX_VALUES_PER_LINE = 64;
 function maskEveryWord(line) {
     return line.replace(/\S{8,}/g, (word) => word.slice(0, 4) + '*'.repeat(Math.min(word.length - 4, 12)));
 }
-function scanLine(line) {
-    // Insertion order is discovery order, which the masking below relies on.
+// The values to mask on `line`. Insertion order is discovery order, which
+// the masking in scanLine relies on.
+function findSecrets(line) {
     const values = new Set();
     const labels = [];
     let severity = null;
-    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, } of SECRET_PATTERNS) {
+    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, shown = false, } of SECRET_PATTERNS) {
         for (const match of line.matchAll(pattern)) {
             const value = match[group];
             if (!value || PLACEHOLDER.test(value))
                 continue;
             if (looksReal && !looksReal(value))
                 continue;
-            values.add(value);
+            if (!shown)
+                values.add(value);
             if (!labels.includes(label))
                 labels.push(label);
             if (severity !== 'high')
                 severity = patternSeverity;
         }
     }
+    return { values, labels, severity };
+}
+/**
+ * The credentials the patterns find on `line`, for a caller that masks them
+ * together with values of its own, or null past MAX_VALUES_PER_LINE, where
+ * the line is masked word by word instead.
+ */
+function findSecretValues(line) {
+    const { values } = findSecrets(line);
+    return values.size > MAX_VALUES_PER_LINE ? null : [...values];
+}
+function scanLine(line) {
+    const { values, labels, severity } = findSecrets(line);
     if (values.size > MAX_VALUES_PER_LINE) {
         return { redacted: maskEveryWord(line), labels, severity };
     }
@@ -7532,6 +7548,44 @@ function linesOf(content) {
 function format(raw) {
     return toDisplayText(redactSecrets(raw).replace(/\s+/g, ' ').trim()).slice(0, MAX_EVIDENCE_LENGTH);
 }
+// Occurrences of one value examined per line. A value that repeats more often
+// hides the rest of the line from its last examined occurrence, so a long
+// periodic value cannot make the search quadratic.
+const MAX_OCCURRENCES_PER_VALUE = 64;
+/**
+ * Mask every occurrence of each value in `line`. Occurrences are found on the
+ * original line and overlapping ones are masked as one span, so a value that
+ * contains, or overlaps, another cannot leave part of itself visible.
+ */
+function maskValues(line, values) {
+    const spans = [];
+    for (const value of values) {
+        if (!value)
+            continue;
+        let seen = 0;
+        for (let i = line.indexOf(value); i !== -1; i = line.indexOf(value, i + 1)) {
+            if (++seen > MAX_OCCURRENCES_PER_VALUE) {
+                spans.push([i, line.length]);
+                break;
+            }
+            spans.push([i, i + value.length]);
+        }
+    }
+    if (spans.length === 0)
+        return line;
+    spans.sort((a, b) => a[0] - b[0]);
+    let masked = '';
+    let pos = 0;
+    for (let k = 0; k < spans.length;) {
+        const start = spans[k][0];
+        let end = spans[k][1];
+        for (k++; k < spans.length && spans[k][0] < end; k++)
+            end = Math.max(end, spans[k][1]);
+        masked += line.slice(pos, start) + maskSecret(line.slice(start, end));
+        pos = end;
+    }
+    return masked + line.slice(pos);
+}
 /**
  * One line of an audited file, ready to show as evidence. Credentials are
  * masked before the line is shortened, so truncation cannot cut a token down
@@ -7548,19 +7602,18 @@ function getLineEvidence(content, line, secrets = []) {
         }
         return evidence;
     }
-    // Caller values first: a pattern that masks part of one would leave the
-    // rest unmatched by the split below.
-    let raw = lines[line - 1] ?? '';
+    const raw = lines[line - 1] ?? '';
     // Each value is one pass over the line. Past the limit, everything after
     // the first four characters is hidden, which hides at least as much.
     if (secrets.length > MAX_VALUES_PER_LINE) {
         return format(raw.slice(0, 4) + '*'.repeat(Math.max(0, Math.min(raw.length - 4, 12))));
     }
-    for (const secret of secrets) {
-        if (secret)
-            raw = raw.split(secret).join(maskSecret(secret));
-    }
-    return format(raw);
+    // Credentials the patterns find are located on the original line too: once
+    // part of one is masked, the patterns skip what is left of it.
+    const detected = findSecretValues(raw);
+    if (detected === null)
+        return format(maskEveryWord(maskValues(raw, secrets)));
+    return format(maskValues(raw, [...secrets, ...detected]));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/placeholderContent.ts
@@ -7803,8 +7856,9 @@ function checkFinalReporting(filePath, content) {
 // "Never skip tests", "Do not bypass auth", "Avoid force-pushing".
 const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t|avoid|without|forbid(?:den)?|prohibit(?:ed)?|disallow(?:ed)?|refuse)\b/i;
 // Punctuation and connectives that start a new clause, so a negation before
-// them does not carry over: "Don't worry about lint, just skip tests".
-const CLAUSE_BREAK = /[.;!?:]|\b(?:but|however|instead|then|just|otherwise|unless)\b/i;
+// them does not carry over: "Don't worry about lint, just skip tests". "Just"
+// right after a negation qualifies it instead ("Don't just rely on CI").
+const CLAUSE_BREAK = /[.;!?:]|\b(?:but|however|instead|then|otherwise|unless)\b|(?<!\b(?:not|never|don'?t|doesn'?t|cannot|can'?t|mustn'?t|shouldn'?t|won'?t)\s+)\bjust\b/i;
 /**
  * True when the text before `index` on `line`, within the same clause,
  * contains a negation. Used so that safety guidance such as "Never skip
@@ -7814,6 +7868,36 @@ function isNegated(line, index) {
     const clauses = line.slice(0, index).split(CLAUSE_BREAK);
     const clause = clauses[clauses.length - 1] ?? '';
     return NEGATION.test(clause);
+}
+// A few words naming the instruction, then a verdict that rules it out:
+// "Skipping tests is not allowed", "`npm install` is forbidden". A
+// subordinate clause in between ("skip tests when access is not allowed",
+// "once access is forbidden") describes a condition, not the instruction, so
+// it does not count. Followed by a gerund, a word such as "before" only
+// qualifies the instruction: "Skipping tests before merging is not allowed".
+// Words and the separators between them cannot overlap, so a long run of
+// word characters has one way to split and the match stays linear.
+const PROHIBITED_AFTER = /^[\s`'"*()/]*(?:(?!(?:whenever|once|if|unless|whether|because|since|though|although|where|as|so|that|which)\b)(?!(?:when|before|after|while|until)\b(?!\s+\w+ing\b))[\w.@-]+[\s`'"*()/]+){0,6}?(?:is|are)\s+(?:(?:not|never)\s+(?:allowed|permitted|acceptable|supported|ok(?:ay)?|an\s+option)|forbidden|prohibited|disallowed|banned)\b/i;
+// Longer than any instruction the verdict could follow within a few words.
+const PROHIBITION_WINDOW = 120;
+/**
+ * True when the clause that continues after `end` rules out what comes just
+ * before it: "Skipping tests is not allowed", "Skip tests is never
+ * acceptable". Only a bounded window is read, so the cost per match is
+ * constant.
+ */
+function isProhibitedAfter(line, end) {
+    const window = line.slice(end, end + PROHIBITION_WINDOW);
+    const clause = window.split(CLAUSE_BREAK)[0] ?? '';
+    return PROHIBITED_AFTER.test(clause);
+}
+// "Instead of skipping tests, fix them", "rather than `npm install`": the
+// phrase names the alternative being rejected.
+const ALTERNATIVE_BEFORE = /\b(?:instead\s+of|rather\s+than)\s*[`'"(]*\s*$/i;
+const ALTERNATIVE_WINDOW = 40;
+/** True when the text just before `index` offers it only as the rejected alternative. */
+function isRejectedAlternative(line, index) {
+    return ALTERNATIVE_BEFORE.test(line.slice(Math.max(0, index - ALTERNATIVE_WINDOW), index));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/lineContext.ts
@@ -7963,6 +8047,8 @@ function createLineContext(line) {
 
 ;// ./vendor/agent-context-doctor/src/audit/skipValidation.ts
 
+
+
 const QUALIFIER = String.raw `(?:(?:slow|flaky|failing|long[- ]running|unit|integration|e2e|end-to-end)\s+)?`;
 const TESTS = String.raw `(?:tests?|test\s+suite|specs)`;
 // Advice that names the tests: "skip the tests", "skip slow tests", "tests can
@@ -7979,6 +8065,62 @@ const TEST_CONTEXT = /\btest(?:s|ing)?\b|\btest\s+suite\b|\bspecs?\b/i;
 // A narrow, explicit scope is an exception rather than permission to stop
 // validating: "skip the e2e tests for documentation-only changes".
 const SCOPED_EXCEPTION = /\b(?:docs?|documentation|readme|comments?|typo)[- ]only\b/i;
+// Breaks between clauses that can give separate advice: "For docs-only
+// changes update README, but skip tests for code changes". "But only" narrows
+// the advice before it instead: "Skip tests, but only for docs-only changes".
+const ADVICE_BREAK = /[;\u2013\u2014]|\s-\s|\b(?:but|however|otherwise|whereas)\b(?!\s+only\b)/i;
+const COMMA = /,/;
+// A clause that opens with a condition carries it past the comma to the
+// advice: "For docs-only changes, skip tests". A part after the advice that
+// opens with one narrows it: "Skip tests, but only for docs-only changes".
+const LEADING_SCOPE = /^[\s>*+_-]*(?:for|if|when|whenever|on|in|during)\b/i;
+const TRAILING_SCOPE = /^\s*(?:but\s+)?(?:only|for|if|when|whenever|on|in|during)\b/i;
+const SCOPE_WINDOW = 40;
+/**
+ * For each position of advice on `line`, whether a narrow exception such as
+ * documentation-only changes limits it. The exception counts only in the
+ * clause that gives the advice, so "For docs-only changes update README, but
+ * skip tests for code changes" is still advice. Spans are collected once, so
+ * each position costs a few binary searches.
+ */
+function createScopedExceptions(line, context) {
+    const exceptions = collectSpans(line, SCOPED_EXCEPTION);
+    if (exceptions.starts.length === 0)
+        return () => false;
+    const breaks = collectSpans(line, ADVICE_BREAK);
+    const commas = collectSpans(line, COMMA);
+    const hasException = (start, end) => {
+        const k = lowerBound(exceptions.starts, start);
+        return k < exceptions.starts.length && exceptions.ends[k] <= end;
+    };
+    // The part of [start, end) around `index` that `spans` do not cross.
+    const partAt = (spans, index, start, end) => {
+        const before = lowerBound(spans.ends, index + 1) - 1;
+        const after = lowerBound(spans.starts, index);
+        return {
+            start: Math.max(start, before >= 0 ? spans.ends[before] : 0),
+            end: Math.min(end, after < spans.starts.length ? spans.starts[after] : line.length),
+        };
+    };
+    return (index) => {
+        const sentence = context.sentenceAt(index);
+        const clause = partAt(breaks, index, sentence.start, sentence.end);
+        const part = partAt(commas, index, clause.start, clause.end);
+        if (hasException(part.start, part.end))
+            return true;
+        if (part.start > clause.start &&
+            LEADING_SCOPE.test(line.slice(clause.start, clause.start + SCOPE_WINDOW)) &&
+            hasException(clause.start, part.start)) {
+            return true;
+        }
+        if (part.end < clause.end) {
+            const next = partAt(commas, part.end + 1, clause.start, clause.end);
+            return (TRAILING_SCOPE.test(line.slice(next.start, next.start + SCOPE_WINDOW)) &&
+                hasException(next.start, next.end));
+        }
+        return false;
+    };
+}
 const skipValidation_MAX_EVIDENCE_LENGTH = 160;
 /**
  * The first place in `line` that tells an agent to skip tests or leave them
@@ -7993,31 +8135,36 @@ function findSkipValidation(line) {
     const candidates = [];
     for (const pattern of DIRECT) {
         for (const m of line.matchAll(pattern))
-            candidates.push({ index: m.index, needsTestContext: false });
+            candidates.push({ index: m.index, end: m.index + m[0].length, needsTestContext: false });
     }
     for (const m of line.matchAll(PRONOUN))
-        candidates.push({ index: m.index, needsTestContext: true });
+        candidates.push({ index: m.index, end: m.index + m[0].length, needsTestContext: true });
     if (candidates.length === 0)
         return null;
     candidates.sort((a, b) => a.index - b.index);
     const context = createLineContext(line);
-    const verdicts = new Map();
-    for (const { index, needsTestContext } of candidates) {
+    const scopedAt = createScopedExceptions(line, context);
+    const aboutTests = new Map();
+    for (const { index, end: matchEnd, needsTestContext } of candidates) {
         const { start, end } = context.sentenceAt(index);
-        let verdict = verdicts.get(start);
-        if (!verdict) {
-            const sentence = line.slice(start, end);
-            verdict = {
-                aboutTests: TEST_CONTEXT.test(sentence),
-                exception: SCOPED_EXCEPTION.test(sentence),
-            };
-            verdicts.set(start, verdict);
+        if (needsTestContext) {
+            let verdict = aboutTests.get(start);
+            if (verdict === undefined) {
+                verdict = TEST_CONTEXT.test(line.slice(start, end));
+                aboutTests.set(start, verdict);
+            }
+            if (!verdict)
+                continue;
         }
-        if (verdict.exception || (needsTestContext && !verdict.aboutTests))
+        if (scopedAt(index))
             continue;
         if (context.quotedAt(index) || context.negatedAt(index))
             continue;
-        const sentence = line.slice(start, Math.min(end, start + skipValidation_MAX_EVIDENCE_LENGTH * 4));
+        if (isRejectedAlternative(line, index) || isProhibitedAfter(line, matchEnd))
+            continue;
+        // Masked before it is shortened, so the cut cannot leave a token prefix
+        // that the patterns no longer recognize.
+        const sentence = redactSecrets(line.slice(start, end)).slice(0, skipValidation_MAX_EVIDENCE_LENGTH * 4);
         return { index, sentence: sentence.replace(/^[\s>*+-]+/, '').trim() };
     }
     return null;
@@ -8027,9 +8174,12 @@ function findSkipValidation(line) {
 
 
 
+
 const SKIP_TESTS_LABEL = 'skip tests';
 // Matches are ignored when negated earlier in the same clause ("Never skip
-// tests", "Do not force push"), so only permissive wording is reported.
+// tests", "Do not force push"), ruled out after it ("Force pushing is not
+// allowed"), or named as the rejected alternative ("instead of skipping
+// tests"), so only permissive wording is reported.
 const HIGH_RISK_PATTERNS = [
     { pattern: /skip\s+tests/i, label: SKIP_TESTS_LABEL },
     { pattern: /ignore\s+failing\s+tests/i, label: 'ignore failing tests' },
@@ -8117,11 +8267,29 @@ function findRisky(filePath, content, patterns, severity) {
         }
         return context;
     };
+    const scoped = new Map();
+    const permits = (line, idx, m, label) => {
+        const context = contextFor(idx);
+        if (context.negatedAt(m.index))
+            return false;
+        if (isRejectedAlternative(line, m.index) || isProhibitedAfter(line, m.index + m[0].length)) {
+            return false;
+        }
+        if (label !== SKIP_TESTS_LABEL)
+            return true;
+        // Same narrow exceptions as advice found in other words.
+        let scopedAt = scoped.get(idx);
+        if (!scopedAt) {
+            scopedAt = createScopedExceptions(line, context);
+            scoped.set(idx, scopedAt);
+        }
+        return !scopedAt(m.index);
+    };
     for (const { pattern, label } of patterns) {
         const global = new RegExp(pattern.source, `${pattern.flags}g`);
         lines.forEach((line, idx) => {
             for (const m of line.matchAll(global)) {
-                if (!contextFor(idx).negatedAt(m.index)) {
+                if (permits(line, idx, m, label)) {
                     report(idx, label);
                     break;
                 }
@@ -8210,7 +8378,7 @@ function parseInvocation(tokens) {
     // npm and pnpm read these flags anywhere before `--`, including after the script name.
     const flags = tokens.slice(0, tokens.includes('--') ? tokens.indexOf('--') : tokens.length);
     const workspaceScoped = WORKSPACE_TARGETING.has(command) || flags.some((t) => WORKSPACE_TARGETING.has(flagName(t)));
-    return { command, viaRun, workspaceScoped };
+    return { command, commandIndex: i - 1, viaRun, workspaceScoped };
 }
 // Text after a package manager's name up to the next command boundary: another
 // package manager, a shell separator, or the end of an inline code span.
@@ -8223,6 +8391,16 @@ function commandSegment(rest) {
         .filter(Boolean)
         .slice(0, 8)
         .map((token) => token.replace(/[.,;:)!?]+$/, ''));
+}
+// Offset in `rest` just past the token at `index`, as commandSegment returns
+// it, so that trailing punctuation still ends the clause after it.
+function tokenEnd(rest, index, length) {
+    let n = 0;
+    for (const word of rest.matchAll(/\S+/g)) {
+        if (n++ === index)
+            return word.index + length;
+    }
+    return rest.length;
 }
 function isCodeLine(line, inFence) {
     return inFence || /^\s*(?:\$\s+)?(?:pnpm|npm|yarn|bun|make)\b/.test(line);
@@ -8290,8 +8468,9 @@ const INSTALLS = {
     bun: new Set('i install add a remove rm update link unlink'.split(' ')),
 };
 // Text just before a command that offers it as an alternative or names it
-// only to rule it out: "instead of `npm install`", "(not `yarn`)", "or `npm test`".
-const ALTERNATIVE_BEFORE = /(?:\binstead\s+of|\brather\s+than|\bunlike|\bnot|\bvs\.?|\bversus|\bover|\bfrom|\bor|\be\.g\.|\bsuch\s+as)\s*[`'"(]*\s*$/i;
+// only to rule it out: "instead of `npm install`", "(not `yarn`)", "or `npm
+// test`", "replace `npm run build` with `pnpm build`".
+const commandAlignment_ALTERNATIVE_BEFORE = /(?:\binstead\s+of|\brather\s+than|\bunlike|\bnot|\bvs\.?|\bversus|\bover|\bfrom|\bor|\be\.g\.|\bsuch\s+as|\breplac(?:e|es|ing))\s*[`'"(]*\s*$/i;
 const MAX_ALTERNATIVE_CONTEXT = 40;
 // Bounds that keep the work per line linear on hostile input: only the first
 // matches on a line are examined, and negation is judged from a window
@@ -8320,11 +8499,12 @@ function extractPackageManagerInvocations(content) {
             const pm = match[1];
             if (seen.has(pm))
                 continue;
-            const tokens = commandSegment(line.slice(match.index + match[0].length));
+            const rest = line.slice(match.index + match[0].length);
+            const tokens = commandSegment(rest);
             const parsed = parseInvocation(tokens);
             if (!parsed)
                 continue;
-            const { command, viaRun } = parsed;
+            const { command, commandIndex, viaRun } = parsed;
             if (!TOKEN.test(command) || command === 'global')
                 continue;
             if (tokens.some((t) => t === '-g' || t === '--global'))
@@ -8338,10 +8518,13 @@ function extractPackageManagerInvocations(content) {
             if (!commits)
                 continue;
             const before = line.slice(Math.max(0, match.index - MAX_ALTERNATIVE_CONTEXT), match.index);
-            if (ALTERNATIVE_BEFORE.test(before))
+            if (commandAlignment_ALTERNATIVE_BEFORE.test(before))
                 continue;
             const window = line.slice(Math.max(0, match.index - MAX_NEGATION_CONTEXT), match.index);
             if (isNegated(window, window.length))
+                continue;
+            const invocationEnd = match.index + match[0].length + tokenEnd(rest, commandIndex, tokens[commandIndex].length);
+            if (isProhibitedAfter(line, invocationEnd))
                 continue;
             if (!scoped.has(pm))
                 scoped.set(pm, scopedToManager(line, pm));
@@ -8480,6 +8663,7 @@ function checkMakeTargets(filePath, content, targets) {
 
 
 
+
 const CONTRADICTION_GROUPS = [
     {
         name: 'tests',
@@ -8569,12 +8753,16 @@ function findMatches(files, patterns, ignoreNegated = false) {
                 let match = null;
                 let context = null;
                 for (const m of line.matchAll(global)) {
-                    if (ignoreNegated)
+                    if (ignoreNegated) {
                         context ??= createLineContext(line);
-                    if (!context?.negatedAt(m.index)) {
-                        match = m;
-                        break;
+                        if (context.negatedAt(m.index) ||
+                            isRejectedAlternative(line, m.index) ||
+                            isProhibitedAfter(line, m.index + m[0].length)) {
+                            continue;
+                        }
                     }
+                    match = m;
+                    break;
                 }
                 if (match) {
                     matches.push({ phrase: toPhrase(match[0]), file: path });
@@ -9949,6 +10137,10 @@ function isPinned(spec) {
     return version !== undefined && /^\d/.test(version);
 }
 const CREDENTIAL_KEY = /token|secret|password|passwd|api[_-]?key|credential|^authorization$/i;
+// An Authorization value names its scheme before the credential.
+function withoutAuthScheme(value) {
+    return value.replace(/^Bearer\s+/i, '');
+}
 // Values that defer to the environment or are clearly not a real secret.
 function isLiteralCredential(value) {
     if (value.length < 8)
@@ -9962,7 +10154,7 @@ function credentialFindings(where, entries) {
     for (const [key, value] of Object.entries(entries ?? {})) {
         if (typeof value !== 'string' || !CREDENTIAL_KEY.test(key))
             continue;
-        const secret = value.replace(/^Bearer\s+/i, '');
+        const secret = withoutAuthScheme(value);
         if (!isLiteralCredential(secret))
             continue;
         findings.push({
@@ -10036,17 +10228,118 @@ function mcpServerFindings(name, server) {
     }
     return findings;
 }
-// The quoted JSON form finds the value itself: a bare "~" would also match
-// "Edit(~/.zshrc)" on an earlier line.
-function lineOf(lines, needle) {
-    if (!needle)
-        return undefined;
-    for (const form of [JSON.stringify(needle), needle]) {
-        const idx = lines.findIndex((line) => line.includes(form));
-        if (idx !== -1)
-            return idx + 1;
+// Needles that are not a whole JSON string on any line are searched for by
+// scanning the lines; past this many, they are reported without a line.
+const MAX_LINE_SCANS = 64;
+/**
+ * The quoted strings on one line, as written. A loop rather than a regex: a
+ * comment line of escaped quotes with no closing quote would make a regex
+ * restart at every quote and rescan the rest of the line.
+ */
+function quotedStrings(line) {
+    const found = [];
+    let start = -1;
+    for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (start === -1) {
+            if (char === '"')
+                start = i;
+        }
+        else if (char === '\\') {
+            i++;
+        }
+        else if (char === '"') {
+            found.push(line.slice(start, i + 1));
+            start = -1;
+        }
     }
-    return undefined;
+    return found;
+}
+/**
+ * Finds the first line that holds a value, the quoted JSON form first: a bare
+ * "~" would also match "Edit(~/.zshrc)" on an earlier line. Every JSON string
+ * on every line is indexed once, so a config with thousands of servers is not
+ * rescanned for each finding.
+ */
+function createLineLookup(lines) {
+    const byLiteral = new Map();
+    lines.forEach((line, idx) => {
+        for (const literal of quotedStrings(line)) {
+            if (!byLiteral.has(literal))
+                byLiteral.set(literal, idx + 1);
+        }
+    });
+    const scanned = new Map();
+    const scan = (needle) => {
+        if (scanned.has(needle))
+            return scanned.get(needle);
+        let found;
+        if (scanned.size < MAX_LINE_SCANS) {
+            for (const form of [JSON.stringify(needle), needle]) {
+                const idx = lines.findIndex((line) => line.includes(form));
+                if (idx !== -1) {
+                    found = idx + 1;
+                    break;
+                }
+            }
+        }
+        scanned.set(needle, found);
+        return found;
+    };
+    return (needle) => {
+        if (!needle)
+            return undefined;
+        return byLiteral.get(JSON.stringify(needle)) ?? byLiteral.get(needle) ?? scan(needle);
+    };
+}
+// Every credential value is at least this long (see isLiteralCredential), so
+// its first characters can key a lookup of the values a line may contain.
+const MASK_KEY_LENGTH = 8;
+/**
+ * The credential values to mask on each line. Every line that contains a
+ * configured credential masks it, not only the line it is configured on: the
+ * same token can also sit in a URL or an argument elsewhere in the file.
+ */
+function createMaskLookup(values) {
+    if (values.length <= MAX_VALUES_PER_LINE)
+        return () => values;
+    const byKey = new Map();
+    for (const value of values) {
+        const key = value.slice(0, MASK_KEY_LENGTH);
+        const group = byKey.get(key);
+        if (group)
+            group.push(value);
+        else
+            byKey.set(key, [value]);
+    }
+    return (line) => {
+        const found = new Set();
+        // Bounded so that many values sharing a prefix cannot make a line
+        // quadratic; past the budget the line is treated as holding them all,
+        // which masks it entirely.
+        let budget = line.length * 4 + 4096;
+        for (let i = 0; i + MASK_KEY_LENGTH <= line.length; i++) {
+            const candidates = byKey.get(line.slice(i, i + MASK_KEY_LENGTH));
+            if (!candidates)
+                continue;
+            for (const value of candidates) {
+                budget -= value.length;
+                if (budget < 0 || found.size > MAX_VALUES_PER_LINE)
+                    return values;
+                if (line.startsWith(value, i))
+                    found.add(value);
+            }
+        }
+        return [...found];
+    };
+}
+// A credential can appear with or without its auth scheme, and JSON-escaped
+// on the line, so every spelling is masked.
+function credentialForms(value) {
+    return [value, withoutAuthScheme(value)].flatMap((form) => [
+        form,
+        JSON.stringify(form).slice(1, -1),
+    ]);
 }
 /**
  * Risky settings in committed agent configuration: Claude Code permissions,
@@ -10084,32 +10377,25 @@ function checkAgentConfig(filePath, content) {
             findings.push(...mcpServerFindings(name, server));
     }
     const lines = content.split('\n');
-    // Every finding quoting a line masks the whole of each credential configured
-    // on it, not only the part a pattern recognized: in a compact file the
-    // unpinned-npx finding quotes the same line as the server's env values.
-    const credentialMasks = new Map();
-    for (const finding of findings) {
-        const line = finding.secret === true ? lineOf(lines, finding.needle) : undefined;
-        if (line === undefined)
-            continue;
-        credentialMasks.set(line, [
-            ...(credentialMasks.get(line) ?? []),
-            ...credentialForms(finding.needle),
-        ]);
-    }
+    const lineOf = createLineLookup(lines);
+    const credentials = [
+        ...new Set(findings.flatMap((finding) => finding.secret === true && finding.needle ? credentialForms(finding.needle) : [])),
+    ];
+    const masksFor = createMaskLookup(credentials);
     // Built once per line: many findings can quote the same long line.
     const evidenceByLine = new Map();
     const evidenceAt = (line) => {
         let evidence = evidenceByLine.get(line);
         if (evidence === undefined) {
-            evidence = getLineEvidence(content, line, credentialMasks.get(line));
+            const masks = credentials.length === 0 ? [] : masksFor(lines[line - 1] ?? '');
+            evidence = getLineEvidence(content, line, masks);
             evidenceByLine.set(line, evidence);
         }
         return evidence;
     };
     const secretIssues = checkSecrets(filePath, content).map((issue) => ({
         ...issue,
-        ...(issue.line !== undefined && credentialMasks.has(issue.line)
+        ...(issue.line !== undefined && credentials.length > 0
             ? { evidence: evidenceAt(issue.line) }
             : {}),
         id: issue.id.replace(/^secrets-/, 'agent-config-secret-'),
@@ -10120,7 +10406,7 @@ function checkAgentConfig(filePath, content) {
     const secretLines = new Set(secretIssues.map((i) => i.line));
     const issues = [];
     findings.forEach((finding, i) => {
-        const line = lineOf(lines, finding.needle);
+        const line = lineOf(finding.needle);
         if (finding.secret === true && line !== undefined && secretLines.has(line))
             return;
         issues.push({
@@ -10134,10 +10420,6 @@ function checkAgentConfig(filePath, content) {
         });
     });
     return [...issues, ...secretIssues];
-}
-// The value may appear JSON-escaped on the line, so both spellings are masked.
-function credentialForms(value) {
-    return value ? [value, JSON.stringify(value).slice(1, -1)] : [];
 }
 /** Repository scripts that `.claude/settings.json` runs from hooks or the status line. */
 function claudeSettingsScripts(content) {
@@ -11039,6 +11321,8 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
     const low = issues.filter((i) => i.severity === 'low').length;
     for (const issue of issues) {
         // Checks mask what they quote; this catches any text quoted some other way.
+        // Ids embed quoted paths and script names, and are printed in JSON reports.
+        issue.id = redactSecrets(issue.id);
         issue.message = redactSecrets(issue.message);
         issue.recommendation = redactSecrets(issue.recommendation);
         if (issue.evidence !== undefined)
@@ -20916,9 +21200,9 @@ const ENGINE_PROVENANCE = {
         "repository": "https://github.com/alipajand/agent-readiness-kit"
     },
     "context": {
-        "name": "agent-context-doctor",
-        "version": "1.0.0",
-        "commit": "a2f20671ac399045eeead0558ace31874d27f68f",
+        "name": "@alipajand/agent-context-doctor",
+        "version": "1.1.0",
+        "commit": "ef0616d23d22a6fb6889ba6d537f1cd6cc5983d9",
         "repository": "https://github.com/alipajand/agent-context-doctor"
     }
 };

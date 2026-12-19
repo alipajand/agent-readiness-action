@@ -115,7 +115,8 @@ describe('hostile repositories', () => {
     for (const hit of hits) expect(hit).toMatch(/\.(file|path|files\.\d+)$/);
     const ids = report.context.result.report.issues.map((i) => i.id);
     expect(ids.some((id) => id.includes('ghp_****'))).toBe(true);
-    expect(report.context.result.redactions).toBeGreaterThan(0);
+    // agent-context-doctor 1.1.0 masks ids itself, so the runtime's second pass finds none left.
+    expect(report.context.result.redactions).toBe(0);
   });
 
   it('escapes Markdown and shows hidden characters in the Markdown report', async () => {
