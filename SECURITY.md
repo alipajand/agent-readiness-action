@@ -40,8 +40,11 @@ help most), and the action version or commit SHA you ran.
 
 ## Design boundaries
 
-- **Nothing is fetched at run time.** Both engines are compiled into `dist/index.js` from pinned
+- **Nothing is fetched at run time.** The engines are compiled into `dist/index.js` from pinned
   submodules.
+- **A pull request cannot weaken its own review.** With `pr-risk`, agent-pr-reviewer-lite's config
+  and CODEOWNERS are read from the pull request's base commit, never from its checkout, and the
+  review only reads git objects: nothing from the repository is executed.
 - **No telemetry and no LLM calls.** The only network access is the optional GitHub API call for
   the PR comment.
 - **Least privilege.** Auditing needs `contents: read`. PR comments additionally need

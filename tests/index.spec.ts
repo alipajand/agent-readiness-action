@@ -5,6 +5,7 @@ const setFailed = vi.fn();
 const setOutput = vi.fn();
 const info = vi.fn();
 const warning = vi.fn();
+const notice = vi.fn();
 const startGroup = vi.fn();
 const endGroup = vi.fn();
 
@@ -27,6 +28,7 @@ vi.mock('@actions/core', () => ({
   setOutput: (...a: unknown[]) => setOutput(...a),
   info: (...a: unknown[]) => info(...a),
   warning: (...a: unknown[]) => warning(...a),
+  notice: (...a: unknown[]) => notice(...a),
   debug: () => undefined,
   startGroup: (...a: unknown[]) => startGroup(...a),
   endGroup: (...a: unknown[]) => endGroup(...a),
@@ -42,6 +44,17 @@ const runContextAudit = vi.fn();
 vi.mock('../src/runDoctor', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/runDoctor')>();
   return { ...actual, runContextAudit: (...a: unknown[]) => runContextAudit(...a) };
+});
+
+const runPrReview = vi.fn();
+const pullRequestRefs = vi.fn();
+vi.mock('../src/runReviewer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/runReviewer')>();
+  return {
+    ...actual,
+    runPrReview: (...a: unknown[]) => runPrReview(...a),
+    pullRequestRefs: (...a: unknown[]) => pullRequestRefs(...a),
+  };
 });
 
 const runArk = vi.fn();
@@ -468,5 +481,152 @@ describe('index run() — context audit', () => {
     inputs = { 'context-fail-on': 'high' };
     await loadIndex();
     expect(setFailed).toHaveBeenCalledWith(expect.stringContaining('needs context-audit'));
+  });
+
+  describe('pr-risk', () => {
+    const REFS = { base: 'a'.repeat(40), head: 'b'.repeat(40), eventName: 'pull_request' };
+    const finding = (severity: 'low' | 'medium' | 'high', file: string) => ({
+      id: `rule-${severity}`,
+      label: `Label ${severity}`,
+      severity,
+      file,
+      reason: `Reason for ${file}`,
+    });
+    const review = (overallRisk: 'low' | 'medium' | 'high', findings: unknown[]) => ({
+      report: { base: REFS.base, head: REFS.head, overallRisk, totalFiles: 3, findings },
+      base: REFS.base,
+      head: REFS.head,
+      failOn: 'high',
+      failed: false,
+      config: null,
+    });
+
+    it('does not run unless pr-risk is true', async () => {
+      await loadIndex();
+      expect(runPrReview).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalledWith('pr-risk', expect.anything());
+    });
+
+    it('rejects an invalid pr-risk-fail-on before auditing', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'critical' };
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining('Invalid pr-risk-fail-on'));
+      expect(runArk).not.toHaveBeenCalled();
+    });
+
+    it('rejects pr-risk-fail-on without pr-risk', async () => {
+      inputs = { 'pr-risk-fail-on': 'high' };
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining('needs pr-risk'));
+    });
+
+    it('skips the review outside pull request events', async () => {
+      inputs = { 'pr-risk': 'true' };
+      pullRequestRefs.mockReturnValue(null);
+      await loadIndex();
+      expect(runPrReview).not.toHaveBeenCalled();
+      expect(info).toHaveBeenCalledWith(expect.stringContaining('skipping the review'));
+      expect(setFailed).not.toHaveBeenCalled();
+    });
+
+    it('sets outputs, annotates, and adds a summary section without failing by default', async () => {
+      inputs = { 'pr-risk': 'true' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockReturnValue(
+        review('high', [finding('medium', 'b.ts'), finding('high', 'a.ts')]),
+      );
+      await loadIndex();
+      expect(runPrReview).toHaveBeenCalledWith('.', REFS);
+      expect(setOutput).toHaveBeenCalledWith('pr-risk', 'high');
+      expect(setOutput).toHaveBeenCalledWith('pr-risk-finding-count', '2');
+      expect(warning).toHaveBeenCalledWith('Label high: Reason for a.ts', {
+        title: 'PR risk (high)',
+        file: 'a.ts',
+      });
+      expect(notice).toHaveBeenCalledWith('Label medium: Reason for b.ts', {
+        title: 'PR risk (medium)',
+        file: 'b.ts',
+      });
+      expect(summaryAddRaw).toHaveBeenCalledWith(
+        expect.stringContaining('### Pull request risk: 🔴 high'),
+      );
+      expect(setFailed).not.toHaveBeenCalled();
+    });
+
+    it('does not annotate when pr-risk-annotations is false', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-annotations': 'false' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockReturnValue(review('high', [finding('high', 'a.ts')]));
+      await loadIndex();
+      expect(warning).not.toHaveBeenCalled();
+      expect(notice).not.toHaveBeenCalled();
+    });
+
+    it('fails at or above pr-risk-fail-on and passes below it', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'medium' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockReturnValue(review('medium', [finding('medium', 'b.ts')]));
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith(
+        expect.stringContaining('rated this pull request medium'),
+      );
+
+      vi.clearAllMocks();
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'high' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runArk.mockResolvedValue({ result: RESULT });
+      runPrReview.mockReturnValue(review('medium', [finding('medium', 'b.ts')]));
+      await loadIndex();
+      expect(setFailed).not.toHaveBeenCalled();
+    });
+
+    it('warns and leaves the outputs empty when the review cannot run in report-only mode', async () => {
+      inputs = { 'pr-risk': 'true' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockImplementationOnce(() => {
+        throw new Error('diff over 64 MiB');
+      });
+      await loadIndex();
+      expect(setFailed).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(
+        'agent-pr-reviewer-lite failed: diff over 64 MiB The pull request risk review was skipped.',
+      );
+      expect(setOutput).not.toHaveBeenCalledWith('pr-risk', expect.anything());
+      expect(setOutput).toHaveBeenCalledWith('score', expect.any(String));
+    });
+
+    it('fails the step when the review cannot run and pr-risk-fail-on is set', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'high' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockImplementationOnce(() => {
+        throw new Error('the base commit is not in the checkout');
+      });
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith(
+        'agent-pr-reviewer-lite failed: the base commit is not in the checkout',
+      );
+
+      vi.clearAllMocks();
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'high' };
+      runArk.mockResolvedValue({ result: RESULT });
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockImplementationOnce(() => {
+        throw 'git exited with 128';
+      });
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith('agent-pr-reviewer-lite failed: git exited with 128');
+    });
+
+    it('counts several findings in the failure message', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'low' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockReturnValue(
+        review('high', [finding('high', 'a.ts'), finding('low', 'c.ts')]),
+      );
+      await loadIndex();
+      expect(setFailed).toHaveBeenCalledWith(
+        expect.stringContaining('(2 findings need human review)'),
+      );
+    });
   });
 });

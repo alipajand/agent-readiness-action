@@ -36,7 +36,7 @@ describe('skill bundle', () => {
 
   it('names the engine commits it was built from', () => {
     expect(code.split('\n')[1]).toMatch(
-      /^\/\/ Engines: agent-readiness-kit@\S+ \([0-9a-f]{40}\), agent-context-doctor@\S+ \([0-9a-f]{40}\)$/,
+      /^\/\/ Engines: (?:@alipajand\/)?agent-readiness-kit@\S+ \([0-9a-f]{40}\), (?:@alipajand\/)?agent-context-doctor@\S+ \([0-9a-f]{40}\)$/,
     );
   });
 });
