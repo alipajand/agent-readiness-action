@@ -166,13 +166,19 @@ async function run(): Promise<void> {
       try {
         prRisk = runPrReview(repoPath, refs);
       } catch (err) {
-        core.setFailed(
-          `agent-pr-reviewer-lite failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        return;
+        const message = `agent-pr-reviewer-lite failed: ${err instanceof Error ? err.message : String(err)}`;
+        // A gate that cannot run must fail the job. In report-only mode the rest of the
+        // report is still useful, so the failure is a warning and the outputs stay empty.
+        if (prRiskFailOn) {
+          core.setFailed(message);
+          return;
+        }
+        core.warning(`${message} The pull request risk review was skipped.`);
       }
-      core.setOutput('pr-risk', prRisk.report.overallRisk);
-      core.setOutput('pr-risk-finding-count', String(prRisk.report.findings.length));
+      if (prRisk) {
+        core.setOutput('pr-risk', prRisk.report.overallRisk);
+        core.setOutput('pr-risk-finding-count', String(prRisk.report.findings.length));
+      }
     }
   }
 

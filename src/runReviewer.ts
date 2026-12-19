@@ -17,6 +17,9 @@ export function isRiskLevel(value: string): value is RiskLevel {
 export interface PullRequestRefs {
   base: string;
   head: string;
+  /** The pull request number, for the fetch command in error messages. */
+  number?: number;
+  eventName: 'pull_request' | 'pull_request_target';
 }
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -38,13 +41,36 @@ export function pullRequestRefs(
   } catch {
     return null;
   }
-  const pr = (payload as { pull_request?: { base?: { sha?: unknown }; head?: { sha?: unknown } } })
-    .pull_request;
+  const pr = (
+    payload as {
+      pull_request?: { number?: unknown; base?: { sha?: unknown }; head?: { sha?: unknown } };
+    }
+  ).pull_request;
   const base = pr?.base?.sha;
   const head = pr?.head?.sha;
   if (typeof base !== 'string' || typeof head !== 'string') return null;
   if (!SHA.test(base) || !SHA.test(head)) return null;
-  return { base, head };
+  const number = pr?.number;
+  return {
+    base,
+    head,
+    eventName,
+    ...(typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? { number } : {}),
+  };
+}
+
+/** Why a commit is missing from the checkout, and the safe way to fetch it. */
+function missingCommitMessage(name: 'base' | 'head', sha: string, refs: PullRequestRefs): string {
+  const missing = `the pull request's ${name} commit ${sha} is not in the checkout.`;
+  if (name === 'head' && refs.eventName === 'pull_request_target') {
+    const ref = refs.number ? `refs/pull/${refs.number}/head` : 'refs/pull/<number>/head';
+    return (
+      `${missing} pull_request_target checks out the base branch. Fetch the head commit without ` +
+      `checking it out: git fetch --no-tags origin +${ref}. Never check out a pull request's ` +
+      'head in pull_request_target, where the job has secrets and a write token.'
+    );
+  }
+  return `${missing} Check out with fetch-depth: 0 so both commits are available.`;
 }
 
 /** Top-level directory of the git repository that contains `dir`. */
@@ -87,12 +113,7 @@ export function runPrReview(
     ['base', refs.base],
     ['head', refs.head],
   ] as const) {
-    if (!hasCommit(root, sha)) {
-      throw new Error(
-        `the pull request's ${name} commit ${sha} is not in the checkout. ` +
-          'Check out with fetch-depth: 0 so both commits are available.',
-      );
-    }
+    if (!hasCommit(root, sha)) throw new Error(missingCommitMessage(name, sha, refs));
   }
   return reviewChanges({ base: refs.base, head: refs.head, configRef: refs.base, cwd: root });
 }

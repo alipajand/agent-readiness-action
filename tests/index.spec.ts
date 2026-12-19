@@ -484,7 +484,7 @@ describe('index run() — context audit', () => {
   });
 
   describe('pr-risk', () => {
-    const REFS = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+    const REFS = { base: 'a'.repeat(40), head: 'b'.repeat(40), eventName: 'pull_request' };
     const finding = (severity: 'low' | 'medium' | 'high', file: string) => ({
       id: `rule-${severity}`,
       label: `Label ${severity}`,
@@ -580,8 +580,23 @@ describe('index run() — context audit', () => {
       expect(setFailed).not.toHaveBeenCalled();
     });
 
-    it('fails the step when the review cannot run', async () => {
+    it('warns and leaves the outputs empty when the review cannot run in report-only mode', async () => {
       inputs = { 'pr-risk': 'true' };
+      pullRequestRefs.mockReturnValue(REFS);
+      runPrReview.mockImplementationOnce(() => {
+        throw new Error('diff over 64 MiB');
+      });
+      await loadIndex();
+      expect(setFailed).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledWith(
+        'agent-pr-reviewer-lite failed: diff over 64 MiB The pull request risk review was skipped.',
+      );
+      expect(setOutput).not.toHaveBeenCalledWith('pr-risk', expect.anything());
+      expect(setOutput).toHaveBeenCalledWith('score', expect.any(String));
+    });
+
+    it('fails the step when the review cannot run and pr-risk-fail-on is set', async () => {
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'high' };
       pullRequestRefs.mockReturnValue(REFS);
       runPrReview.mockImplementationOnce(() => {
         throw new Error('the base commit is not in the checkout');
@@ -592,6 +607,7 @@ describe('index run() — context audit', () => {
       );
 
       vi.clearAllMocks();
+      inputs = { 'pr-risk': 'true', 'pr-risk-fail-on': 'high' };
       runArk.mockResolvedValue({ result: RESULT });
       pullRequestRefs.mockReturnValue(REFS);
       runPrReview.mockImplementationOnce(() => {

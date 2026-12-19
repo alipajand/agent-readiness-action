@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pullRequestRefs, riskAtOrAbove, runPrReview } from '../src/runReviewer';
-import { formatPrRiskLog, formatPrRiskSection } from '../src/formatSummary';
+import { formatPrRiskLog, formatPrRiskSection, truncate } from '../src/formatSummary';
 
 const dirs: string[] = [];
 
@@ -66,9 +66,21 @@ const B = 'b'.repeat(40);
 
 describe('pullRequestRefs', () => {
   it('reads base and head SHAs from pull_request and pull_request_target events', () => {
-    const file = eventFile({ pull_request: { base: { sha: A }, head: { sha: B } } });
-    expect(pullRequestRefs('pull_request', file)).toEqual({ base: A, head: B });
-    expect(pullRequestRefs('pull_request_target', file)).toEqual({ base: A, head: B });
+    const file = eventFile({ pull_request: { number: 7, base: { sha: A }, head: { sha: B } } });
+    expect(pullRequestRefs('pull_request', file)).toEqual({
+      base: A,
+      head: B,
+      number: 7,
+      eventName: 'pull_request',
+    });
+    expect(pullRequestRefs('pull_request_target', file)).toEqual({
+      base: A,
+      head: B,
+      number: 7,
+      eventName: 'pull_request_target',
+    });
+    const odd = eventFile({ pull_request: { number: '7', base: { sha: A }, head: { sha: B } } });
+    expect(pullRequestRefs('pull_request', odd)).not.toHaveProperty('number');
   });
 
   it('returns null for other events, missing payloads, and values that are not SHAs', () => {
@@ -89,7 +101,7 @@ describe('runPrReview', () => {
       { '.github/CODEOWNERS': '/src/auth/ @org/security\n' },
       { 'src/auth/session.ts': 'export {};\n', '.github/CODEOWNERS': '* @someone-else\n' },
     );
-    const result = runPrReview('.', pr, pr.root);
+    const result = runPrReview('.', { ...pr, eventName: 'pull_request' }, pr.root);
     expect(result.report.overallRisk).toBe('high');
     const auth = result.report.findings.find((f) => f.file === 'src/auth/session.ts');
     expect(auth?.owners).toEqual(['@org/security']);
@@ -105,7 +117,7 @@ describe('runPrReview', () => {
         '.github/workflows/ci.yml': 'on: push\n',
       },
     );
-    const result = runPrReview('.', pr, pr.root);
+    const result = runPrReview('.', { ...pr, eventName: 'pull_request' }, pr.root);
     expect(result.config).toBeNull();
     expect(result.report.findings.map((f) => f.id)).toEqual(
       expect.arrayContaining(['ci-workflow-changed', 'reviewer-config-changed']),
@@ -117,25 +129,41 @@ describe('runPrReview', () => {
       { 'agent-pr-reviewer-lite.config.json': '{"ignore":["docs/**"]}' },
       { 'docs/auth/guide.md': 'hello\n' },
     );
-    expect(runPrReview('.', pr, pr.root).report.findings).toEqual([]);
+    expect(runPrReview('.', { ...pr, eventName: 'pull_request' }, pr.root).report.findings).toEqual(
+      [],
+    );
   });
 
   it('runs from a repo-path subdirectory against the repository root', () => {
     const pr = pullRequest({ 'packages/app/README.md': 'x\n' }, { 'src/billing/plan.ts': 'x\n' });
-    const result = runPrReview('packages/app', pr, pr.root);
+    const result = runPrReview('packages/app', { ...pr, eventName: 'pull_request' }, pr.root);
     expect(result.report.findings.map((f) => f.file)).toContain('src/billing/plan.ts');
   });
 
   it('explains how to fetch the commits when one is missing', () => {
     const pr = pullRequest({}, { 'a.txt': 'a\n' });
-    expect(() => runPrReview('.', { base: A, head: pr.head }, pr.root)).toThrow(/fetch-depth: 0/);
+    const event = 'pull_request' as const;
+    expect(() => runPrReview('.', { base: A, head: pr.head, eventName: event }, pr.root)).toThrow(
+      /fetch-depth: 0/,
+    );
+  });
+
+  it('tells pull_request_target users to fetch the head without checking it out', () => {
+    const pr = pullRequest({}, { 'a.txt': 'a\n' });
+    const target = 'pull_request_target' as const;
+    expect(() =>
+      runPrReview('.', { base: pr.base, head: B, eventName: target, number: 12 }, pr.root),
+    ).toThrow(/git fetch --no-tags origin \+refs\/pull\/12\/head\. Never check out/);
+    expect(() => runPrReview('.', { base: pr.base, head: B, eventName: target }, pr.root)).toThrow(
+      /refs\/pull\/<number>\/head/,
+    );
   });
 });
 
 describe('PR risk formatting', () => {
   it('escapes file names in the log and the Markdown section', () => {
     const pr = pullRequest({}, { 'src/auth/[x](https:evil)|`::warning::`.ts': 'x\n' });
-    const result = runPrReview('.', pr, pr.root);
+    const result = runPrReview('.', { ...pr, eventName: 'pull_request' }, pr.root);
     const section = formatPrRiskSection(result);
     expect(section).toContain('### Pull request risk: 🔴 high');
     const row = section.split('\n').find((l) => l.startsWith('| high')) ?? '';
@@ -184,5 +212,38 @@ describe('PR risk details', () => {
     const section = formatPrRiskSection(result);
     expect(section).toContain('| `@org/a` `@b` |');
     expect(section).toContain('_…and 2 more (see the workflow log)_');
+  });
+
+  it('caps long cells and owner lists, and stops @mentions in reasons', () => {
+    const finding = {
+      id: 'r',
+      label: 'L',
+      severity: 'high' as const,
+      file: `${'d/'.repeat(400)}x.ts`,
+      reason: `ping @org/everyone ${'y'.repeat(500)}`,
+      owners: ['@a', '@b', '@c', '@d', '@e', '@f', '@g'],
+    };
+    const section = formatPrRiskSection({
+      report: { base: A, head: B, overallRisk: 'high', totalFiles: 1, findings: [finding] },
+      base: A,
+      head: B,
+      failOn: 'high',
+      failed: true,
+      config: null,
+    });
+    const row = section.split('\n').find((l) => l.startsWith('| high')) ?? '';
+    expect(row.length).toBeLessThan(700);
+    expect(row).toContain('…');
+    expect(row).toContain('@&#8203;org/everyone');
+    expect(row).not.toMatch(/(?<!`)@org\/everyone/);
+    expect(row).toContain('`@e` …');
+    expect(row).not.toContain('`@f`');
+  });
+});
+
+describe('truncate', () => {
+  it('keeps short values and cuts by code point', () => {
+    expect(truncate('abc', 3)).toBe('abc');
+    expect(truncate('😀😀😀😀', 3)).toBe('😀😀…');
   });
 });

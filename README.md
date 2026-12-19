@@ -195,6 +195,24 @@ Fork pull requests work with the read-only token GitHub gives them: the review o
 objects, and annotations and the job summary need no write permission. Only `comment-on-pr`
 needs `pull-requests: write`, which fork pull requests do not get on `pull_request`.
 
+On `pull_request_target` the checkout is the base branch, so the pull request's head commit is
+missing. Fetch it as git objects only, and never check it out: that job has secrets and a write
+token, and a checked-out head would let the pull request's files run in it.
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
+    persist-credentials: false
+- run: git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head"
+  env:
+    PR_NUMBER: ${{ github.event.pull_request.number }}
+```
+
+In reporting mode, a review that cannot run (for example a missing commit or a diff over
+64 MiB) is a warning, the `pr-risk` outputs are empty, and the rest of the report is unchanged.
+With `pr-risk-fail-on`, it fails the job, because the check could not be made.
+
 ### Write a Markdown report artifact
 
 ```yaml

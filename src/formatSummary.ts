@@ -23,7 +23,16 @@ export function escapeMarkdown(value: string): string {
       .replace(/\|/g, '\\|')
       // A file name such as `[Click here](https://example.com)` must not render as a link.
       .replace(/[[\]]/g, '\\$&')
+      // `@name` in audited text must not notify a GitHub user or team. A zero-width
+      // space after `@` keeps it readable and stops the mention.
+      .replace(/@/g, '@&#8203;')
   );
+}
+
+/** `value` cut to `max` characters (by code point) with an ellipsis. */
+export function truncate(value: string, max: number): string {
+  const chars = Array.from(value);
+  return chars.length <= max ? value : `${chars.slice(0, max - 1).join('')}…`;
 }
 
 /**
@@ -254,6 +263,9 @@ export function formatContextSection(result: ContextAuditResult): string {
 }
 
 const PR_RISK_FINDING_LIMIT = 10;
+/** Longest file name or reason shown in a table cell, so a long one cannot crowd out the rest. */
+const PR_RISK_CELL_LIMIT = 200;
+const PR_RISK_OWNER_LIMIT = 5;
 
 const RISK_EMOJI: Record<RiskLevel, string> = { low: '🟢', medium: '🟡', high: '🔴' };
 
@@ -288,9 +300,13 @@ export function formatPrRiskSection(result: ReviewResult): string {
     lines.push('| Risk | File | Why | Owners |');
     lines.push('|------|------|-----|--------|');
     for (const f of findings.slice(0, PR_RISK_FINDING_LIMIT)) {
-      const owners = f.owners?.length ? f.owners.map((o) => tableCodeSpan(o)).join(' ') : '';
+      const owners = (f.owners ?? [])
+        .slice(0, PR_RISK_OWNER_LIMIT)
+        .map((o) => tableCodeSpan(truncate(o, 100)));
+      if ((f.owners?.length ?? 0) > PR_RISK_OWNER_LIMIT) owners.push('…');
+      const why = truncate(`${f.label}: ${f.reason}`, PR_RISK_CELL_LIMIT);
       lines.push(
-        `| ${f.severity} | ${tableCodeSpan(f.file)} | ${escapeMarkdown(f.label)}: ${escapeMarkdown(f.reason)} | ${owners} |`,
+        `| ${f.severity} | ${tableCodeSpan(truncate(f.file, PR_RISK_CELL_LIMIT))} | ${escapeMarkdown(why)} | ${owners.join(' ')} |`,
       );
     }
     if (findings.length > PR_RISK_FINDING_LIMIT) {

@@ -55484,15 +55484,31 @@ function pullRequestRefs(eventName = process.env.GITHUB_EVENT_NAME, eventPath = 
     catch {
         return null;
     }
-    const pr = payload
-        .pull_request;
+    const pr = payload.pull_request;
     const base = pr?.base?.sha;
     const head = pr?.head?.sha;
     if (typeof base !== 'string' || typeof head !== 'string')
         return null;
     if (!SHA.test(base) || !SHA.test(head))
         return null;
-    return { base, head };
+    const number = pr?.number;
+    return {
+        base,
+        head,
+        eventName,
+        ...(typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? { number } : {}),
+    };
+}
+/** Why a commit is missing from the checkout, and the safe way to fetch it. */
+function missingCommitMessage(name, sha, refs) {
+    const missing = `the pull request's ${name} commit ${sha} is not in the checkout.`;
+    if (name === 'head' && refs.eventName === 'pull_request_target') {
+        const ref = refs.number ? `refs/pull/${refs.number}/head` : 'refs/pull/<number>/head';
+        return (`${missing} pull_request_target checks out the base branch. Fetch the head commit without ` +
+            `checking it out: git fetch --no-tags origin +${ref}. Never check out a pull request's ` +
+            'head in pull_request_target, where the job has secrets and a write token.');
+    }
+    return `${missing} Check out with fetch-depth: 0 so both commits are available.`;
 }
 /** Top-level directory of the git repository that contains `dir`. */
 function gitRoot(dir) {
@@ -55529,10 +55545,8 @@ function runPrReview(repoPath, refs, workspace = process.env.GITHUB_WORKSPACE ??
         ['base', refs.base],
         ['head', refs.head],
     ]) {
-        if (!hasCommit(root, sha)) {
-            throw new Error(`the pull request's ${name} commit ${sha} is not in the checkout. ` +
-                'Check out with fetch-depth: 0 so both commits are available.');
-        }
+        if (!hasCommit(root, sha))
+            throw new Error(missingCommitMessage(name, sha, refs));
     }
     return reviewChanges({ base: refs.base, head: refs.head, configRef: refs.base, cwd: root });
 }
@@ -55564,7 +55578,15 @@ function formatSummary_escapeMarkdown(value) {
         .replace(/>/g, '&gt;')
         .replace(/\|/g, '\\|')
         // A file name such as `[Click here](https://example.com)` must not render as a link.
-        .replace(/[[\]]/g, '\\$&'));
+        .replace(/[[\]]/g, '\\$&')
+        // `@name` in audited text must not notify a GitHub user or team. A zero-width
+        // space after `@` keeps it readable and stops the mention.
+        .replace(/@/g, '@&#8203;'));
+}
+/** `value` cut to `max` characters (by code point) with an ellipsis. */
+function truncate(value, max) {
+    const chars = Array.from(value);
+    return chars.length <= max ? value : `${chars.slice(0, max - 1).join('')}…`;
 }
 /**
  * A code span for a table cell. GFM splits rows on `|` even inside code spans
@@ -55759,6 +55781,9 @@ function formatContextSection(result) {
     return lines.join('\n');
 }
 const PR_RISK_FINDING_LIMIT = 10;
+/** Longest file name or reason shown in a table cell, so a long one cannot crowd out the rest. */
+const PR_RISK_CELL_LIMIT = 200;
+const PR_RISK_OWNER_LIMIT = 5;
 const RISK_EMOJI = { low: '🟢', medium: '🟡', high: '🔴' };
 /** Log lines for the agent-pr-reviewer-lite review. */
 function formatPrRiskLog(result) {
@@ -55785,8 +55810,13 @@ function formatPrRiskSection(result) {
         lines.push('| Risk | File | Why | Owners |');
         lines.push('|------|------|-----|--------|');
         for (const f of findings.slice(0, PR_RISK_FINDING_LIMIT)) {
-            const owners = f.owners?.length ? f.owners.map((o) => tableCodeSpan(o)).join(' ') : '';
-            lines.push(`| ${f.severity} | ${tableCodeSpan(f.file)} | ${formatSummary_escapeMarkdown(f.label)}: ${formatSummary_escapeMarkdown(f.reason)} | ${owners} |`);
+            const owners = (f.owners ?? [])
+                .slice(0, PR_RISK_OWNER_LIMIT)
+                .map((o) => tableCodeSpan(truncate(o, 100)));
+            if ((f.owners?.length ?? 0) > PR_RISK_OWNER_LIMIT)
+                owners.push('…');
+            const why = truncate(`${f.label}: ${f.reason}`, PR_RISK_CELL_LIMIT);
+            lines.push(`| ${f.severity} | ${tableCodeSpan(truncate(f.file, PR_RISK_CELL_LIMIT))} | ${formatSummary_escapeMarkdown(why)} | ${owners.join(' ')} |`);
         }
         if (findings.length > PR_RISK_FINDING_LIMIT) {
             lines.push('');
@@ -60392,11 +60422,19 @@ async function run() {
                 prRisk = runPrReview(repoPath, refs);
             }
             catch (err) {
-                setFailed(`agent-pr-reviewer-lite failed: ${err instanceof Error ? err.message : String(err)}`);
-                return;
+                const message = `agent-pr-reviewer-lite failed: ${err instanceof Error ? err.message : String(err)}`;
+                // A gate that cannot run must fail the job. In report-only mode the rest of the
+                // report is still useful, so the failure is a warning and the outputs stay empty.
+                if (prRiskFailOn) {
+                    setFailed(message);
+                    return;
+                }
+                warning(`${message} The pull request risk review was skipped.`);
             }
-            setOutput('pr-risk', prRisk.report.overallRisk);
-            setOutput('pr-risk-finding-count', String(prRisk.report.findings.length));
+            if (prRisk) {
+                setOutput('pr-risk', prRisk.report.overallRisk);
+                setOutput('pr-risk-finding-count', String(prRisk.report.findings.length));
+            }
         }
     }
     setOutput('score', String(result.score));

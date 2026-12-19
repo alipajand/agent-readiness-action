@@ -101,7 +101,8 @@ inputs:
   pr-risk-fail-on:
     description: >
       Fail when the pull request's overall risk is at or above this level
-      (low, medium, or high). Leave empty to report without failing. The
+      (low, medium, or high), or when the review cannot run. Leave empty to
+      report without failing; a review that cannot run is then a warning. The
       config's failOn is not used. Requires pr-risk.
     default: ''
     required: false
