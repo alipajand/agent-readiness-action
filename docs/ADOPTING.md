@@ -52,7 +52,7 @@ Read a few runs before you change anything:
 - **Readiness score:** each category lists what it found and what is missing. Missing items are
   suggestions; `ark fix` from agent-readiness-kit can scaffold the missing files locally.
 - **Context issues:** each issue names the file, the line, and the rule. A finding that is wrong for
-  your repository can be turned off in `.acdrc` (see agent-context-doctor's README).
+  your repository can be turned off in `.acdrc` (see agent-context-doctor's configuration docs).
 - **Pull request risk:** each flagged file has a reason and, when CODEOWNERS covers it, its owners.
   Tune it in `agent-pr-reviewer-lite.config.json` (ignores, presets, extra paths, rule severities).
   The action reads that file from the base commit, so a change to it takes effect after it merges.

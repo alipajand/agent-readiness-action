@@ -1,6 +1,6 @@
 # Release checklist: integrations
 
-The GitHub Action keeps its own release steps (README, "Release checklist"). This checklist covers the
+The GitHub Action keeps its own release steps ([RELEASE.md](RELEASE.md)). This checklist covers the
 skill, the Claude Code and Cursor plugin, and the MCP server. Integration releases use
 `integrations-v<version>` tags and never move the action's `v1` tag.
 
@@ -107,7 +107,7 @@ or the skill by name ran the script directly.
       If the login has expired, run `mcp-publisher login github` again. If the registry reports that
       the npm version was not found right after `npm publish`, wait a few minutes and retry: npm's
       cache can lag, and a refused publish registers nothing
-- [x] Release the action separately (README, "Release checklist") when `dist/` changes: done as
+- [x] Release the action separately ([RELEASE.md](RELEASE.md)) when `dist/` changes: done as
       v1.2.0 for the engine updates; integrations 0.1.2 did not change `dist/`
 - [x] Cursor Marketplace: submit or update at <https://cursor.com/marketplace/publish>, the Cursor
       check in § 3 has passed (2026-10-13). Submitted 2026-10-13; awaiting Cursor's review, not
