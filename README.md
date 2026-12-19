@@ -338,6 +338,11 @@ fully trust. The engines are bundled from pinned submodules
 See [SECURITY.md](SECURITY.md) to report a vulnerability, and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module layout and trust boundaries.
 
+## Adopting it step by step
+
+[docs/ADOPTING.md](docs/ADOPTING.md) goes from a report-only run to merge-blocking checks, one input
+at a time.
+
 ## Release checklist
 
 A release has two separate steps: publishing an immutable version tag, and promoting it through the
