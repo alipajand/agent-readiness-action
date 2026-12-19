@@ -96,6 +96,18 @@ or the skill by name ran the script directly.
 
 ## 4. Publish (owner only)
 
+From 0.1.4, `.github/workflows/publish-mcp.yml` publishes the MCP package to npm with provenance and
+its `server.json` to the MCP Registry with GitHub OIDC, after the `npm` environment's approval. It
+runs on each published `integrations-v*` release, or by hand from `main` for an existing tag:
+`gh workflow run publish-mcp.yml -f tag=integrations-v0.1.4`. Before its first run, on
+npmjs.com open `@alipajand/agent-readiness-mcp` → **Settings → Trusted publishing**, choose GitHub
+Actions, and enter owner `alipajand`, repository `agent-readiness-action`, workflow
+`publish-mcp.yml`, and environment `npm`. The registry login needs no setup: the
+`io.github.alipajand/*` namespace accepts OIDC tokens from this repository. The record below is
+for the manual publishes of 0.1.1 and 0.1.2. Prefer the release trigger: a manual run's npm
+provenance names `main` and its head commit rather than the tag's commit (the run summary records
+the commit that was built).
+
 - [x] Merge to `main`, tag `integrations-v<version>`, push the tag, and create its GitHub release
       (not marked Latest, so the action's release stays Latest) from
       `docs/integrations/RELEASE-NOTES.md`
