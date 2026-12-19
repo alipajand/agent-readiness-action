@@ -15,3 +15,12 @@ describe('auditAtRef on a git without safe.bareRepository', () => {
     );
   });
 });
+
+describe('runPrReview on a git without safe.bareRepository', () => {
+  it('refuses to run', async () => {
+    const { runPrReview } = await import('../src/runReviewer');
+    expect(() =>
+      runPrReview('.', { base: 'a'.repeat(40), head: 'b'.repeat(40), eventName: 'pull_request' }),
+    ).toThrow('pr-risk needs git 2.38 or later');
+  });
+});

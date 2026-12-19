@@ -1,6 +1,6 @@
 @alipajand/agent-readiness-integrations
 
-agent-context-doctor
+@alipajand/agent-readiness-kit
 MIT
 MIT License
 
@@ -25,7 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-agent-readiness-kit
+agent-context-doctor
 MIT
 MIT License
 

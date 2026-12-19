@@ -36634,7 +36634,8 @@ function makefileTargets(content) {
     for (const line of content.split(/\r?\n/)) {
         if (line.startsWith('\t') || line.trimStart().startsWith('#'))
             continue;
-        const match = /^([^\s:=#][^:=#]*)::?(?!=)/.exec(line);
+        // `::=` and `:::=` are assignments, not double-colon rules.
+        const match = /^([^\s:=#][^:=#]*)::?(?![:=])/.exec(line);
         if (!match)
             continue;
         for (const name of match[1].trim().split(/[ \t]+/)) {
@@ -36663,7 +36664,7 @@ function taskfileTasks(content) {
     for (const line of content.split(/\r?\n/)) {
         if (line.trim() === '' || line.trimStart().startsWith('#'))
             continue;
-        if (/^tasks:\s*$/.test(line)) {
+        if (/^tasks:\s*(?:#.*)?$/.test(line)) {
             inTasks = true;
             continue;
         }
@@ -36713,12 +36714,29 @@ function toxEnvironments(content) {
 function noxSessions(content) {
     const sessions = [];
     let pending = false;
+    // Open brackets of a decorator that spans lines, as Black formats a long
+    // `@nox.session(\n    python=[...],\n)`.
+    let depth = 0;
+    const brackets = (line) => {
+        const code = line
+            .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '')
+            .replace(/#.*$/, '');
+        return ((code.match(/[([{]/g)?.length ?? 0) - (code.match(/[)\]}]/g)?.length ?? 0));
+    };
     for (const raw of content.split(/\r?\n/)) {
         const line = raw.trim();
+        if (pending && depth > 0) {
+            depth = Math.max(0, depth + brackets(line));
+            continue;
+        }
+        if (line === '' || line.startsWith('#'))
+            continue;
         if (line.startsWith('@nox.session')) {
             pending = true;
+            depth = Math.max(0, brackets(line));
         }
         else if (pending && line.startsWith('@')) {
+            depth = Math.max(0, brackets(line));
             continue;
         }
         else if (pending) {
@@ -38605,6 +38623,16 @@ async function evaluateLinter(repoPath, id, automation, pyTables) {
         if (/\bruff check\b|\bflake8\b|\bpylint\b/.test(automation)) {
             return pass('Python linter runs in a task, hook, or CI');
         }
+        // The `ruff` or `ruff-check` hook from astral-sh/ruff-pre-commit (not
+        // `ruff-format`, the formatter). Only pre-commit config counts: a workflow
+        // step can also have `id: ruff`.
+        for (const rel of ['.pre-commit-config.yaml', '.pre-commit-config.yml']) {
+            const content = await readRoot(repoPath, rel);
+            if (content &&
+                /^\s*-?\s*id:\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$/m.test(content)) {
+                return pass('Python linter runs in a task, hook, or CI');
+            }
+        }
         return missing;
     }
     if (id === 'go') {
@@ -39437,12 +39465,16 @@ function isControlCode(code) {
 }
 /** Escape untrusted text for Markdown prose and table cells. */
 function escapeMarkdown(value) {
-    return toSafeText(value)
+    return (toSafeText(value)
         .replace(/\\/g, '\\\\')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/\|/g, '\\|');
+        .replace(/\|/g, '\\|')
+        // Brackets would let a file name such as `[Click here](http:evil)` render
+        // as a link, and a backtick would open a code span in which the other
+        // escapes show as literal backslashes.
+        .replace(/[[\]`]/g, '\\$&'));
 }
 /** Inline code whose fence is longer than any backtick run in the value. */
 function codeSpan(value) {
@@ -54558,6 +54590,39 @@ function dependencyNames(text) {
 /** Large monorepo diffs exceed Node's 1 MiB default; beyond this, fail loudly. */
 const MAX_GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
 /**
+ * Variables that point git at a repository other than the one `cwd` is in.
+ * An explicit `cwd` names the repository to review, so they are dropped.
+ */
+const REPOSITORY_LOCATION_VARIABLES = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+];
+/**
+ * Environment for every git call. The directory under review can contain
+ * files a pull request committed, including the layout of a bare repository
+ * (`HEAD`, `objects/`, `refs/`, `config`). With `safe.bareRepository=explicit`
+ * git's discovery never uses such a directory, so its config, which can run
+ * commands, is never read. Appended after any `GIT_CONFIG_COUNT` entries.
+ */
+function gitEnvironment(cwd, env = process.env) {
+    const result = { ...env };
+    if (cwd !== undefined) {
+        for (const name of REPOSITORY_LOCATION_VARIABLES)
+            delete result[name];
+    }
+    const existing = Number(result.GIT_CONFIG_COUNT ?? "0");
+    const index = Number.isInteger(existing) && existing > 0 ? existing : 0;
+    result[`GIT_CONFIG_KEY_${index}`] = "safe.bareRepository";
+    result[`GIT_CONFIG_VALUE_${index}`] = "explicit";
+    result.GIT_CONFIG_COUNT = String(index + 1);
+    return result;
+}
+/**
  * Reject refs containing null bytes before they reach execFileSync, which
  * would throw its own lower-level error. Keeps the error message consistent.
  */
@@ -54780,7 +54845,12 @@ function getAddedLinesByFile(base, head, cwd) {
             "-U0",
             "--end-of-options",
             `${base}...${head}`,
-        ], { encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT_BYTES, cwd });
+        ], {
+            encoding: "utf8",
+            maxBuffer: MAX_GIT_OUTPUT_BYTES,
+            cwd,
+            env: gitEnvironment(cwd),
+        });
         return parseAddedLines(output);
     }
     catch {
@@ -54806,7 +54876,12 @@ function getChangedFiles(base, head, cwd) {
             "--no-color",
             "--end-of-options",
             `${base}...${head}`,
-        ], { encoding: "utf8", maxBuffer: MAX_GIT_OUTPUT_BYTES, cwd });
+        ], {
+            encoding: "utf8",
+            maxBuffer: MAX_GIT_OUTPUT_BYTES,
+            cwd,
+            env: gitEnvironment(cwd),
+        });
     }
     catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -54844,6 +54919,7 @@ function readBlob(ref, path, maxBytes, cwd) {
             maxBuffer: maxBytes,
             stdio: ["ignore", "pipe", "ignore"],
             cwd,
+            env: gitEnvironment(cwd),
         });
     }
     catch {
@@ -54864,7 +54940,12 @@ function setAddedDependencies(files, base, head, cwd) {
         return;
     let mergeBase;
     try {
-        mergeBase = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", ["merge-base", "--end-of-options", base, head], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], cwd }).trim();
+        mergeBase = __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__("git", ["merge-base", "--end-of-options", base, head], {
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+            cwd,
+            env: gitEnvironment(cwd),
+        }).trim();
     }
     catch {
         return;
@@ -54874,11 +54955,15 @@ function setAddedDependencies(files, base, head, cwd) {
         const headDeps = headText === null ? null : dependencyNames(headText);
         if (headDeps === null)
             continue;
-        const basePath = file.status === "renamed" ? file.previousPath : file.path;
-        const baseText = file.status === "added" || !basePath
-            ? null
-            : readBlob(mergeBase, basePath, MAX_PACKAGE_JSON_BYTES, cwd);
-        const baseDeps = baseText === null ? new Set() : dependencyNames(baseText);
+        let baseDeps = new Set();
+        if (file.status !== "added") {
+            // A base manifest that cannot be read (too large, or no previous path)
+            // must not make every head dependency look new: leave the file to the
+            // added-lines check instead.
+            const basePath = file.previousPath ?? file.path;
+            const baseText = readBlob(mergeBase, basePath, MAX_PACKAGE_JSON_BYTES, cwd);
+            baseDeps = baseText === null ? null : dependencyNames(baseText);
+        }
         if (baseDeps === null)
             continue;
         file.addedDependencies = [...headDeps].filter((name) => !baseDeps.has(name));
@@ -54898,6 +54983,7 @@ function readFileAtRef(ref, filePath, maxBytes, cwd) {
             maxBuffer: maxBytes,
             stdio: ["ignore", "pipe", "pipe"],
             cwd,
+            env: gitEnvironment(cwd),
         });
     }
     catch (err) {
@@ -55350,6 +55436,30 @@ function customConfigDiffPath(configPath, cwd) {
     return rel.split(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_sep__).join("/");
 }
 /**
+ * Flags a change to the custom config file. The path is compared as a literal
+ * and without case: on a case-insensitive file system `review.json` loads a
+ * tracked `REVIEW.JSON`, and a glob would treat `[` or `*` in the name as
+ * patterns.
+ */
+function customConfigRule(configDiffPath) {
+    const target = configDiffPath.toLowerCase();
+    return {
+        id: "reviewer-config-changed",
+        label: "PR risk reviewer config changed",
+        severity: "high",
+        requiredReview: "risk review policy",
+        match(file) {
+            const matchedPath = [file.path, file.previousPath].find((path) => path?.toLowerCase() === target);
+            if (!matchedPath)
+                return null;
+            return {
+                reason: `Reviewer config '${matchedPath}' was ${file.status} — a pull request can use it to weaken its own review`,
+                explain: `Matched the configured config path "${configDiffPath}"`,
+            };
+        },
+    };
+}
+/**
  * Ignore patterns come from the repository under review, so they must not be
  * able to hide a change to the reviewer's own config, and a rename is hidden
  * only when both its old and new paths are ignored.
@@ -55400,17 +55510,7 @@ function reviewChanges(options = {}) {
         throw new ReviewError("options", `presets contain invalid value(s): ${invalidPresets.join(", ")}. Allowed values: ${BUILTIN_PRESET_NAMES.join(", ")}`);
     }
     const configDiffPath = customConfigDiffPath(options.configPath, cwd);
-    const configRules = configDiffPath
-        ? buildExtraRules([
-            {
-                id: "reviewer-config-changed",
-                label: "PR risk reviewer config changed",
-                severity: "high",
-                patterns: [configDiffPath],
-                requiredReview: "risk review policy",
-            },
-        ])
-        : [];
+    const configRules = configDiffPath ? [customConfigRule(configDiffPath)] : [];
     let rules;
     try {
         rules = applyRuleSettings([
@@ -55457,7 +55557,76 @@ function reviewChanges(options = {}) {
     };
 }
 
+;// ./src/gitSafety.ts
+
+/**
+ * Settings for every git process the action starts, including those started by
+ * the bundled engines, which inherit `process.env`.
+ *
+ * A pull request controls the files under `repo-path`. It cannot commit a
+ * `.git` directory, but it can commit the layout of a bare repository (`HEAD`,
+ * `objects/`, `refs/`, and a `config`). When `repo-path` points at such a
+ * directory, git's discovery uses it as the repository, and its config can run
+ * commands: a promisor remote's `core.sshCommand` during a lazy fetch of a
+ * missing object, or hooks during `git worktree add`.
+ *
+ * - `safe.bareRepository=explicit` stops discovery from using a bare
+ *   repository, so git finds the real checkout above it or fails, and never
+ *   reads the planted config.
+ * - `core.hooksPath=/dev/null` runs no hooks during `git worktree add`, even
+ *   when an install step pointed `core.hooksPath` at a directory the pull
+ *   request controls (husky does this).
+ *
+ * Lazy fetching stays on: in a blobless clone the baseline worktree needs it,
+ * and it uses the real checkout's remote, which the pull request cannot change.
+ */
+const GIT_CONFIG = [
+    ['safe.bareRepository', 'explicit'],
+    ['core.hooksPath', '/dev/null'],
+];
+/**
+ * Add the settings above to `env` through `GIT_CONFIG_COUNT`, after any
+ * entries already there.
+ */
+function hardenGitEnvironment(env = process.env) {
+    const existing = Number(env.GIT_CONFIG_COUNT ?? '0');
+    let count = Number.isInteger(existing) && existing > 0 ? existing : 0;
+    for (const [key, value] of GIT_CONFIG) {
+        env[`GIT_CONFIG_KEY_${count}`] = key;
+        env[`GIT_CONFIG_VALUE_${count}`] = value;
+        count += 1;
+    }
+    env.GIT_CONFIG_COUNT = String(count);
+}
+/** `safe.bareRepository` exists from git 2.38; older versions ignore it. */
+const MINIMUM_GIT = [2, 38];
+/** Whether `git --version` output names a git that honors `safe.bareRepository`. */
+function supportsBareRepositoryGuard(versionOutput) {
+    const match = /git version (\d+)\.(\d+)/.exec(versionOutput);
+    if (!match)
+        return false;
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    return major > MINIMUM_GIT[0] || (major === MINIMUM_GIT[0] && minor >= MINIMUM_GIT[1]);
+}
+/**
+ * The installed git's version, or null when git cannot run. `git --version`
+ * does not look for a repository, so it reads no repository config.
+ */
+function gitVersionOutput() {
+    try {
+        return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', ['--version'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        });
+    }
+    catch {
+        return null;
+    }
+}
+
 ;// ./src/runReviewer.ts
+
 
 
 
@@ -55540,6 +55709,11 @@ function hasCommit(root, sha) {
  * Only git reads run: nothing from the repository is executed.
  */
 function runPrReview(repoPath, refs, workspace = process.env.GITHUB_WORKSPACE ?? process.cwd()) {
+    const version = gitVersionOutput();
+    if (version !== null && !supportsBareRepositoryGuard(version)) {
+        // Without safe.bareRepository, git could use a repository planted under repo-path.
+        throw new Error(`pr-risk needs git 2.38 or later to keep a pull request's files from configuring git; this runner has ${version.trim()}.`);
+    }
     const root = gitRoot(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_resolve__(workspace, repoPath));
     for (const [name, sha] of [
         ['base', refs.base],
@@ -60218,74 +60392,6 @@ async function commentOnPr(options) {
 }
 
 ;// external "node:os"
-
-;// ./src/gitSafety.ts
-
-/**
- * Settings for every git process the action starts, including those started by
- * the bundled engines, which inherit `process.env`.
- *
- * A pull request controls the files under `repo-path`. It cannot commit a
- * `.git` directory, but it can commit the layout of a bare repository (`HEAD`,
- * `objects/`, `refs/`, and a `config`). When `repo-path` points at such a
- * directory, git's discovery uses it as the repository, and its config can run
- * commands: a promisor remote's `core.sshCommand` during a lazy fetch of a
- * missing object, or hooks during `git worktree add`.
- *
- * - `safe.bareRepository=explicit` stops discovery from using a bare
- *   repository, so git finds the real checkout above it or fails, and never
- *   reads the planted config.
- * - `core.hooksPath=/dev/null` runs no hooks during `git worktree add`, even
- *   when an install step pointed `core.hooksPath` at a directory the pull
- *   request controls (husky does this).
- *
- * Lazy fetching stays on: in a blobless clone the baseline worktree needs it,
- * and it uses the real checkout's remote, which the pull request cannot change.
- */
-const GIT_CONFIG = [
-    ['safe.bareRepository', 'explicit'],
-    ['core.hooksPath', '/dev/null'],
-];
-/**
- * Add the settings above to `env` through `GIT_CONFIG_COUNT`, after any
- * entries already there.
- */
-function hardenGitEnvironment(env = process.env) {
-    const existing = Number(env.GIT_CONFIG_COUNT ?? '0');
-    let count = Number.isInteger(existing) && existing > 0 ? existing : 0;
-    for (const [key, value] of GIT_CONFIG) {
-        env[`GIT_CONFIG_KEY_${count}`] = key;
-        env[`GIT_CONFIG_VALUE_${count}`] = value;
-        count += 1;
-    }
-    env.GIT_CONFIG_COUNT = String(count);
-}
-/** `safe.bareRepository` exists from git 2.38; older versions ignore it. */
-const MINIMUM_GIT = [2, 38];
-/** Whether `git --version` output names a git that honors `safe.bareRepository`. */
-function supportsBareRepositoryGuard(versionOutput) {
-    const match = /git version (\d+)\.(\d+)/.exec(versionOutput);
-    if (!match)
-        return false;
-    const major = Number(match[1]);
-    const minor = Number(match[2]);
-    return major > MINIMUM_GIT[0] || (major === MINIMUM_GIT[0] && minor >= MINIMUM_GIT[1]);
-}
-/**
- * The installed git's version, or null when git cannot run. `git --version`
- * does not look for a repository, so it reads no repository config.
- */
-function gitVersionOutput() {
-    try {
-        return __WEBPACK_EXTERNAL_MODULE_node_child_process_7aa195c7_execFileSync__('git', ['--version'], {
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-        });
-    }
-    catch {
-        return null;
-    }
-}
 
 ;// ./src/baseline.ts
 

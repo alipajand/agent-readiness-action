@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { reviewChanges } from '../vendor/agent-pr-reviewer-lite/src/review.js';
+import { gitVersionOutput, supportsBareRepositoryGuard } from './gitSafety';
 import type { ReviewResult } from '../vendor/agent-pr-reviewer-lite/src/review.js';
 import type { RiskFinding, RiskLevel } from '../vendor/agent-pr-reviewer-lite/src/types.js';
 
@@ -108,6 +109,13 @@ export function runPrReview(
   refs: PullRequestRefs,
   workspace: string = process.env.GITHUB_WORKSPACE ?? process.cwd(),
 ): ReviewResult {
+  const version = gitVersionOutput();
+  if (version !== null && !supportsBareRepositoryGuard(version)) {
+    // Without safe.bareRepository, git could use a repository planted under repo-path.
+    throw new Error(
+      `pr-risk needs git 2.38 or later to keep a pull request's files from configuring git; this runner has ${version.trim()}.`,
+    );
+  }
   const root = gitRoot(path.resolve(workspace, repoPath));
   for (const [name, sha] of [
     ['base', refs.base],
