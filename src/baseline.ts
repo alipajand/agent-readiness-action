@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { runArk } from './runArk';
+import { gitVersionOutput, supportsBareRepositoryGuard } from './gitSafety';
 
 export class BaselineError extends Error {
   constructor(message: string) {
@@ -37,6 +38,14 @@ export async function auditAtRef(
   tempRoot: string = os.tmpdir(),
 ): Promise<number> {
   assertSafeRef(ref);
+  const version = gitVersionOutput();
+  if (version !== null && !supportsBareRepositoryGuard(version)) {
+    // Without safe.bareRepository, a pull request could plant a repository under
+    // repo-path whose config git would read, so the baseline audit does not run.
+    throw new BaselineError(
+      `baseline-ref needs git 2.38 or later to keep a pull request's files from configuring git; this runner has ${version.trim()}.`,
+    );
+  }
   const absRepo = path.resolve(repoPath);
 
   let top: string;

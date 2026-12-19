@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-19
+
+### Security
+
+- With `repo-path` set to a subdirectory and `baseline-ref` set, a pull request could run a command on the runner. A pull request cannot commit a `.git` directory, but it can commit the files of a bare repository (`HEAD`, `objects/`, `refs/`, `config`) at that path. git's discovery then used them as the repository, and the planted `config` ran a command: `core.sshCommand` of a promisor remote, when git fetched the missing baseline commit. Every git process the action starts, including the bundled engines', now runs with `safe.bareRepository=explicit` and `core.hooksPath=/dev/null`, appended to any `GIT_CONFIG_COUNT` settings the workflow already has. git then never uses the planted directory or reads its config, so the baseline audit fails instead. `safe.bareRepository` needs git 2.38 or later (GitHub-hosted runners have it); on an older git, `baseline-ref` now fails with an error instead of running unprotected. Hooks are off because an install step can point `core.hooksPath` at a directory the pull request controls (husky does this), and `git worktree add` would run them. Lazy fetching stays on, so blobless clones (`filter: blob:none`) keep working. Repositories audited at the root (`repo-path: .`) were not affected, because discovery finds the checkout's own `.git` first.
+
 ### Changed
 
 - Move the bundled agent-readiness-kit from `daa257b` to `3c64acb` and rebuild the integration bundles. The engine's source is unchanged (documentation and development dependencies only), so audit results are the same; only the recorded engine commit changes.
