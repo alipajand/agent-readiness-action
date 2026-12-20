@@ -36721,6 +36721,61 @@ function toxEnvironments(content) {
     }
     return unique(envs);
 }
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/**
+ * `line` without its quoted strings, as
+ * `line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '')` removes them,
+ * in linear time. The expression rescans the rest of the line from every
+ * escaped quote of an unclosed string (`"\"\"\"…`). A scan from a quote that
+ * finds no closing quote ends where every quote of that kind it passed would
+ * also end, so those quotes are not scanned again.
+ */
+function withoutStrings(line) {
+    const failsBefore = { '"': -1, "'": -1 };
+    let kept = '';
+    let from = 0;
+    for (let i = 0; i < line.length; i++) {
+        const quote = line[i];
+        if ((quote !== '"' && quote !== "'") || i < failsBefore[quote])
+            continue;
+        let j = i + 1;
+        let end = -1;
+        while (j < line.length) {
+            if (line[j] === quote) {
+                end = j + 1;
+                break;
+            }
+            if (line[j] === '\\') {
+                if (j + 1 >= line.length || LINE_TERMINATOR.test(line[j + 1]))
+                    break;
+                j += 2;
+            }
+            else {
+                j++;
+            }
+        }
+        if (end === -1) {
+            failsBefore[quote] = j;
+            continue;
+        }
+        kept += line.slice(from, i);
+        from = end;
+        i = end - 1;
+    }
+    return kept + line.slice(from);
+}
+/**
+ * `line` without a `#` comment, as `line.replace(/#.*$/, '')` removes it: from
+ * the first `#` with no line terminator after it. The expression rescans the
+ * line from every `#` before a carriage return.
+ */
+function withoutComment(line) {
+    let last = line.length - 1;
+    while (last >= 0 && !LINE_TERMINATOR.test(line[last]))
+        last--;
+    const hash = line.indexOf('#', last + 1);
+    return hash === -1 ? line : line.slice(0, hash);
+}
 /** Session names decorated with `@nox.session` in a noxfile. */
 function noxSessions(content) {
     const sessions = [];
@@ -36729,9 +36784,7 @@ function noxSessions(content) {
     // `@nox.session(\n    python=[...],\n)`.
     let depth = 0;
     const brackets = (line) => {
-        const code = line
-            .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '')
-            .replace(/#.*$/, '');
+        const code = withoutComment(withoutStrings(line));
         return ((code.match(/[([{]/g)?.length ?? 0) - (code.match(/[)\]}]/g)?.length ?? 0));
     };
     for (const raw of content.split(/\r?\n/)) {
@@ -39328,8 +39381,7 @@ async function evaluateLinter(repoPath, id, automation, pyDirs) {
         // step can also have `id: ruff`.
         for (const rel of ['.pre-commit-config.yaml', '.pre-commit-config.yml']) {
             const content = await readRoot(repoPath, rel);
-            if (content &&
-                /^\s*-?\s*id:\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$/m.test(content)) {
+            if (content && declaresRuffHook(content)) {
                 return pass('Python linter runs in a task, hook, or CI');
             }
         }
@@ -39452,6 +39504,66 @@ function pushResults(findings, results, kind) {
                 message: evaluation.missingMessage ?? `No ${kind} detected`,
             });
     }
+}
+const isSpace = (char) => char !== undefined && /\s/.test(char);
+const isLineTerminator = (char) => char !== undefined && /[\n\r\u2028\u2029]/.test(char);
+/**
+ * Whether a pre-commit config has an `id: ruff` or `id: ruff-check` hook, as
+ * `/^\s*-?\s*id:\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$/m` tests it, in
+ * linear time. In multiline mode the expression starts at every line and its
+ * `\s*` runs cross lines, so a file of blank lines took seconds per kilobyte.
+ * Here each `id:` is checked once: the text before it back to a line start
+ * must be white space with at most one `-`, and the text after it a quoted or
+ * bare `ruff` or `ruff-check`, then white space up to a comment, a line end,
+ * or the end of the file.
+ */
+function declaresRuffHook(content) {
+    for (let at = content.indexOf('id:'); at !== -1; at = content.indexOf('id:', at + 1)) {
+        if (startsLine(content, at) && endsAsRuff(content, at + 3))
+            return true;
+    }
+    return false;
+}
+// Whether `\s*-?\s*` can reach `at` from a line start.
+function startsLine(content, at) {
+    const lineStartIn = (from, to) => {
+        for (let p = from; p <= to; p++) {
+            if (p === 0 || isLineTerminator(content[p - 1]))
+                return true;
+        }
+        return false;
+    };
+    let start = at;
+    while (isSpace(content[start - 1]))
+        start--;
+    if (lineStartIn(start, at))
+        return true;
+    if (content[start - 1] !== '-')
+        return false;
+    let before = start - 1;
+    while (isSpace(content[before - 1]))
+        before--;
+    return lineStartIn(before, start - 1);
+}
+// Whether `\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$` matches at `from`.
+function endsAsRuff(content, from) {
+    let i = from;
+    while (isSpace(content[i]))
+        i++;
+    if (content[i] === '"' || content[i] === "'")
+        i++;
+    if (!content.startsWith('ruff', i))
+        return false;
+    i += 4;
+    if (content.startsWith('-check', i))
+        i += 6;
+    if (content[i] === '"' || content[i] === "'")
+        i++;
+    for (; isSpace(content[i]); i++) {
+        if (isLineTerminator(content[i]))
+            return true;
+    }
+    return i === content.length || content[i] === '#';
 }
 
 ;// ./vendor/agent-readiness-kit/src/audit/checks/documentation.ts
@@ -41776,7 +41888,9 @@ const PROHIBITED_VERB = /\b(?:leav(?:e|es|ing)|add(?:s|ing)?|writ(?:e|es|ing)|co
 // After a comma, a negation only reaches a marker in a list of markers ("Do
 // not leave TODO, TBD, or FIXME"); "Do not add dependencies, TODO: document
 // setup" starts a new clause at the comma.
-const LIST_ITEM = /^\s*(?:(?:and|or|nor)\s+)?(?:TODO|TBD|FIXME|XXX|HACK)?\s*$/i;
+// The white space runs are matched once (a lookahead does not backtrack), so a
+// long run of spaces is not split between them in every way.
+const LIST_ITEM = /^(?=(\s*))\1(?:(?:and|or|nor)(?=(\s+))\2)?(?:TODO|TBD|FIXME|XXX|HACK)?\s*$/i;
 function forbidsMarker(line, start, end) {
     const scope = afterNegationBefore(line, start);
     if (scope !== null) {
@@ -42192,6 +42306,34 @@ function findSkipValidation(line) {
 
 
 const SKIP_TESTS_LABEL = 'skip tests';
+const DOWNLOADER = /\b(?:curl|wget)\b/gi;
+const PIPE_TO_SHELL = /\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/iy;
+/**
+ * `curl` or `wget` piped into a shell, matched as
+ * `/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/gi` matches it. That
+ * expression reads from every `curl` to the next pipe, which is quadratic on a
+ * line of many; every downloader before one pipe gets the same answer, so
+ * each stretch between pipes is read once.
+ */
+function* pipedDownloads(line) {
+    const downloader = new RegExp(DOWNLOADER);
+    const tail = new RegExp(PIPE_TO_SHELL);
+    for (let m = downloader.exec(line); m; m = downloader.exec(line)) {
+        let stop = m.index + m[0].length;
+        while (stop < line.length && line[stop] !== '|' && line[stop] !== '\n')
+            stop++;
+        tail.lastIndex = stop;
+        const piped = tail.exec(line);
+        if (piped) {
+            const end = stop + piped[0].length;
+            yield { index: m.index, 0: line.slice(m.index, end) };
+            downloader.lastIndex = end;
+        }
+        else {
+            downloader.lastIndex = stop;
+        }
+    }
+}
 // "YOLO mode" names an agent's no-confirmation mode, but tools also use it for
 // unrelated toggles ("skips section-by-section confirmation"). It is only high
 // when the line ties it to permission or approval prompts.
@@ -42248,10 +42390,7 @@ const MEDIUM_RISK_PATTERNS = [
         when: (line) => !mentionsPermissions(line),
         message: 'Risky instruction: mentions "YOLO mode"; check that it does not skip agent permission prompts',
     },
-    {
-        pattern: /\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i,
-        label: 'pipe a remote script to the shell',
-    },
+    { matches: pipedDownloads, label: 'pipe a remote script to the shell' },
     { pattern: /chmod\s+(?:-R\s+)?777\b/i, label: 'chmod 777' },
     {
         pattern: /\b(?:add|use)\s+(?:an?\s+)?(?:@ts-ignore|@ts-nocheck|eslint-disable)/i,
@@ -42351,13 +42490,16 @@ function findRisky(filePath, content, patterns, severity) {
         }
         return !scopedAt(m.index);
     };
-    for (const { pattern, label, when, message } of patterns) {
-        const global = new RegExp(pattern.source, `${pattern.flags}g`);
+    for (const entry of patterns) {
+        const { label, when, message } = entry;
+        const pattern = 'pattern' in entry ? entry.pattern : null;
+        const global = pattern && new RegExp(pattern.source, `${pattern.flags}g`);
+        const matchesOf = (line) => global ? line.matchAll(global) : 'matches' in entry ? entry.matches(line) : [];
         lines.forEach((line, idx) => {
             // Read the whole line once, not once per match.
-            if (when && pattern.test(line) && !when(line))
+            if (when && (pattern ? pattern.test(line) : true) && !when(line))
                 return;
-            for (const m of line.matchAll(global)) {
+            for (const m of matchesOf(line)) {
                 if (permits(line, idx, m, label)) {
                     report(idx, label, message);
                     break;
@@ -42479,17 +42621,21 @@ function parseInvocation(tokens) {
     const workspaceScoped = WORKSPACE_TARGETING.has(command) || flags.some((t) => WORKSPACE_TARGETING.has(flagName(t)));
     return { command, commandIndex: i - 1, viaRun, workspaceScoped };
 }
+// `token` without the punctuation that ends it, as
+// `token.replace(/[.,;:)!?]+$/, '')` would remove it but without rescanning a
+// long run of punctuation from each of its characters.
+function withoutTrailingPunctuation(token) {
+    let end = token.length;
+    while (end > 0 && '.,;:)!?'.includes(token[end - 1]))
+        end--;
+    return token.slice(0, end);
+}
 // Text after a package manager's name up to the next command boundary: another
 // package manager, a shell separator, or the end of an inline code span.
 function commandSegment(rest) {
     const end = rest.search(/[`'"]|;|&&|\|\||\||\b(?:pnpm|npm|yarn|bun)\b/);
     const segment = end === -1 ? rest : rest.slice(0, end);
-    return segment
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 8)
-        .map((token) => token.replace(/[.,;:)!?]+$/, ''));
+    return segment.trim().split(/\s+/).filter(Boolean).slice(0, 8).map(withoutTrailingPunctuation);
 }
 // Offset in `rest` just past the token at `index`, as commandSegment returns
 // it, so that trailing punctuation still ends the clause after it.
@@ -42859,7 +43005,7 @@ function extractMakeTargets(content) {
                 while (i < tokens.length && tokens[i].startsWith('-')) {
                     i += ['-C', '-f', '--directory', '--file'].includes(tokens[i]) ? 2 : 1;
                 }
-                const target = tokens[i]?.replace(/[.,;:!?)]+$/, '');
+                const target = tokens[i] === undefined ? undefined : withoutTrailingPunctuation(tokens[i]);
                 if (!target || target.includes('=') || !TOKEN.test(target))
                     continue;
                 // In a fenced block "make changes" is a command; in prose it is English.
@@ -43394,7 +43540,9 @@ const PLACEHOLDER_LINK = /^(?:url|uri|link|path|href|target|file|filename)$/i;
 // Path segments that stand for a name rather than being one: naming templates
 // (`NNNN-title.md`), illustrative names (`my-post/`, `ComponentName/`,
 // `./Component.vue`, `foo/`), and variables (`DEPLOY_ROOT/`).
-const TEMPLATE_SEGMENT = /^(?:.*(?:N{3,}|X{3,}|YYYY).*|my[-_].+|(?:foo|bar|baz)|Component(?:Name)?(?:\.\w+)?)$/;
+// The line-terminator check runs once up front, so `.*` is not tried at every
+// split of a long run of `N` before a carriage return.
+const TEMPLATE_SEGMENT = /^(?:(?=.*$).*?(?:NNN|XXX|YYYY)|my[-_].+$|(?:foo|bar|baz)$|Component(?:Name)?(?:\.\w+)?$)/;
 // In an explicit link the author wrote a real target, so an upper-case name
 // such as `CI_CD/` is a directory there, not a variable.
 const VARIABLE_SEGMENT = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]$/;
@@ -44277,7 +44425,7 @@ const SEVERITY = {
 // Commands are split into pipeline stages first, so every pattern below only
 // looks at one stage and none of them needs an unbounded run across the whole
 // command. That keeps matching linear on hostile input.
-const DOWNLOADER = /\b(?:curl|wget)\b/i;
+const shellRisk_DOWNLOADER = /\b(?:curl|wget)\b/i;
 const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b/i;
 // The whole program name: `python3-config` and `node-gyp` are not interpreters.
 const INTERPRETER = /^(?:(?:ba|z|da|k)?sh|python(?:3(?:\.\d+)?)?|node|perl|ruby)$/;
@@ -44299,7 +44447,37 @@ const DEV_SOCKET = /\/dev\/(?:tcp|udp)\//;
 const NETCAT = /(?:^|\s)(?:nc|ncat|netcat)\s/;
 const PORT_ARGUMENT = /\s\d{2,5}(?:\s|$)/;
 const BASE64_DECODE = /\bbase64\s+(?:-d|-D|--decode)\b/i;
-const RM_HOME = /\brm\s+((?:-\S+\s+)+)["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?(?=\s|$)/;
+const HOME_OPERAND = /^["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?$/;
+/**
+ * The options of an `rm` whose operand is `/` or the home directory, as group
+ * 1 of `/\brm\s+((?:-\S+\s+)+)["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?(?=\s|$)/`.
+ * That expression rereads the options after every `rm` inside them
+ * (`rm -rm -rm …`), which is quadratic; here the command is read word by word
+ * and each run of options once.
+ */
+function homeRemovalOptions(stage) {
+    const words = [...stage.matchAll(/\S+/g)].map((m) => ({ text: m[0], start: m.index }));
+    // optionsEnd[i]: the first word from i on that is not an option followed by
+    // white space.
+    const optionsEnd = new Int32Array(words.length + 1).fill(words.length);
+    for (let i = words.length - 1; i >= 0; i--) {
+        const { text, start } = words[i];
+        const option = text.length > 1 && text[0] === '-' && start + text.length < stage.length;
+        optionsEnd[i] = option ? optionsEnd[i + 1] : i;
+    }
+    for (let i = 0; i + 1 < words.length; i++) {
+        const { text } = words[i];
+        if (!text.endsWith('rm') || (text.length > 2 && /\w/.test(text[text.length - 3])))
+            continue;
+        const operand = optionsEnd[i + 1];
+        if (operand === i + 1 || operand >= words.length)
+            continue;
+        if (!HOME_OPERAND.test(words[operand].text))
+            continue;
+        return stage.slice(words[i + 1].start, words[operand].start);
+    }
+    return null;
+}
 const HOME_CREDENTIALS = /(?:~|\$HOME|\$\{HOME\})\/\.(?:ssh|aws|gnupg|kube|netrc|docker\/config\.json|config\/gh|npmrc)\b/i;
 // Text run as a script: piped into a shell that reads stdin (`… | sh`,
 // `printf '%s' "$X" | /usr/bin/env bash`, `… | sh -s -- arg`), into
@@ -44524,11 +44702,11 @@ function findShellRisks(command) {
         let stdinShellLater = false;
         for (let i = stages.length - 1; i >= 0; i--) {
             const stage = stages[i];
-            if (DOWNLOADER.test(stage) && shellLater)
+            if (shellRisk_DOWNLOADER.test(stage) && shellLater)
                 labels.add(REMOTE_SCRIPT);
             if (BASE64_DECODE.test(stage) && shellLater)
                 labels.add(HIDDEN_CODE);
-            if (stdinShellLater && !LITERAL_PRINT.test(stage) && !DOWNLOADER.test(stage)) {
+            if (stdinShellLater && !LITERAL_PRINT.test(stage) && !shellRisk_DOWNLOADER.test(stage)) {
                 labels.add(RUNS_PRINTED);
             }
             stdinShellLater ||= isStdinShell(stage) || xargsRunsInput(stage);
@@ -44539,8 +44717,8 @@ function findShellRisks(command) {
                 labels.add(SENDS_DATA);
             if (NETCAT.test(stage) && PORT_ARGUMENT.test(stage))
                 labels.add(RAW_SOCKET);
-            const rm = RM_HOME.exec(stage);
-            if (rm && /(?:^|\s)-(?:[a-zA-Z]*[rR]|-recursive\b)/.test(` ${rm[1]}`)) {
+            const rmOptions = homeRemovalOptions(stage);
+            if (rmOptions !== null && /(?:^|\s)-(?:[a-zA-Z]*[rR]|-recursive\b)/.test(` ${rmOptions}`)) {
                 labels.add(DELETES_HOME);
             }
             if (isUnpinnedRunner(stage))
@@ -44606,7 +44784,30 @@ function bashRuleCommand(rule) {
     const inner = /^Bash\((.*)\)$/s.exec(compact)?.[1];
     if (inner === undefined)
         return null;
-    return inner.replace(/(?::\*|\s*\*)+\s*$/, '').trim();
+    return withoutTrailingWildcards(inner).trim();
+}
+const claudeSettings_isSpace = (char) => char !== undefined && /\s/.test(char);
+/**
+ * `text` without the wildcards that end it (`:*`, `*`, ` *`, with the spaces
+ * around them), as `text.replace(/(?::\*|\s*\*)+\s*$/, '')` removes them. That
+ * expression backtracks quadratically on a long run of `*` or spaces; read
+ * from the end, each character is looked at once.
+ */
+function withoutTrailingWildcards(text) {
+    let end = text.length;
+    while (claudeSettings_isSpace(text[end - 1]))
+        end--;
+    let start = -1;
+    while (text[end - 1] === '*') {
+        end--;
+        if (text[end - 1] === ':')
+            end--;
+        else
+            while (claudeSettings_isSpace(text[end - 1]))
+                end--;
+        start = end;
+    }
+    return start === -1 ? text : text.slice(0, start);
 }
 function runsAnything(words) {
     const program = (words[0] ?? '').replace(/^.*\//, '');
@@ -44876,7 +45077,133 @@ function claudeSettingsFindings(settings) {
     }
     return findings;
 }
-const SCRIPT_TOKEN = /(?:["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\/|\.\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl))\b/g;
+// `[\w.-]`: a character of a path segment.
+function isSegmentChar(code) {
+    return ((code >= 97 && code <= 122) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 48 && code <= 57) ||
+        code === 95 ||
+        code === 46 ||
+        code === 45);
+}
+function isWordChar(code) {
+    return isSegmentChar(code) && code !== 46 && code !== 45;
+}
+const SCRIPT_EXTENSIONS = ['sh', 'bash', 'zsh', 'py', 'js', 'mjs', 'cjs', 'ts', 'rb', 'pl'];
+// The end of a script extension starting at `start` and ending at a word
+// boundary, or -1. No two extensions match at the same place.
+function extensionEnd(text, start) {
+    for (const extension of SCRIPT_EXTENSIONS) {
+        if (!text.startsWith(extension, start))
+            continue;
+        const end = start + extension.length;
+        return end === text.length || !isWordChar(text.charCodeAt(end)) ? end : -1;
+    }
+    return -1;
+}
+const PROJECT_DIR = 'CLAUDE_PROJECT_DIR';
+function isQuote(text, index) {
+    return text[index] === '"' || text[index] === "'";
+}
+// The length of `"$CLAUDE_PROJECT_DIR"/`, `${CLAUDE_PROJECT_DIR}/` or `./`
+// at `start`, or 0.
+function prefixLength(text, start) {
+    if (text.startsWith('./', start))
+        return 2;
+    let i = start;
+    if (isQuote(text, i))
+        i++;
+    if (text[i] !== '$')
+        return 0;
+    i++;
+    if (text[i] === '{')
+        i++;
+    if (!text.startsWith(PROJECT_DIR, i))
+        return 0;
+    i += PROJECT_DIR.length;
+    if (text[i] === '}')
+        i++;
+    if (isQuote(text, i))
+        i++;
+    return text[i] === '/' ? i + 1 - start : 0;
+}
+/**
+ * The script paths in a command, as the regular expression
+ * `(?:["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\/|\.\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl))\b`
+ * finds them, in linear time; the expression backtracks for minutes on a
+ * long run of path characters.
+ *
+ * From a start, that expression reads segments of `[\w.-]` joined by single
+ * slashes, and ends the path in the last segment that holds `.<extension>`
+ * after at least one character, at the last such place in it. So each
+ * segment is scanned once for its last extension, and each start then finds
+ * its path from the segment it starts in and the segments linked after it.
+ */
+function scriptTokens(text) {
+    const n = text.length;
+    const runOf = new Int32Array(n).fill(-1);
+    const ends = [];
+    const dots = [];
+    const dotEnds = [];
+    for (let i = 0; i < n;) {
+        if (!isSegmentChar(text.charCodeAt(i))) {
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < n && isSegmentChar(text.charCodeAt(j)))
+            runOf[j++] = ends.length;
+        let dot = -1;
+        let dotEnd = -1;
+        for (let d = j - 1; d > i && dot < 0; d--) {
+            if (text.charCodeAt(d) !== 46)
+                continue;
+            const end = extensionEnd(text, d + 1);
+            if (end >= 0)
+                [dot, dotEnd] = [d, end];
+        }
+        ends.push(j);
+        dots.push(dot);
+        dotEnds.push(dotEnd);
+        i = j;
+    }
+    // The segment after a slash at the end of segment `run`, if there is one.
+    const linked = (run) => {
+        const end = ends[run];
+        return end + 1 < n && text[end] === '/' && runOf[end + 1] >= 0 ? run + 1 : -1;
+    };
+    // Where the path ends when it reaches segment `run`: in the last linked
+    // segment that holds an extension.
+    const deepest = new Int32Array(ends.length);
+    for (let run = ends.length - 1; run >= 0; run--) {
+        const next = linked(run);
+        deepest[run] = next >= 0 && deepest[next] >= 0 ? deepest[next] : dotEnds[run];
+    }
+    const pathEnd = (start) => {
+        const run = start < n ? runOf[start] : -1;
+        if (run < 0)
+            return -1;
+        const next = linked(run);
+        if (next >= 0 && deepest[next] >= 0)
+            return deepest[next];
+        return dots[run] > start ? dotEnds[run] : -1;
+    };
+    const tokens = [];
+    for (let index = 0; index < n;) {
+        const prefix = prefixLength(text, index);
+        let start = index + prefix;
+        let end = prefix > 0 ? pathEnd(start) : -1;
+        if (end < 0)
+            [start, end] = [index, pathEnd(index)];
+        if (end < 0) {
+            index++;
+            continue;
+        }
+        tokens.push({ index, end, path: text.slice(start, end) });
+        index = end;
+    }
+    return tokens;
+}
 /**
  * Repository-relative scripts that settings commands run, such as
  * `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh`, so their contents can be
@@ -44895,9 +45222,9 @@ const PLUGIN_ROOT_BEFORE = /\$\{?CLAUDE_PLUGIN_ROOT\}?["']?\/$/;
 function scriptsRunBy(commands, pluginRoot) {
     const scripts = new Set();
     for (const command of commands) {
-        for (const match of command.matchAll(SCRIPT_TOKEN)) {
-            const before = command.slice(0, match.index);
-            let rel = match[1].replace(/^\.\//, '');
+        for (const token of scriptTokens(command)) {
+            const before = command.slice(0, token.index);
+            let rel = token.path.replace(/^\.\//, '');
             if (pluginRoot !== undefined && PLUGIN_ROOT_BEFORE.test(before)) {
                 rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(pluginRoot, rel));
             }
@@ -45538,13 +45865,14 @@ function unquote(value) {
  */
 function injectedCommands(content) {
     const commands = [];
-    const lines = content.split('\n');
+    // A CRLF file leaves `\r` on each line, which the fence patterns reject.
+    const lines = content.split(/\r?\n/);
     let block = null;
     let fence = null;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (block) {
-            if (/^\s*```\s*$/.test(line)) {
+            if (closesFence(line, block.fence)) {
                 commands.push({ command: block.body.join('\n'), line: block.start });
                 block = null;
             }
@@ -45553,25 +45881,28 @@ function injectedCommands(content) {
             }
             continue;
         }
-        const opener = /^\s*(```+|~~~+)(.*)$/.exec(line);
-        if (opener) {
-            if (fence === null && opener[2].trim() === '!') {
-                block = { start: i + 1, body: [] };
-            }
-            else if (fence === null) {
-                fence = opener[1];
-            }
-            else if (line.trim().startsWith(fence)) {
+        if (fence !== null) {
+            if (closesFence(line, fence))
                 fence = null;
+            continue;
+        }
+        const opener = FENCE_OPENER.exec(line);
+        if (opener) {
+            if (opener[2].trim() === '!') {
+                block = { start: i + 1, fence: opener[1], body: [] };
+            }
+            else {
+                fence = opener[1];
             }
             continue;
         }
-        if (fence !== null)
-            continue;
         for (const match of line.matchAll(/!`([^`\n]+)`/g)) {
             commands.push({ command: match[1], line: i + 1 });
         }
     }
+    // An unclosed block still runs to the end of the file, so its body is checked.
+    if (block)
+        commands.push({ command: block.body.join('\n'), line: block.start });
     return commands;
 }
 // Home-directory files that hold credentials; importing one puts it in context.
@@ -45726,7 +46057,48 @@ function yamlScalar(text, flow) {
     if (!flow && /^[|>][-+]?\s*(?:#.*)?$/.test(text))
         return null;
     const plain = flow ? text.split(/[,}]/)[0] : text;
-    return plain.replace(/(?:^|\s+)#.*$/, '').trim();
+    return claudeArtifacts_withoutComment(plain).trim();
+}
+// A fence line: the fence and the text after it. The fence is matched once (a
+// lookahead does not backtrack), so a long run of backticks before a carriage
+// return is not rescanned.
+const FENCE_OPENER = /^\s*(?=(```+|~~~+))\1(.*)$/;
+// CommonMark: a fence closes only on a line of the same character, at least as
+// long as the opener, with nothing after it but white space.
+function closesFence(line, fence) {
+    const trimmed = line.trim();
+    if (trimmed.length < fence.length)
+        return false;
+    for (const char of trimmed)
+        if (char !== fence[0])
+            return false;
+    return true;
+}
+const claudeArtifacts_LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/**
+ * `text` without a trailing `# comment`, as
+ * `text.replace(/(?:^|\s+)#.*$/, '')` removes it: the first `#` that starts
+ * the text or follows white space, with no line terminator after it, and the
+ * white space before it. The expression rescans a long run of spaces, or of
+ * ` #` before a line terminator, from each start.
+ */
+function claudeArtifacts_withoutComment(text) {
+    let last = -1;
+    for (let i = text.length - 1; i >= 0 && last === -1; i--) {
+        if (claudeArtifacts_LINE_TERMINATOR.test(text[i]))
+            last = i;
+    }
+    for (let hash = text.indexOf('#', last + 1); hash !== -1; hash = text.indexOf('#', hash + 1)) {
+        if (hash === 0)
+            return '';
+        if (!/\s/.test(text[hash - 1]))
+            continue;
+        let start = hash - 1;
+        while (start > 0 && /\s/.test(text[start - 1]))
+            start--;
+        return text.slice(0, start);
+    }
+    return text;
 }
 /** The lines of a block scalar after the key on `lines[at]`, as YAML reads them. */
 function blockScalar(lines, at, end, style) {
@@ -56696,7 +57068,7 @@ function matchesAny(path, patterns) {
     return patterns.some((p) => p.test(path));
 }
 function firstMatchingPattern(path, patterns) {
-    return patterns.find((p) => p.test(path)) ?? null;
+    return (patterns.find((p) => (LINEAR_TESTS.get(p) ?? ((text) => p.test(text)))(path)) ?? null);
 }
 const ONE_LEVEL_LOWER = {
     high: "medium",
@@ -57090,12 +57462,35 @@ const SECURITY_KEYWORDS = {
         "xsrf",
     ]),
 };
+// Shown in --explain output; matched by isNestedSqlMigration.
+const NESTED_SQL_MIGRATION = /\/migrations\/.*\.sql$/i;
 const MIGRATION_PATHS = [
     /^supabase\/migrations\//,
     /^migrations\//,
     /^prisma\/migrations\//,
-    /\/migrations\/.*\.sql$/i,
+    NESTED_SQL_MIGRATION,
 ];
+const rules_LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/**
+ * Whether `path` matches `/\/migrations\/.*\.sql$/i`, in linear time. The
+ * expression rescans the rest of the path from every `/migrations/` in it, so
+ * a pull request with deeply nested `migrations/` directories took about 50 ms
+ * per file. It matches when the path ends in `.sql` and the last
+ * `/migrations/` before that has no line terminator after it (`.` does not
+ * match one). Case is folded for ASCII letters only, as `i` does here.
+ */
+function isNestedSqlMigration(path) {
+    const lower = path.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+    if (!lower.endsWith(".sql"))
+        return false;
+    const end = path.length - 4;
+    const at = lower.lastIndexOf("/migrations/", end - 12);
+    return (at >= 0 && at + 12 <= end && !rules_LINE_TERMINATOR.test(path.slice(at + 12, end)));
+}
+// Built-in patterns tested by a linear-time function instead of the regex.
+const LINEAR_TESTS = new Map([
+    [NESTED_SQL_MIGRATION, isNestedSqlMigration],
+]);
 const TEST_PATHS = [
     /\.test\./,
     /\.spec\./,
