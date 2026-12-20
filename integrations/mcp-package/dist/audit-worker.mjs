@@ -1,5 +1,5 @@
 // Generated from integrations/src/cli.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.2.2 (ee229060fc286f8f72139e67cc50b46247d77e15), @alipajand/agent-context-doctor@1.3.1 (14264deef07aa006a5ced6a068f4d7dc5a316aca)
+// Engines: @alipajand/agent-readiness-kit@1.2.3 (652a5e62af207f55a48e69fdf6746e8d8723a957), @alipajand/agent-context-doctor@1.4.0 (2da7fd5a4d73d3d0f197290f0d5ce1b8a95bcc9f)
 import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
@@ -5753,7 +5753,17 @@ function tool(word) {
  * backslash escapes the next character outside quotes, and `"`, `\`, `$`, or
  * a backtick inside double quotes. An unclosed quote runs to the end of the
  * body, and a `#` that starts a word starts a comment that runs to the end of
- * the line. One pass over the body.
+ * the line. A heredoc body is not read for commands: after `<<WORD` or
+ * `<<-WORD` (see `heredocDelimiter`), the rest of that line is read as usual,
+ * then the lines after it are skipped up to a line that is exactly the
+ * delimiter (after leading tabs for `<<-`), or to the end of the body (see
+ * `skipHeredocBodies` for a delimiter that closes a command substitution).
+ * Several heredocs on one line have their bodies one after another, in order.
+ * A shell does run the `$(`…`)` and backtick substitutions of a body whose
+ * delimiter is unquoted; they are skipped too, which can only withhold credit.
+ * `<<<` is a here-string, whose word is read as usual, and `<<` inside
+ * `((`…`))` arithmetic (`$((1<<2))`), `${`…`}` or `$[`…`]` is not a heredoc. One pass over the body; a heredoc
+ * delimiter word is read twice.
  */
 function scriptCommands(body) {
     const commands = [];
@@ -5762,6 +5772,12 @@ function scriptCommands(body) {
     // A word can be empty (`""`), so whether one is open is kept separately.
     let open = false;
     let quote = '';
+    // Open parentheses inside `((`…`))` arithmetic, where `<<` is a shift.
+    let arithmetic = 0;
+    // Open `${`…`}` and `$[`…`]` expansions, where `<<` is not a heredoc.
+    let expansion = 0;
+    // Heredocs whose bodies start after the current line.
+    const heredocs = [];
     const endWord = () => {
         if (open)
             words.push(word);
@@ -5822,16 +5838,139 @@ function scriptCommands(body) {
             word += ch;
             open = true;
         }
+        else if (ch === '<' &&
+            body[i + 1] === '<' &&
+            arithmetic === 0 &&
+            expansion === 0) {
+            // A run of `<` is one operator: `<<` starts a heredoc, `<<<` does not.
+            let end = i + 2;
+            while (body[end] === '<')
+                end++;
+            if (end === i + 2) {
+                const heredoc = heredocDelimiter(body, end);
+                if (heredoc)
+                    heredocs.push(heredoc);
+            }
+            word += body.slice(i, end);
+            open = true;
+            i = end - 1;
+        }
         else if ('&|;()\n\r'.includes(ch)) {
+            if (ch === '(') {
+                if (arithmetic > 0)
+                    arithmetic++;
+                else if (body[i + 1] === '(') {
+                    arithmetic = 2;
+                    i++;
+                }
+            }
+            else if (ch === ')' && arithmetic > 0) {
+                arithmetic--;
+            }
             endCommand();
+            if (ch === '\n' && heredocs.length > 0) {
+                i = skipHeredocBodies(body, i + 1, heredocs);
+                heredocs.length = 0;
+            }
         }
         else {
-            word += ch;
+            if (ch === '$' && (body[i + 1] === '{' || body[i + 1] === '[')) {
+                expansion++;
+                word += ch + body[++i];
+            }
+            else if ((ch === '}' || ch === ']') && expansion > 0) {
+                expansion--;
+                word += ch;
+            }
+            else
+                word += ch;
             open = true;
         }
     }
     endCommand();
     return commands;
+}
+/**
+ * The heredoc that a `<<` ending just before `start` opens: an optional `-`
+ * (`<<-`), blanks, then the delimiter word with quotes and backslashes
+ * removed (`<<'EOF'`, `<<"EOF"`, `<<\EOF`, and `<<E"O"F` all end at `EOF`).
+ * The word ends at a blank, line break, or `;&|()<>` outside quotes; a quoted
+ * empty word (`<<''`) is a delimiter. Null when there is no word.
+ */
+function heredocDelimiter(body, start) {
+    let i = start;
+    const tabs = body[i] === '-';
+    if (tabs)
+        i++;
+    while (body[i] === ' ' || body[i] === '\t')
+        i++;
+    let delimiter = '';
+    let found = false;
+    for (; i < body.length; i++) {
+        const ch = body[i];
+        if (ch === "'") {
+            const close = body.indexOf("'", i + 1);
+            const end = close < 0 ? body.length : close;
+            delimiter += body.slice(i + 1, end);
+            i = end;
+        }
+        else if (ch === '"') {
+            for (i++; i < body.length && body[i] !== '"'; i++) {
+                if (body[i] === '\\' && '"\\$`'.includes(body[i + 1] ?? ' '))
+                    i++;
+                delimiter += body[i];
+            }
+        }
+        else if (ch === '\\') {
+            if (i + 1 < body.length)
+                delimiter += body[++i];
+        }
+        else if (' \t\n;&|()<>'.includes(ch)) {
+            break;
+        }
+        else {
+            delimiter += ch;
+        }
+        found = true;
+    }
+    return found ? { delimiter, tabs } : null;
+}
+/**
+ * Skips the bodies of `heredocs`, one after another, starting at the line
+ * that begins at `start`. Each body ends after a line that is exactly its
+ * delimiter (after leading tabs for `<<-`); an unterminated body runs to the
+ * end. The last body can also end at its delimiter followed by `)` or a
+ * backtick, which closes a command substitution around the heredoc
+ * (`x=$(cat <<EOF … EOF)`); reading then resumes at that character. Returns
+ * the index just before where reading resumes: the line break that ends the
+ * last delimiter line, the delimiter's last character, or the body length.
+ * Each line is looked at once.
+ */
+function skipHeredocBodies(body, start, heredocs) {
+    let line = start;
+    for (const [index, { delimiter, tabs }] of heredocs.entries()) {
+        const last = index === heredocs.length - 1;
+        for (;;) {
+            if (line > body.length)
+                return body.length;
+            const found = body.indexOf('\n', line);
+            const end = found < 0 ? body.length : found;
+            let text = line;
+            if (tabs)
+                while (text < end && body[text] === '\t')
+                    text++;
+            line = end + 1;
+            if (!body.startsWith(delimiter, text))
+                continue;
+            const after = text + delimiter.length;
+            if (after === end)
+                break;
+            if (last && (body[after] === ')' || body[after] === '`')) {
+                return after - 1;
+            }
+        }
+    }
+    return Math.min(line - 1, body.length);
 }
 /** Options that take a value, so the value is not read as a command or script. */
 const VALUE_OPTIONS = {
@@ -8664,6 +8803,43 @@ function isPrimaryInstructionFile(relativePath) {
 function looksLikeCredential(value) {
     return /[A-Za-z]/.test(value) && /\d/.test(value) && !/[()[\]]/.test(value);
 }
+// Names that hold a credential. A name can close a longer one joined by an
+// underscore (DB_PASSWORD, GITHUB_TOKEN), but not open one: `token_file` and
+// `password-stdin` name where a credential is read from.
+const CREDENTIAL_NAME = 'password|passwd|secret|token|api[_-]?key|access[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key';
+// The names, and the form, that the assignment pattern matched before #135.
+const NAME_REPORTED_BEFORE = /^(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)$/i;
+// Tokens that are not credentials, though named like one: pagination
+// cursors and anti-forgery tokens.
+const NOT_A_CREDENTIAL_BEFORE = '(?<!(?:page|next|csrf|xsrf)[_-])';
+// A flag's value never starts like a path, another flag, or a variable.
+const ARGUMENT_VALUE = '[^\\s"\'`,;./~$-][^\\s"\'`,;]{7,}';
+/**
+ * A value without the brackets that close around it, as in `(token=…)`, a
+ * Markdown link, or a `Bash(… --token …:*)` rule. A value that still holds a
+ * bracket is a call or an index, which looksLikeCredential rejects.
+ */
+function withoutClosingBrackets(value) {
+    let end = value.length;
+    while (end > 0 && (value[end - 1] === ')' || value[end - 1] === ']'))
+        end--;
+    if (end === value.length)
+        return value;
+    if (value.startsWith(':*', end - 2))
+        end -= 2;
+    return value.slice(0, end);
+}
+const FILE_EXTENSION = /\.(?:md|mdx|txt|json|ya?ml|toml|ini|cfg|conf|env|pem|key|crt|cer|der|p12|pfx|pub|asc|gpg|sh|bash|zsh|ps1|py|js|mjs|cjs|ts|rb|go|html?|xml|csv|log)$/i;
+/**
+ * A file path rather than a credential: it starts like one (`/`, `./`,
+ * `../`, `~`), names a file (`token2.txt`), or holds a `/` and ends in an
+ * extension (`keys/dev.pem`). Base64 credentials can hold a `/` but no dot.
+ */
+function looksLikePath(value) {
+    return (/^(?:\.{0,2}\/|~)/.test(value) ||
+        FILE_EXTENSION.test(value) ||
+        (value.includes('/') && /\.[A-Za-z0-9]{1,8}$/.test(value)));
+}
 // Well-known credential formats. All are anchored on distinctive prefixes so
 // ordinary prose does not match.
 const SECRET_PATTERNS = [
@@ -8692,11 +8868,27 @@ const SECRET_PATTERNS = [
     },
     {
         label: 'credential assignment',
-        pattern: /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*["']?([^\s"'`,;]{8,})/gi,
+        // `name=value`, `name: value`, and a quoted JSON or YAML key.
+        pattern: new RegExp(`(?:\\b|(?<=_))${NOT_A_CREDENTIAL_BEFORE}(${CREDENTIAL_NAME})\\b(["']?)\\s*[:=]\\s*["']?([^\\s"'\`,;]{8,})`, 'gi'),
+        severity: 'medium',
+        group: 3,
+        looksReal: looksLikeCredential,
+        generic: true,
+        reportedBefore: (match, line) => NAME_REPORTED_BEFORE.test(match[1] ?? '') &&
+            match[2] === '' &&
+            line[(match.index ?? 0) - 1] !== '_',
+    },
+    {
+        label: 'credential argument',
+        // `--api-key value`, and `"--api-key", "value"` in a JSON array. Each
+        // segment of the flag ends at a dash or underscore, so the segments split
+        // only one way and a long flag is read once.
+        pattern: new RegExp(`(?:^|(?<=[\\s"'\`(\\[]))--?(?:[A-Za-z0-9]+[-_])*${NOT_A_CREDENTIAL_BEFORE}(?:${CREDENTIAL_NAME})(?:\\s+["']?|["']\\s*,\\s*["'])(${ARGUMENT_VALUE})`, 'gi'),
         severity: 'medium',
         group: 1,
         looksReal: looksLikeCredential,
         generic: true,
+        reportedBefore: () => false,
     },
 ];
 // Values that are clearly documentation rather than real credentials.
@@ -8744,25 +8936,35 @@ const MAX_OCCURRENCES_PER_VALUE = 64;
 function maskEveryWord(line) {
     return line.replace(/\S{8,}/g, maskWord);
 }
-function findSecrets(line) {
+function findSecrets(line, reportedElsewhere) {
     const values = new Set();
     const tokens = new Set();
+    const reported = new Set();
     const headerEnds = [];
     let matches = 0;
     const labels = [];
     let severity = null;
-    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, shown = false, generic = false, } of SECRET_PATTERNS) {
+    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, shown = false, generic = false, reportedBefore, } of SECRET_PATTERNS) {
         for (const match of line.matchAll(pattern)) {
-            const value = match[group];
-            if (!value || PLACEHOLDER.test(value))
+            const value = generic ? withoutClosingBrackets(match[group] ?? '') : match[group];
+            if (!value || value.length < 8 || PLACEHOLDER.test(value))
                 continue;
             if (looksReal && !looksReal(value))
+                continue;
+            const isNew = reportedBefore !== undefined && !reportedBefore(match, line);
+            if (isNew && looksLikePath(value))
+                continue;
+            if (isNew && TOKEN_AT_START.test(value))
+                continue;
+            if (!shown)
+                values.add(value);
+            if (isNew && reportedElsewhere?.has(value))
                 continue;
             matches++;
             if (shown)
                 headerEnds.push(match.index + match[0].length);
             else
-                values.add(value);
+                reported.add(value);
             if (!shown && !generic)
                 tokens.add(value);
             if (!labels.includes(label))
@@ -8771,7 +8973,7 @@ function findSecrets(line) {
                 severity = patternSeverity;
         }
     }
-    return { values, tokens, headerEnds, matches, labels, severity };
+    return { values, tokens, reported, headerEnds, matches, labels, severity };
 }
 const PRIVATE_KEY_HEADER = new RegExp(SECRET_PATTERNS.filter((p) => p.shown)
     .map((p) => p.pattern.source)
@@ -8780,9 +8982,59 @@ const PRIVATE_KEY_HEADER = new RegExp(SECRET_PATTERNS.filter((p) => p.shown)
 function hasPrivateKeyHeader(text) {
     return PRIVATE_KEY_HEADER.test(text);
 }
-/** The credentials the patterns find on `line`, however many there are. */
-function secretValuesOn(line) {
+/** Every value the patterns mask on `line`. */
+function maskedValuesOn(line) {
     return findSecrets(line).values;
+}
+// Every credential value is at least this long (the patterns and
+// isLiteralCredential require it), so its first characters can key a lookup
+// of the values a line may contain.
+const MASK_KEY_LENGTH = 8;
+/**
+ * The values of `values` to mask on each line: a credential found in one
+ * place is masked wherever else it appears, such as in a URL, an argument,
+ * or another file. Up to MAX_VALUES_PER_LINE values, every line gets them all.
+ */
+function createMaskLookup(values) {
+    if (values.length <= MAX_VALUES_PER_LINE)
+        return () => values;
+    const byKey = new Map();
+    for (const value of values) {
+        const key = value.slice(0, MASK_KEY_LENGTH);
+        const group = byKey.get(key);
+        if (group)
+            group.push(value);
+        else
+            byKey.set(key, [value]);
+    }
+    return (line) => {
+        const found = new Set();
+        // Bounded so that many values sharing a prefix cannot make a line
+        // quadratic; past the budget the line is treated as holding them all,
+        // which masks it entirely.
+        let budget = line.length * 4 + 4096;
+        for (let i = 0; i + MASK_KEY_LENGTH <= line.length; i++) {
+            const candidates = byKey.get(line.slice(i, i + MASK_KEY_LENGTH));
+            if (!candidates)
+                continue;
+            for (const value of candidates) {
+                budget -= value.length;
+                if (budget < 0 || found.size > MAX_VALUES_PER_LINE)
+                    return values;
+                if (line.startsWith(value, i))
+                    found.add(value);
+            }
+        }
+        return [...found];
+    };
+}
+/**
+ * The credentials the patterns report on `line`, however many there are,
+ * leaving out a name's or flag's value in `reportedElsewhere` as
+ * `checkSecrets` does.
+ */
+function secretValuesOn(line, reportedElsewhere) {
+    return findSecrets(line, reportedElsewhere).reported;
 }
 // Key material that follows a private key header on the same line (a JSON
 // "private_key" value), up to the matching -----END or the end of the line.
@@ -8859,8 +9111,8 @@ function maskLine(line, extra = []) {
 function maskWholeLine(line) {
     return maskWord(line);
 }
-function scanLine(line) {
-    const found = findSecrets(line);
+function scanLine(line, reportedElsewhere) {
+    const found = findSecrets(line, reportedElsewhere);
     return {
         redacted: maskFound(line, found, []),
         labels: found.labels,
@@ -8879,10 +9131,16 @@ function redactSecrets(text) {
         .map((line) => scanLine(line).redacted)
         .join('\n');
 }
-function checkSecrets(filePath, content) {
+/**
+ * `reportedElsewhere` lists credentials that the caller reports itself, such
+ * as configured credentials in agent configuration. A name's or flag's value
+ * in it is masked but not reported again, unless 1.3.1 reported it; token
+ * formats are always reported.
+ */
+function checkSecrets(filePath, content, reportedElsewhere) {
     const issues = [];
     content.split('\n').forEach((line, idx) => {
-        const { redacted: redactedLine, labels, severity, matches } = scanLine(line);
+        const { redacted: redactedLine, labels, severity, matches } = scanLine(line, reportedElsewhere);
         if (severity === null)
             return;
         // Every match counts, repeats included, so the number reveals neither a
@@ -8914,17 +9172,54 @@ const MAX_EVIDENCE_LENGTH = 160;
 // the total work linear in the file's size.
 let cachedContent;
 let cachedLines = [];
+let cachedMasks;
 const cachedEvidence = new Map();
 function linesOf(content) {
     if (content !== cachedContent) {
         cachedContent = content;
         cachedLines = content.split('\n');
+        cachedMasks = undefined;
         cachedEvidence.clear();
     }
     return cachedLines;
 }
-function format(raw) {
-    return toDisplayText(redactSecrets(raw).replace(/\s+/g, ' ').trim()).slice(0, MAX_EVIDENCE_LENGTH);
+/** Every credential the patterns find anywhere in `content`. */
+function credentialValuesIn(content) {
+    const values = new Set();
+    for (const line of content.split('\n')) {
+        for (const value of maskedValuesOn(line))
+            values.add(value);
+    }
+    return [...values];
+}
+// A credential found on one line of a file is masked on every line of it,
+// where the patterns alone would miss it ("rotate <value> soon").
+function fileMasksFor(content, line) {
+    linesOf(content);
+    cachedMasks ??= createMaskLookup(credentialValuesIn(content));
+    return cachedMasks(line);
+}
+function format(masked) {
+    return toDisplayText(masked.replace(/\s+/g, ' ').trim()).slice(0, MAX_EVIDENCE_LENGTH);
+}
+/**
+ * Line `line` of `content` with every credential found in the file masked,
+ * and each of `secrets`, values to mask that the patterns would not find,
+ * such as a configured env value. Past MAX_VALUES_PER_LINE values the whole
+ * line is hidden but for at most four characters of a token it starts with.
+ */
+function maskedLineOf(content, line, secrets = []) {
+    const raw = linesOf(content)[line - 1] ?? '';
+    const found = fileMasksFor(content, raw);
+    if (secrets.length > MAX_VALUES_PER_LINE || found.length > MAX_VALUES_PER_LINE) {
+        return maskWholeLine(raw);
+    }
+    const extra = [...new Set([...secrets, ...found])];
+    if (extra.length > MAX_VALUES_PER_LINE)
+        return maskWholeLine(raw);
+    // Credentials the patterns find are located on the original line too: once
+    // part of one is masked, the patterns skip what is left of it.
+    return maskLine(raw, extra);
 }
 /**
  * One line of an audited file, ready to show as evidence. Credentials are
@@ -8933,23 +9228,16 @@ function format(raw) {
  * to mask that the patterns would not find, such as a configured env value.
  */
 function getLineEvidence(content, line, secrets = []) {
-    const lines = linesOf(content);
+    linesOf(content);
     if (secrets.length === 0) {
         let evidence = cachedEvidence.get(line);
         if (evidence === undefined) {
-            evidence = format(lines[line - 1] ?? '');
+            evidence = format(maskedLineOf(content, line));
             cachedEvidence.set(line, evidence);
         }
         return evidence;
     }
-    const raw = lines[line - 1] ?? '';
-    // Each value is one pass over the line. Past the limit, the whole line is
-    // hidden but for at most four characters of a token it starts with.
-    if (secrets.length > MAX_VALUES_PER_LINE)
-        return format(maskWholeLine(raw));
-    // Credentials the patterns find are located on the original line too: once
-    // part of one is masked, the patterns skip what is left of it.
-    return format(maskLine(raw, secrets));
+    return format(maskedLineOf(content, line, secrets));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/fences.ts
@@ -9542,7 +9830,6 @@ function createCodeSpanTest(line) {
 
 
 
-
 // A placeholder is an upper-case TODO, or "todo:" opening a note. Lower-case
 // "todo" is a word (a todo list, a tool or test named todo, Rust's `todo!()`).
 const TODO = /\bTODO\b|\b[Tt]odo(?=\s*:)/;
@@ -9638,7 +9925,7 @@ function checkPlaceholderContent(filePath, content) {
                     file: filePath,
                     line: idx + 1,
                     evidence: getLineEvidence(content, idx + 1),
-                    message: `Placeholder content detected: "${toDisplayText(redactSecrets(line).trim()).slice(0, 80)}"`,
+                    message: `Placeholder content detected: "${toDisplayText(maskedLineOf(content, idx + 1).trim()).slice(0, 80)}"`,
                     recommendation: 'Replace placeholder content with real, project-specific instructions.',
                 });
             }
@@ -10578,6 +10865,33 @@ function checkCommandsWithoutPackageJson(filePath, content) {
         },
     ];
 }
+// Options of `make` that take the next word as their value.
+const OPTION_WITH_VALUE = new Set(['-C', '-f', '--directory', '--file', '--makefile']);
+// Options that run another directory's or another file's Makefile:
+// `-C docs`, `-Cdocs`, `--directory=docs`, `-f docker.mk`, `--file=docker.mk`.
+const OTHER_DIRECTORY = /^(?:-C|--directory(?:=|$))/;
+const FILE_OPTION = /^(?:-f|--(?:file|makefile)(?==|$))=?/;
+const DEFAULT_MAKEFILE = /^(?:\.\/)?(?:GNUmakefile|makefile|Makefile)$/;
+/**
+ * The Makefile the options before a target choose: '' for the default one,
+ * the path for another (`-f docker.mk`, `--file=build/app.mk`), or null when
+ * they change directory or name no file, which cannot be checked.
+ */
+function chosenMakefile(options) {
+    let chosen = '';
+    for (const [k, option] of options.entries()) {
+        if (OTHER_DIRECTORY.test(option))
+            return null;
+        const file = FILE_OPTION.exec(option);
+        if (!file)
+            continue;
+        const value = option.length > file[0].length ? option.slice(file[0].length) : options[k + 1];
+        if (value === undefined || value.startsWith('-'))
+            return null;
+        chosen = DEFAULT_MAKEFILE.test(value) ? '' : value.replace(/^\.\//, '');
+    }
+    return chosen;
+}
 // Words after "make" in prose: "make sure", "make it worthwhile".
 const MAKE_PROSE = new Set('sure certain it its them this that these those a an the your our their any some no one sense changes things use room progress clear way'.split(' '));
 // `cd docs`, `cd ./python &&`: the directory a following command runs in.
@@ -10784,7 +11098,7 @@ function extractMakeTargets(content) {
                 const tokens = match[1].trim().split(/\s+/);
                 let i = 0;
                 while (i < tokens.length && tokens[i].startsWith('-')) {
-                    i += ['-C', '-f', '--directory', '--file'].includes(tokens[i]) ? 2 : 1;
+                    i += OPTION_WITH_VALUE.has(tokens[i]) ? 2 : 1;
                 }
                 const target = tokens[i] === undefined ? undefined : withoutTrailingPunctuation(tokens[i]);
                 if (!target || target.includes('=') || !TOKEN.test(target))
@@ -10792,7 +11106,9 @@ function extractMakeTargets(content) {
                 // In a fenced block "make changes" is a command; in prose it is English.
                 if (!inFence && MAKE_PROSE.has(target.toLowerCase()))
                     continue;
-                if (tokens.slice(0, i).some((t) => t === '-C' || t === '--directory'))
+                // Another directory or Makefile has its own targets.
+                const makefile = chosenMakefile(tokens.slice(0, i));
+                if (makefile === null)
                     continue;
                 // A `cd` later on the line does not move this command.
                 changes ??= directoryChangesOn(line);
@@ -10805,6 +11121,8 @@ function extractMakeTargets(content) {
                     dirs,
                     column: match.index,
                 };
+                if (makefile !== '')
+                    ref.makefile = makefile;
                 if (sessionDir !== undefined)
                     ref.sessionDir = sessionDir;
                 else if (dirs.length === 0 && (changedTo === '' || changed.length > 0))
@@ -10842,21 +11160,86 @@ function parseMakeIncludes(makefile) {
     }
     return includes;
 }
-/** Targets defined in a Makefile (`name:` rules, excluding special targets and assignments). */
-function parseMakeTargets(makefile) {
+// A Makefile with more pattern rules than this is read for the first ones.
+const MAX_PATTERN_RULES = 100;
+// `%-docker: ARCH=amd64` sets a variable for matching targets; it is no rule.
+const VARIABLE_AFTER_COLON = /^\s*(?:(?:override|export|private)\s+)*[\w.-]+\s*[:+?!]?=/;
+/**
+ * Explicit targets and pattern rules of a Makefile. Rules are `name:` lines,
+ * excluding special targets and assignments, with a target list continued
+ * over lines and grouped targets (`a b &:`). A pattern rule counts only with
+ * a recipe (a recipe-less `%.o: %.c` cancels a rule) and without variables in
+ * its prerequisites. The match-anything rule `%` never counts: its recipe may
+ * forward the goal elsewhere or reject it (`exit 1`), and acd does not run it.
+ */
+function parseMakefile(makefile) {
     const targets = new Set();
-    for (const line of makefile.split('\n')) {
+    const patterns = [];
+    const lines = makefile.replace(/\\\r?\n/g, ' ').split('\n');
+    for (const [idx, line] of lines.entries()) {
         // Names and the blanks between them cannot overlap, which keeps matching
         // linear on long lines of blanks that end without a colon.
-        const match = /^ *([A-Za-z0-9_.\/-]+(?:[ \t]+[A-Za-z0-9_.\/-]+)*)[ \t]*::?(?![:=])/.exec(line);
+        const match = /^ *([\w.\/%-]+(?:[ \t]+[\w.\/%-]+)*)[ \t]*&?::?(?![:=])/.exec(line);
         if (!match)
             continue;
+        const rest = line.slice(match[0].length);
+        let prerequisites;
         for (const name of match[1].split(/\s+/)) {
-            if (name && !name.startsWith('.'))
+            if (!name || name.startsWith('.'))
+                continue;
+            if (!name.includes('%')) {
                 targets.add(name);
+                continue;
+            }
+            if (name === '%' || patterns.length >= MAX_PATTERN_RULES)
+                continue;
+            prerequisites ??= patternPrerequisites(rest, lines[idx + 1]);
+            if (prerequisites !== null)
+                patterns.push({ target: name, prerequisites });
         }
     }
-    return targets;
+    return { targets, patterns };
+}
+/**
+ * The prerequisites of a pattern rule from the text after its colon, or null
+ * when the line sets a variable, the rule has no recipe, or a prerequisite
+ * holds a variable or wildcard acd cannot expand.
+ */
+function patternPrerequisites(rest, next) {
+    if (VARIABLE_AFTER_COLON.test(rest))
+        return null;
+    const body = rest.split('#')[0] ?? '';
+    const inline = body.indexOf(';');
+    if (inline === -1 && !next?.startsWith('\t'))
+        return null;
+    const words = (inline === -1 ? body : body.slice(0, inline)).split(/\s+/);
+    const prerequisites = words.filter((word) => word !== '' && word !== '|');
+    return prerequisites.some((word) => /[$*?[\]]/.test(word)) ? null : prerequisites;
+}
+/** Targets of the explicit rules of a Makefile; see `parseMakefile`. */
+function parseMakeTargets(makefile) {
+    return parseMakefile(makefile).targets;
+}
+/**
+ * The prerequisites a pattern rule needs to build `name`, with `%` replaced
+ * by the stem, or null when the pattern does not match. The `%` stands for a
+ * stem of at least one character.
+ */
+function patternPrerequisitesFor(rule, name) {
+    const at = rule.target.indexOf('%');
+    const prefix = rule.target.slice(0, at);
+    const suffix = rule.target.slice(at + 1);
+    if (name.length <= prefix.length + suffix.length)
+        return null;
+    if (!name.startsWith(prefix) || !name.endsWith(suffix))
+        return null;
+    const stem = name.slice(prefix.length, name.length - suffix.length);
+    // GNU make puts the stem in place of the first `%` of each prerequisite
+    // only; any later `%` is literal (`t%: p%.x%` builds `t1` from `p1.x%`).
+    return rule.prerequisites.map((p) => {
+        const i = p.indexOf('%');
+        return i < 0 ? p : p.slice(0, i) + stem + p.slice(i + 1);
+    });
 }
 /**
  * `make` targets the text references that no Makefile in scope defines.
@@ -11562,6 +11945,7 @@ const GENERATED_AFTER = /^[`'"*)]*\s*(?:is|are|will\s+be|gets?)\s+(?:re)?(?:gene
 // A generated file the text says to commit is expected to exist.
 const COMMITTED = /\bcommit(?:s|ted|ting)?\b|\bchecked\s+in\b/i;
 const AFTER_CUE = /^[`'"*)]*\s*(?:(?:re-?)?renders?\b|\(if\s+(?:it\s+)?(?:exists|present)\)|(?:in|from)\s+`[\w.-]+\/[\w.-]+`(?!\/)|files\b)/i;
+const OTHER_REPOSITORY_AFTER = /^[`'"*)]*\s*(?:in|from)\s+`[\w.-]+\/[\w.-]+`(?!\/)/i;
 // "exists" only makes a path optional after a condition: "if `x` exists",
 // not "Verify `x` exists".
 const EXISTS_AFTER = /^[`'"*)]*\s*(?:exists?|is\s+present|is\s+missing)\b/i;
@@ -11613,22 +11997,34 @@ function producesIn(clause, sentence) {
         return false;
     return !COMMITTED.test(sentence);
 }
-function cueBefore(sentence, masked, start) {
+function cueBefore(sentence, masked, start, continued) {
     const before = sentence.slice(Math.max(0, start - CUE_WINDOW), start);
     if (EXAMPLE_OR_ABSENT_BEFORE.test(before))
         return true;
-    return producesIn(clauseBefore(masked, start, CREATION_WINDOW), sentence);
+    return producesIn(clauseBefore(masked, start, CREATION_WINDOW), continued);
 }
 // A verb that uses an existing file, between a production verb and a path.
 const READS = /\b(?:read|see|open|consult|follow|check|load|review|edit|update|modify|run|use)\b/i;
-function cueAfter(sentence, start, end) {
+/**
+ * `sentence` is the path's own line; `continued` adds the start of the next
+ * line when the sentence wraps onto it. Past the end of the line only a
+ * strong cue counts: "is generated", or another repository named in code.
+ */
+function cueAfter(sentence, start, end, continued) {
     const after = sentence.slice(end, end + CUE_WINDOW);
     if (GENERATED_AFTER.test(after))
-        return !COMMITTED.test(sentence);
+        return !COMMITTED.test(continued);
     if (EXISTS_AFTER.test(after)) {
         return CONDITION_BEFORE.test(sentence.slice(Math.max(0, start - CUE_WINDOW), start));
     }
-    return AFTER_CUE.test(after);
+    if (AFTER_CUE.test(after))
+        return true;
+    if (continued.length === sentence.length || end + CUE_WINDOW <= sentence.length)
+        return false;
+    const across = continued.slice(end, end + CUE_WINDOW);
+    if (GENERATED_AFTER.test(across))
+        return !COMMITTED.test(continued);
+    return OTHER_REPOSITORY_AFTER.test(across);
 }
 const MAX_LINKED_REPOSITORIES = 50;
 /**
@@ -11697,6 +12093,108 @@ function isPlaceholderDirectory(token) {
     if (!m)
         return false;
     return !REPOSITORY_VARIABLE.test(m[1] ?? m[2] ?? m[3] ?? m[4] ?? '');
+}
+// Any path whose first segment stands for a value supplied at run time:
+// `<EXP_ROOT>/user_workload.yaml`, `DEPLOY_ROOT/next-candidate/`.
+const PLACEHOLDER_ROOTED = /^(?:<([\w-]+)>|\$\{?([A-Za-z_]\w*)\}?|\{([\w-]+)\}|([A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]))\/(.+)$/;
+// Only an upper-case variable with a word for a run-time location counts:
+// output, temporary, cache, artifact, result, run, experiment and deployment
+// directories. Other variables (`$APP_ROOT`, `$BASE_DIR`, `<SERVICE>`,
+// `$TRAVIS_BUILD_DIR`) may name the repository or a directory in it.
+const RUN_TIME_WORD = /^(?:OUT|OUTPUT|OUTDIR|TMP|TMPDIR|TEMP|CACHE|ARTIFACTS?|RESULTS?|RUNS?|EXP|EXPERIMENTS?|DEPLOY|DEPLOYMENT|SCRATCH|LOGS?)$/;
+const NOT_RUN_TIME_WORD = /^(?:REPO|REPOSITORY|PROJECT|SRC|SOURCE|CHECKOUT|WORKSPACE|PLUGIN|HOME|CONFIG)$/;
+const MAX_RUN_TIME_PATHS = 200;
+const MAX_RUN_TIME_SEGMENTS = 8;
+function isRunTimeVariable(variable) {
+    if (!/^[A-Z][A-Z0-9_]*$/.test(variable))
+        return false;
+    const words = variable.split('_');
+    return (words.some((word) => RUN_TIME_WORD.test(word)) && !words.some((w) => NOT_RUN_TIME_WORD.test(w)));
+}
+/**
+ * The trailing parts of every path the file writes under a run-time
+ * directory: `<DEPLOY_ROOT>/next-candidate/deploy-draft.yaml` gives
+ * `next-candidate/deploy-draft.yaml` and `deploy-draft.yaml`. A mention of
+ * one of them elsewhere in the file is the same run-time file. A sentence
+ * that copies, links, installs, syncs, moves or deploys into the directory
+ * names repository sources, and a conventional repository file
+ * (`README.md`, `package.json`) still means the repository's own one. Only
+ * inline code outside fenced blocks counts.
+ */
+function runTimeNames(lines, fenced) {
+    const names = new Set();
+    let paths = 0;
+    for (const [idx, text] of lines.entries()) {
+        if (fenced[idx] || !text.includes('`'))
+            continue;
+        for (const sentence of text.split(SENTENCE_BREAK)) {
+            if (!sentence.includes('`') || COPIES_INTO.test(maskCodeSpans(sentence)))
+                continue;
+            for (const m of sentence.matchAll(/`([^`\s]+)`/g)) {
+                if (m[1].length > MAX_TARGET_LENGTH)
+                    continue;
+                const rooted = PLACEHOLDER_ROOTED.exec(m[1]);
+                if (!rooted || !isRunTimeVariable(rooted[1] ?? rooted[2] ?? rooted[3] ?? rooted[4] ?? '')) {
+                    continue;
+                }
+                if (++paths > MAX_RUN_TIME_PATHS)
+                    return names;
+                const segments = rooted[5].replace(/\/+$/, '').split('/').slice(-MAX_RUN_TIME_SEGMENTS);
+                for (let from = 0; from < segments.length; from++) {
+                    const run = segments.slice(from).join('/');
+                    if (run.includes('/') || !(BARE_DOCUMENT.test(run) || BARE_CONFIG_JSON.test(run))) {
+                        names.add(run);
+                    }
+                }
+            }
+        }
+    }
+    return names;
+}
+function isRunTimeName(token, names) {
+    return names.has(token.replace(/^\.\//, '').replace(/\/+$/, ''));
+}
+// A sentence wraps onto the next line of its paragraph or list item. These
+// lines start a block of their own, so nothing wraps into or out of them:
+// list items, headings, tables, HTML, setext underlines, and a line that is
+// all bold or emphasis, which reads as a heading ("**Writing tests**").
+const STARTS_BLOCK = /^\s*(?:[-*+][ \t]|\d+[.)][ \t]|#|\||<|(?:=+|-+)\s*$)/;
+const OPENS_NO_SENTENCE = /^\s*(?:#|\||<|(?:=+|-+)\s*$)/;
+const EMPHASIS_LINE = /^([*_]{1,2})(?=\S).*\S\1:?$/;
+const QUOTED = /^\s*>/;
+const QUOTE_MARKERS = /^\s*(?:>\s*)*/;
+const ENDS_SENTENCE = /[.!?][`'"*_)\]]*\s*$/;
+const MARKERS = /^\s*(?:>\s*)*/;
+// The cue windows read at most this far, so the next line is cut to it.
+const WRAP_CONTEXT = 160;
+function backticks(text) {
+    let count = 0;
+    for (const ch of text)
+        if (ch === '`')
+            count++;
+    return count;
+}
+/** True when `next` continues the sentence that `line` leaves open. */
+function wrapsInto(line, next) {
+    if (line.trim() === '' || next.trim() === '')
+        return false;
+    const first = line.replace(QUOTE_MARKERS, '');
+    const second = next.replace(QUOTE_MARKERS, '');
+    if (OPENS_NO_SENTENCE.test(first) || STARTS_BLOCK.test(second))
+        return false;
+    if (EMPHASIS_LINE.test(first.trim()) || EMPHASIS_LINE.test(second.trim()))
+        return false;
+    if (QUOTED.test(line) !== QUOTED.test(next) || ENDS_SENTENCE.test(line))
+        return false;
+    // A code span that itself wraps would pair backticks across the lines.
+    return backticks(line) % 2 === 0 && backticks(next) % 2 === 0;
+}
+/** The words `line` opens with up to its first sentence break, cut on a span boundary. */
+function openHead(line) {
+    let head = (line.replace(MARKERS, '').split(SENTENCE_BREAK)[0] ?? '').slice(0, WRAP_CONTEXT);
+    if (backticks(head) % 2 === 1)
+        head = head.slice(0, head.lastIndexOf('`'));
+    return head.trim();
 }
 // Between a placeholder directory and a name relative to it: "at `<X>/` —
 // `summary.md`", "`<X>/`: `a.md`".
@@ -11771,7 +12269,7 @@ function normalizeTarget(raw, explicitLink = false) {
 // directory component and a known extension, a ./ prefix, or a trailing slash.
 // Bare names such as `index.ts` could live anywhere, `../x.js` is usually an
 // import specifier, and `owner/repo` or package names have no extension.
-function looksLikePath(token) {
+function brokenReferences_looksLikePath(token) {
     if (!token.includes('/') || token.startsWith('../') || token.startsWith('@'))
         return false;
     return PATH_EXTENSIONS.test(token) || token.startsWith('./') || token.endsWith('/');
@@ -11866,7 +12364,18 @@ function extractFileReferences(content) {
             return null;
         return { produced, placeholderBase, ...(candidates !== undefined ? { candidates } : {}) };
     };
-    content.split('\n').forEach((text, idx) => {
+    const lines = content.split('\n');
+    const fenced = [];
+    let fence = false;
+    for (const text of lines) {
+        const toggles = /^\s*(```|~~~)/.test(text);
+        if (toggles)
+            fence = !fence;
+        fenced.push(toggles || fence);
+    }
+    const runTime = runTimeNames(lines, fenced);
+    const prose = (idx) => idx >= 0 && idx < lines.length && !fenced[idx] ? lines[idx] : null;
+    lines.forEach((text, idx) => {
         if (/^\s*(```|~~~)/.test(text)) {
             inFence = !inFence;
             previousLine = '';
@@ -11933,11 +12442,19 @@ function extractFileReferences(content) {
         let sentenceStart = 0;
         // Past the cap nothing more is added, so the rest is not read.
         const full = refs.length >= MAX_REFERENCES_PER_FILE;
-        for (const sentence of hasTick && !full ? text.split(SENTENCE_BREAK) : []) {
+        const parts = hasTick && !full ? text.split(SENTENCE_BREAK) : [];
+        // A sentence that wraps onto the next line is read on, so "commit" there
+        // makes a generated path one that has to exist, and a strong cue right
+        // after a path at the end of the line applies to it ("`a.yml` in ⏎
+        // `Org/cloud`"). Every other cue is read on the path's own line.
+        const nextText = prose(idx + 1);
+        const closing = parts.length > 0 && nextText !== null && wrapsInto(text, nextText) ? openHead(nextText) : '';
+        for (const [p, sentence] of parts.entries()) {
             if (refs.length >= MAX_REFERENCES_PER_FILE)
                 break;
             const offset = text.indexOf(sentence, sentenceStart);
             sentenceStart = offset + sentence.length;
+            const continued = p === parts.length - 1 && closing !== '' ? `${sentence} ${closing}` : sentence;
             if (DESCRIBES_EXCLUDED.test(sentence) || mentionsOtherRepository(sentence))
                 continue;
             const moduleLike = MENTIONS_MODULES.test(sentence);
@@ -11956,10 +12473,12 @@ function extractFileReferences(content) {
                     !COPIES_INTO.test(masked) &&
                     m.index - (previous.index + previous[0].length) <= MAX_SEPARATOR_LENGTH &&
                     DIRECTLY_AFTER.test(sentence.slice(previous.index + previous[0].length, m.index));
-                const isPath = looksLikePath(m[1]);
+                const isPath = brokenReferences_looksLikePath(m[1]);
                 if (!isPath && !isBareFile(m[1]))
                     return;
                 if (underPlaceholder && SINGLE_SEGMENT.test(m[1]))
+                    return;
+                if (isRunTimeName(m[1], runTime))
                     return;
                 const leading = itemLead !== null && offset + m.index === itemStart;
                 if (leading && itemLead?.produced)
@@ -11972,8 +12491,10 @@ function extractFileReferences(content) {
                 // something to produce.
                 if (forbidsCreating(sentence, masked, m.index, end) || saysRemoved(sentence, end))
                     return;
-                if (cueBefore(sentence, masked, m.index) || cueAfter(sentence, m.index, end))
+                if (cueBefore(sentence, masked, m.index, continued) ||
+                    cueAfter(sentence, m.index, end, continued)) {
                     return;
+                }
                 if (inLinkedRepository(m[1], repositories))
                     return;
                 const alternatives = leading ? itemLead?.candidates : alternativesOf[i];
@@ -12622,27 +13143,43 @@ const SEVERITY = {
 // looks at one stage and none of them needs an unbounded run across the whole
 // command. That keeps matching linear on hostile input.
 const shellRisk_DOWNLOADER = /\b(?:curl|wget)\b/i;
-const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k|a)?sh|python3?|node|perl|ruby)\b/i;
+// Every shell name starts with a letter, so no shell starts inside a run of
+// options, which the patterns below rely on to read each run once.
+const SHELL = String.raw `(?:(?:ba|z|da|k|a|mk|tc|c)?sh|fish|pwsh|powershell)`;
+const INTERPRETER_NAME = String.raw `(?:python(?:3(?:\.\d+)?)?|node|perl|ruby)`;
+const SHELL_STAGE = new RegExp(String.raw `^\s*(?:sudo\s+)?(?:${SHELL}|python3?|node|perl|ruby)\b`, 'i');
+const SHELL_PROGRAM = new RegExp(`^${SHELL}$`);
 // The whole program name: `python3-config` and `node-gyp` are not interpreters.
-const INTERPRETER = /^(?:(?:ba|z|da|k|a)?sh|python(?:3(?:\.\d+)?)?|node|perl|ruby)$/;
+const INTERPRETER = new RegExp(`^(?:${SHELL}|${INTERPRETER_NAME})$`);
+const isShellName = (name) => SHELL_PROGRAM.test(name);
 // A shell or interpreter, also behind wrappers or quoted: `| command sh`, `| 'bash'`.
-function isShellStage(stage) {
-    if (SHELL_STAGE.test(stage))
+function isShellStage({ text, program: words, plain }) {
+    if (SHELL_STAGE.test(text))
         return true;
-    const words = wordsOf(stage);
-    const i = programStart(words, 0);
-    return i !== -1 && INTERPRETER.test(commandName(words[i] ?? ''));
+    if (shellInvocation(words, 0, plain) !== null)
+        return true;
+    return [words, plain].some((list) => {
+        const i = programStart(list, 0);
+        return i !== -1 && INTERPRETER.test(commandName(list[i] ?? ''));
+    });
 }
 // A download in `$(…)`, `<(…)` or backticks that `eval`, `source`, `.` or
 // `sh -c` runs: `eval "$(curl -s URL)"`, `source <(wget -qO- URL)`.
-const RUNS_DOWNLOAD = /(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?(?:ba|z|da|k|a)?sh(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b/i;
+const RUNS_DOWNLOAD = new RegExp(String.raw `(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?${SHELL}(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|\`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b`, 'i');
 const SHELL_OF_DOWNLOAD = /\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b/i;
 // Any shell, after short or long options and `--`, reading a download as its
 // script or its input: `dash <(curl URL)`, `bash -s -- --yes < <(curl URL)`.
 // The shell starts a word or follows a `/`, so `./deploy.sh -v <(curl …)` is
 // a script, not a shell. An option cannot hold a character that starts a
 // shell, so each run of options is read from one start only.
-const SHELL_READS_DOWNLOAD = /(?:^|[\s;&|(/])(?:ba|z|da|k|a)?sh(?:\s+-[a-z-]*)*\s+(?:-c\s+|<\s*)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b/i;
+const SHELL_READS_DOWNLOAD = new RegExp(String.raw `(?:^|[\s;&|(/])${SHELL}(?:\s+-[a-z-]*)*\s+(?:-c\s+|<\s*)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b`, 'i');
+// The same for an interpreter given a download as its script, its input or
+// its code: `python3 <(curl URL)`, `ruby -e "$(curl URL)"`, `node <<< "$(curl URL)"`.
+// Options may carry a value, joined with `=` or, for those that take one,
+// as the next word (`-W ignore`, `--require ./x`); a value cannot start
+// like the download, so each run of options is still read one way.
+const INTERPRETER_OPTION = String.raw `(?:\s+(?:-[WXQrCIM]|--(?:require|import|loader|experimental-loader))\s+[^\s"'$<\`-]\S*|\s+-[A-Za-z-]*(?:=[^\s"'$<\`]*)?)`;
+const INTERPRETER_READS_DOWNLOAD = new RegExp(String.raw `(?:^|[\s;&|(/])${INTERPRETER_NAME}${INTERPRETER_OPTION}*\s+(?:<<<\s*|<\s*)?["']?(?:\$\(|<\(|\`)\s*(?:sudo\s+)?(?:curl|wget)\b`, 'i');
 const CURL_UPLOAD = /\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)(?:\s|=)/i;
 const WGET_POST = /\s--post-(?:data|file)\b/i;
 const DEV_SOCKET = /\/dev\/(?:tcp|udp)\//;
@@ -12692,16 +13229,77 @@ const HOME_CREDENTIALS = /(?:~|\$HOME|\$\{HOME\})\/\.(?:ssh|aws|gnupg|kube|netrc
 // `-`), so a failed match cannot try every split of a long option run.
 const LITERAL_PRINT = /^\s*(?:echo|printf)(?:\s+-[A-Za-z]+)*(?:\s+(?:'[^'\\]*'|"[^"\\$`]*"|[\w.,:=@%+/][\w.,:=@%+/-]*))*\s*$/;
 const SHELL_PREFIX = String.raw `(?:sudo\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?(?:env\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?`;
-const SHELL_NAME = String.raw `(?:ba|z|da|k|a)?sh`;
-const SHELL_NAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
+const SHELL_NAME = SHELL;
 // xargs options that take their value as the next word: `xargs -I {} …`.
-const XARGS_VALUE_OPTIONS = new Set(['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a']);
+const XARGS_VALUE_OPTIONS = new Set([
+    '-I',
+    '-L',
+    '-n',
+    '-P',
+    '-s',
+    '-d',
+    '-E',
+    '-a',
+    '--max-args',
+    '--max-procs',
+    '--max-chars',
+    '--delimiter',
+    '--arg-file',
+    '--process-slot-var',
+]);
 // An output redirection, which does not change what a shell reads as its script.
 const OUTPUT_REDIRECT = /^(?:\d*>>?|&>>?|>&)/;
+const ANSI_ESCAPES = {
+    a: '\x07',
+    b: '\b',
+    e: '\x1b',
+    E: '\x1b',
+    f: '\f',
+    n: '\n',
+    r: '\r',
+    t: '\t',
+    v: '\v',
+    '\\': '\\',
+    "'": "'",
+    '"': '"',
+    '?': '?',
+};
+// How many characters from `start`, at most `max`, are digits in `base`.
+function digitRun(word, start, max, base) {
+    let n = 0;
+    while (n < max && start + n < word.length && !Number.isNaN(parseInt(word[start + n], base)))
+        n++;
+    return n;
+}
+const ESCAPE_WIDTHS = { x: 2, u: 4, U: 8 };
+/**
+ * The escape after the backslash at `word[i - 1]` in `$'…'`, and how many
+ * characters it takes: `\x73`, `\163`, `\u0073` and `\n` are read as bash
+ * reads them; any other escape stays as written.
+ */
+function ansiEscape(word, i) {
+    const char = word[i];
+    if (Object.hasOwn(ANSI_ESCAPES, char))
+        return [ANSI_ESCAPES[char], 1];
+    if (char >= '0' && char <= '7') {
+        const n = digitRun(word, i, 3, 8);
+        return [String.fromCharCode(parseInt(word.slice(i, i + n), 8) & 0xff), n];
+    }
+    if (Object.hasOwn(ESCAPE_WIDTHS, char)) {
+        const n = digitRun(word, i + 1, ESCAPE_WIDTHS[char], 16);
+        const code = parseInt(word.slice(i + 1, i + 1 + n), 16);
+        if (n > 0 && code <= 0x10ffff)
+            return [String.fromCodePoint(code), 1 + n];
+    }
+    if (char === 'c' && i + 1 < word.length) {
+        return [String.fromCharCode(word.charCodeAt(i + 1) & 0x1f), 2];
+    }
+    return [`\\${char}`, 1];
+}
 /**
  * A shell word with its quoting removed, as the shell reads it: `\sh`,
- * `b\ash` and `"b"'ash'` are all `sh` or `bash`. An unclosed quote runs to
- * the end of the word. Each character is read once.
+ * `b\ash` and `"b"'ash'` are all `sh` or `bash`, and `$'\x73h'` is `sh`. An
+ * unclosed quote runs to the end of the word. Each character is read once.
  */
 function unquoteWord(word) {
     if (!/["'\\]/.test(word))
@@ -12713,9 +13311,18 @@ function unquoteWord(word) {
             if (i + 1 < word.length)
                 out += word[++i];
         }
-        else if (char === "'" || (char === '$' && word[i + 1] === "'")) {
-            if (char === '$')
-                i++;
+        else if (char === '$' && word[i + 1] === "'") {
+            for (i += 2; i < word.length && word[i] !== "'"; i++) {
+                if (word[i] !== '\\' || i + 1 === word.length) {
+                    out += word[i];
+                    continue;
+                }
+                const [text, length] = ansiEscape(word, i + 1);
+                out += text;
+                i += length;
+            }
+        }
+        else if (char === "'") {
             const end = word.indexOf("'", i + 1);
             out += word.slice(i + 1, end === -1 ? word.length : end);
             i = end === -1 ? word.length : end;
@@ -12739,13 +13346,21 @@ function unquoteWord(word) {
 // `$'sh'`, `\sh`, `"/bin/"sh`.
 // Quote marks left at either end are dropped too, as 1.2.2 dropped them, so
 // `"'sh'"` still counts as a shell.
+// The last word named is remembered, since every check of a stage names its
+// program again and a long quoted word would otherwise be unquoted each time.
+let lastWord = '';
+let lastName = '';
 const commandName = (word) => {
+    if (word === lastWord)
+        return lastName;
     const unquoted = unquoteWord(word);
-    return (unquoted.split('/').pop() ?? unquoted).replace(/^["']|["']$/g, '').toLowerCase();
+    lastName = (unquoted.split('/').pop() ?? unquoted).replace(/^["']|["']$/g, '').toLowerCase();
+    lastWord = word;
+    return lastName;
 };
 const WRAPPERS = {
     sudo: {
-        values: 'ugCDhprtTU',
+        values: 'ugCDhprRtTU',
         longValues: new Set([
             '--user',
             '--group',
@@ -12757,16 +13372,22 @@ const WRAPPERS = {
             '--type',
             '--command-timeout',
             '--other-user',
+            '--chroot',
         ]),
+        shellOptions: 'si',
+        longShellOptions: new Set(['--shell', '--login']),
     },
-    doas: { values: 'uC' },
+    doas: { values: 'uC', shellOptions: 's' },
     env: { values: 'uC', longValues: new Set(['--unset', '--chdir']) },
     exec: { values: 'a' },
     command: { noProgram: 'vV' },
     builtin: {},
     nohup: {},
     busybox: {},
+    toybox: {},
     setsid: {},
+    time: { values: 'fo', longValues: new Set(['--format', '--output']) },
+    chroot: { longValues: new Set(['--userspec', '--groups']), operands: 1, shell: true },
     nice: { values: 'n', longValues: new Set(['--adjustment']) },
     timeout: { values: 'sk', longValues: new Set(['--signal', '--kill-after']), operands: 1 },
     stdbuf: { values: 'ioe', longValues: new Set(['--input', '--output', '--error']) },
@@ -12776,6 +13397,8 @@ const WRAPPERS = {
         noProgram: 'pPu',
     },
 };
+// Reserved words that a command follows: `if sh x; then sh y; fi`, `! sh`.
+const KEYWORDS = new Set(['!', 'if', 'then', 'do', 'else', 'elif', 'while', 'until']);
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /**
  * For an option word of `wrapper`: how many following words it takes as its
@@ -12795,17 +13418,32 @@ function optionArity(wrapper, word) {
     }
     return 0;
 }
+// True when an option word asks `wrapper` for a shell: `-s`, `-iu`, `--login`.
+function asksForShell(wrapper, word) {
+    if (word.startsWith('--'))
+        return wrapper.longShellOptions?.has(word.split('=')[0]) === true;
+    for (let k = 1; k < word.length; k++) {
+        if (wrapper.values?.includes(word[k]))
+            return false;
+        if (wrapper.shellOptions?.includes(word[k]))
+            return true;
+    }
+    return false;
+}
 /**
  * Index in `words` of the program that runs at `start`, past wrappers
  * (`sudo`, `env`, `nice`, `timeout` and the others in `WRAPPERS`), their
- * options and operands, and variable assignments; -1 when a wrapper runs no
- * program (`command -v sh`). Every pass consumes at least one word, so
- * however many wrappers and assignments there are, the scan stays linear.
+ * options and operands, reserved words and variable assignments; -1 when a
+ * wrapper runs no program (`command -v sh`). `shell` is true when the last
+ * wrapper is left with no program and runs a shell instead (`sudo -s`).
+ * Every pass consumes at least one word, so however many wrappers and
+ * assignments there are, the scan stays linear.
  */
-function programStart(words, start) {
+function shellRisk_wrappedProgram(words, start) {
     let i = start;
+    let shell = false;
     while (i < words.length) {
-        if (ASSIGNMENT.test(words[i])) {
+        if (ASSIGNMENT.test(words[i]) || KEYWORDS.has(words[i])) {
             i++;
             continue;
         }
@@ -12813,19 +13451,26 @@ function programStart(words, start) {
         const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name] : undefined;
         if (!wrapper)
             break;
+        shell = wrapper.shell === true;
         i++;
-        while (words[i]?.startsWith('-') && words[i] !== '--') {
-            const arity = optionArity(wrapper, words[i]);
+        let option = optionWord(words[i]);
+        while (option?.startsWith('-') && option !== '--') {
+            const arity = optionArity(wrapper, option);
             if (arity === -1)
-                return -1;
+                return { index: -1, shell: false };
+            shell ||= asksForShell(wrapper, option);
             i += 1 + arity;
+            option = optionWord(words[i]);
         }
-        if (words[i] === '--')
+        if (option === '--')
             i++;
         i += wrapper.operands ?? 0;
     }
-    return i;
+    return { index: i, shell: shell && i >= words.length };
 }
+// A word as an option, also when quoted or escaped: `'-s'`, `"-i"`, `$'-s'`, `\-s`.
+const optionWord = (word) => word !== undefined && /^["'$\\]/.test(word) ? unquoteWord(word) : word;
+const programStart = (words, start) => shellRisk_wrappedProgram(words, start).index;
 /**
  * Where 1.2.0 looked for a shell: past `sudo` and every word starting with
  * `-`, then past `env`, its options and assignments. Kept as a fallback, so
@@ -12846,26 +13491,309 @@ function legacyShellStart(words, start) {
     return i;
 }
 /**
- * The words after a shell named at `start` of `words`, behind any wrappers
- * and their options: `[options, operands]`, or null when no shell runs there.
- * Words are scanned once, so matching stays linear.
+ * The words of a command string whose first word is `first`, as `su -c` and
+ * `script -c` take it: one word, or quoted words up to the closing quote
+ * (`-c 'sh -s'`), unquoted and split again. `end` is the index in `words`
+ * of its last word, where `words[k]` holds `first`.
  */
-function shellInvocation(words, start) {
-    let i = programStart(words, start);
-    if (i === -1 || !SHELL_NAMES.has(commandName(words[i] ?? '')))
-        i = legacyShellStart(words, start);
-    if (i === -1 || !SHELL_NAMES.has(commandName(words[i] ?? '')))
-        return null;
+function commandString(first, words, k) {
+    const quote = first[0] === "'" || first[0] === '"' ? first[0] : '';
+    let text = first;
+    let end = k;
+    if (quote && (first.length === 1 || !first.endsWith(quote))) {
+        while (end + 1 < words.length) {
+            end++;
+            text += ` ${words[end]}`;
+            if (words[end].endsWith(quote))
+                break;
+        }
+    }
+    return { words: unquoteWord(text).trim().split(/\s+/), end };
+}
+/**
+ * Options of `su` and `runuser` that take a value, which may be joined to
+ * the option (`-cmake`) or be the next word; `-c` is the command string and
+ * `-u` names the user that `runuser -u x -- cmd` runs `cmd` as.
+ */
+const SU_VALUES = 'cgGswu';
+const SU_LONG_VALUES = new Set([
+    '--command',
+    '--session-command',
+    '--group',
+    '--supp-group',
+    '--shell',
+    '--whitelist-environment',
+    '--user',
+]);
+// Options of `script` that take a value; `-c` is the command it runs.
+const SCRIPT_VALUES = 'BcEIOoTm';
+const SCRIPT_LONG_VALUES = new Set([
+    '--command',
+    '--log-in',
+    '--log-out',
+    '--log-io',
+    '--log-timing',
+    '--echo',
+    '--output-limit',
+    '--logging-format',
+]);
+/**
+ * What `su`, `runuser` or `script` at `words[index]` runs: a command string
+ * (`su -c sh`, `script -qc sh`), a program further on (`runuser -u x -- sh`,
+ * BSD `script -q /dev/null sh`), or a shell given the remaining words as its
+ * arguments (`su`, `sudo su -`, `script -q`). Each word is read once.
+ */
+const COMMAND_OPTIONS = new Set(['c', '--command', '--session-command']);
+function switchedProgram(words, index) {
+    const script = commandName(words[index]) === 'script';
+    const values = script ? SCRIPT_VALUES : SU_VALUES;
+    const longValues = script ? SCRIPT_LONG_VALUES : SU_LONG_VALUES;
+    let command = null;
+    let userOption = false;
+    let operand = false;
+    let k = index + 1;
+    for (; k < words.length; k++) {
+        const word = words[k];
+        if (word === '--') {
+            k++;
+            break;
+        }
+        if (word === '-')
+            continue;
+        let option = '';
+        let joined = '';
+        if (word.startsWith('--')) {
+            const eq = word.indexOf('=');
+            option = eq === -1 ? word : word.slice(0, eq);
+            joined = eq === -1 ? '' : word.slice(eq + 1);
+            if (!longValues.has(option))
+                continue;
+        }
+        else if (word.startsWith('-') && word.length > 1) {
+            let c = 1;
+            while (c < word.length && !values.includes(word[c]))
+                c++;
+            if (c === word.length)
+                continue;
+            option = word[c];
+            joined = word.slice(c + 1);
+        }
+        else {
+            if (userOption || operand)
+                break;
+            operand = true;
+            continue;
+        }
+        if (joined === '')
+            k++;
+        if (COMMAND_OPTIONS.has(option) && k < words.length) {
+            const string = commandString(joined === '' ? words[k] : joined, words, k);
+            command = string.words;
+            k = string.end;
+        }
+        if (option === 'u' || option === '--user')
+            userOption = true;
+    }
+    if (command !== null)
+        return { command };
+    if (userOption || (script && operand && k < words.length))
+        return { program: k };
+    return { shellArgs: script ? [] : words.slice(k) };
+}
+const SWITCHES = new Set(['su', 'runuser', 'script']);
+// Command strings (`su -c '…'`) are read this many levels deep. A shell
+// switched through more of them is read as a shell, so the scan fails closed.
+const MAX_COMMAND_STRINGS = 4;
+// The options and operands after the shell at `words[i]`.
+function shellArguments(words, i) {
     const options = [];
     i++;
-    while (words[i]?.startsWith('-') && words[i] !== '--')
+    while (i < words.length && /^(?:-|\+[A-Za-z])/.test(words[i]) && words[i] !== '--') {
+        if (SHELL_VALUE_OPTION.test(words[i]) && i + 1 < words.length)
+            options.push(words[i++]);
         options.push(words[i++]);
+    }
     if (words[i] === '--') {
         options.push(words[i++]);
     }
     return [options, words.slice(i)];
 }
-const wordsOf = (stage) => stage.trim().split(/\s+/);
+// Shell options whose value is the next word: `-o pipefail`, `-O extglob`,
+// `+o posix`, `--rcfile f`.
+const SHELL_VALUE_OPTION = /^(?:[-+][A-Za-z]*[oO]|--rcfile|--init-file)$/;
+// A shell told to read its script without running it: `bash -n`, `sh -en`.
+const noExecute = (options) => options.some((o, k) => /^-[a-z]*n[a-z]*$/.test(o) || (o === 'noexec' && /^-[A-Za-z]*o$/.test(options[k - 1] ?? '')));
+/**
+ * The words after a shell named at `start` of `words`, behind any wrappers
+ * and their options: `[options, operands]`, or null when no shell runs there.
+ * A shell that a wrapper or a user switch starts with no program (`sudo -s`,
+ * `chroot /`, `su`, `script -q`) has neither; one named in a command string
+ * (`su -c sh`, `script -qc 'bash -s'`) has its own. Words are scanned once,
+ * and command strings a bounded number of times, so matching stays linear.
+ */
+function shellInvocation(words, start, plain = words) {
+    if (start !== 0)
+        return readShellInvocation(words, start, plain);
+    const known = invocations.get(words);
+    if (known !== undefined)
+        return known;
+    const invocation = readShellInvocation(words, 0, plain);
+    invocations.set(words, invocation);
+    return invocation;
+}
+// Several checks ask for the shell of one stage's words; it is read once.
+const invocations = new WeakMap();
+function readShellInvocation(words, start, plain) {
+    let current = words;
+    let i = start;
+    let strings = 0;
+    for (;;) {
+        const { index, shell } = shellRisk_wrappedProgram(current, i);
+        if (shell)
+            return [[], []];
+        if (index === -1 || index >= current.length)
+            break;
+        const name = commandName(current[index]);
+        if (isShellName(name))
+            return shellArguments(current, index);
+        if (!SWITCHES.has(name))
+            break;
+        const switched = switchedProgram(current, index);
+        if ('shellArgs' in switched)
+            return [[], switched.shellArgs];
+        if ('program' in switched) {
+            i = switched.program;
+            continue;
+        }
+        if (++strings > MAX_COMMAND_STRINGS)
+            return [[], []];
+        current = switched.command;
+        i = 0;
+    }
+    for (const list of plain === words ? [words] : [words, plain]) {
+        const legacy = legacyShellStart(list, start);
+        if (isShellName(commandName(list[legacy] ?? '')))
+            return shellArguments(list, legacy);
+    }
+    return null;
+}
+// A word that starts a download's output: `"$(curl`, `` `wget ``.
+const SUBSTITUTED_DOWNLOAD = /^["']?(?:\$\(|`)\s*(?:sudo\s+)?(?:curl|wget)\b/i;
+/**
+ * True when the program that runs at the start of `words`, past wrappers and
+ * user switches, is named by a download, or is a shell given one as its
+ * command string: `sudo -s "$(curl URL)"` (which runs `$SHELL -c` on it),
+ * `su -c "$(curl URL)"`, `script -qc "$(curl URL)"`, `env -S"sh -c" "$(curl URL)"`.
+ * Read like `shellInvocation`, so it stays linear.
+ */
+function runsDownloadedCommand(words) {
+    let current = words;
+    let i = 0;
+    for (let strings = 0; strings <= MAX_COMMAND_STRINGS;) {
+        const { index } = shellRisk_wrappedProgram(current, i);
+        if (index === -1 || index >= current.length)
+            return false;
+        if (SUBSTITUTED_DOWNLOAD.test(current[index]))
+            return true;
+        const name = commandName(current[index]);
+        if (isShellName(name)) {
+            const [options, operands] = shellArguments(current, index);
+            const command = options.some((o) => /^-[a-z]*c[a-z]*$/i.test(o));
+            return command && SUBSTITUTED_DOWNLOAD.test(operands[0] ?? '');
+        }
+        if (!SWITCHES.has(name))
+            return false;
+        const switched = switchedProgram(current, index);
+        if ('shellArgs' in switched)
+            return false;
+        if ('program' in switched) {
+            i = switched.program;
+            continue;
+        }
+        strings++;
+        current = switched.command;
+        i = 0;
+    }
+    return false;
+}
+// The command line that `env -S` or `env --split-string` takes, or null.
+function envSplitString(word) {
+    if (word === '--split-string')
+        return '';
+    if (word.startsWith('--split-string='))
+        return word.slice('--split-string='.length);
+    if (!word.startsWith('-') || word.startsWith('--'))
+        return null;
+    for (let k = 1; k < word.length; k++) {
+        if (word[k] === 'S')
+            return word.slice(k + 1);
+        if (WRAPPERS.env.values?.includes(word[k]))
+            return null;
+    }
+    return null;
+}
+// `word` without leading `(` and, when no `(` is left, trailing `)`.
+function withoutGrouping(word) {
+    if (word[0] !== '(' && word[word.length - 1] !== ')')
+        return word;
+    let start = 0;
+    while (word[start] === '(')
+        start++;
+    let end = word.length;
+    if (!word.includes('(', start))
+        while (end > start && word[end - 1] === ')')
+            end--;
+    return word.slice(start, end);
+}
+// `env -S` command lines are split this many levels deep (`env -S"env -S…"`);
+// a deeper one is left as an option word, which env reads as taking no value.
+const MAX_ENV_STRINGS = 4;
+/**
+ * The words of a stage as the programs in it read them: without grouping
+ * (`(sh)`, `( sh )`, `{ sh; }`), and with the command line that `env -S`
+ * or `--split-string` takes split into further arguments of env, as env
+ * splits it: `env -S"sh -x"` runs `sh -x`, `env -S'-i FOO=1 sh'` runs `sh`,
+ * and `env -S'' bash` runs `bash`. Each word is read a bounded number of
+ * times.
+ */
+function wordsOf(stage) {
+    const words = [];
+    let envOptions = false;
+    let envValue = false;
+    const add = (list, depth) => {
+        for (let k = 0; k < list.length; k++) {
+            const word = withoutGrouping(list[k]);
+            if (word === '' || word === '{' || word === '}')
+                continue;
+            if (envValue) {
+                envValue = false;
+            }
+            else if (envOptions && word.startsWith('-')) {
+                const string = depth < MAX_ENV_STRINGS ? envSplitString(word) : null;
+                if (string !== null) {
+                    const first = string === '' ? list[++k] : string;
+                    if (first === undefined)
+                        continue;
+                    const split = commandString(first, list, k);
+                    k = split.end;
+                    add(split.words, depth + 1);
+                    continue;
+                }
+                envValue = optionArity(WRAPPERS.env, word) === 1;
+            }
+            else if (envOptions && !ASSIGNMENT.test(word)) {
+                envOptions = false;
+            }
+            if (isEnv(word))
+                envOptions = true;
+            words.push(word);
+        }
+    };
+    add(stage.trim().split(/\s+/), 0);
+    return words;
+}
+// Every spelling of `env` ends in `v`, maybe followed by quotes.
+const isEnv = (word) => /v["']*$/i.test(word) && commandName(word) === 'env';
 // Output redirections (`> /dev/null`, `2>&1`) and their targets removed.
 function withoutOutputRedirects(words) {
     const kept = [];
@@ -12882,11 +13810,13 @@ function withoutOutputRedirects(words) {
     return kept;
 }
 /** True when the stage is a shell that reads its script from stdin: `sh`, `bash -s -- a`, `sh -`. */
-function isStdinShell(stage) {
-    const invocation = shellInvocation(withoutOutputRedirects(wordsOf(stage)), 0);
+function isStdinShell({ program, plain }) {
+    const invocation = shellInvocation(program, 0, plain);
     if (!invocation)
         return false;
     const [options, operands] = invocation;
+    if (noExecute(options))
+        return false;
     if (options.some((o) => o === '-' || /^-[a-z]*s[a-z]*$/i.test(o)))
         return true;
     if (operands[0] === '-')
@@ -12894,25 +13824,54 @@ function isStdinShell(stage) {
     return operands.length === 0 && !options.includes('--');
 }
 /**
- * For an `xargs` stage that runs `sh -c`, the words of that script (empty
- * when the input is the script); otherwise null. `xargs -0 sh -c`.
+ * What a stage feeds a shell reading stdin through process substitution or a
+ * here string (`sudo -s < <(curl URL)`, `su <<< "$X"`), or null. The pattern
+ * checks find these by the shell's name; this also finds a shell that a
+ * wrapper starts (`sudo -s`, `doas -s`, `su`, `chroot /`).
  */
-function xargsShellScript(stage) {
-    const words = wordsOf(stage);
-    if (commandName(words[0] ?? '') !== 'xargs')
+function fedToShell({ text, words, program }) {
+    for (let j = 1; j < program.length; j++) {
+        const word = program[j];
+        const substitution = /^\d*<$/.test(word) && program[j + 1]?.startsWith('<(');
+        if (!substitution && !/^\d*<<</.test(word))
+            continue;
+        const before = program.slice(0, j);
+        if (!isStdinShell({ text, words, program: before, plain: before }))
+            return null;
+        return program.slice(j).join(' ');
+    }
+    return null;
+}
+/**
+ * For an `xargs` stage that runs a shell, the words of the script it gives
+ * `sh -c` (empty when the input is the script); otherwise null. A shell
+ * given no script, no `-c`, `-s` or `--` (`xargs sh`, `xargs bash -e`) takes
+ * further options and its script from the input, where `-c 'cmd'` runs any
+ * command, so the input is its script too. A shell told not to run what it
+ * reads (`xargs bash -n`, a syntax check) runs nothing.
+ */
+function xargsShellScript({ words }) {
+    const start = programStart(words, 0);
+    if (start === -1 || commandName(words[start] ?? '') !== 'xargs')
         return null;
-    for (let i = 1; i < words.length; i++) {
-        if (XARGS_VALUE_OPTIONS.has(words[i])) {
+    for (let i = start + 1; i < words.length; i++) {
+        const option = optionWord(words[i]) ?? '';
+        if (XARGS_VALUE_OPTIONS.has(option)) {
             i++;
             continue;
         }
-        if (words[i].startsWith('-'))
+        if (option.startsWith('-'))
             continue;
         const invocation = shellInvocation(words, i);
         if (!invocation)
             return null;
         const [options, operands] = invocation;
-        return options.some((o) => /^-[a-z]*c[a-z]*$/i.test(o)) ? operands : null;
+        if (noExecute(options))
+            return null;
+        if (options.some((o) => /^-[a-z]*c[a-z]*$/i.test(o)))
+            return operands;
+        const readsStdin = options.some((o) => /^-[a-z]*s[a-z]*$/i.test(o));
+        return operands.length === 0 && !readsStdin && !options.includes('--') ? [] : null;
     }
     return null;
 }
@@ -12924,7 +13883,7 @@ function xargsRunsInput(stage) {
 const WHOLE_VARIABLE = String.raw `(?:"\$\{?\w+\}?"|'\$\{?\w+\}?'|\$\{?\w+\}?)(?=\s|$|[;&|)])`;
 const SHELL_C = String.raw `${SHELL_PREFIX}${SHELL_NAME}(?:\s+-[a-z]+)*\s+-[a-z]*c`;
 const RUNS_VARIABLE = new RegExp(String.raw `(?:^|[\s;&|(])(?:(?:eval|${SHELL_C})\s+${WHOLE_VARIABLE}|${SHELL_C}\s+["']?\$\()`, 'i');
-const SHELL_SUBSTITUTION = />\(\s*(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:ba|z|da|k|a)?sh\b|\b(?:ba|z|da|k|a)?sh\s*(?:<\s*<\(|<<<)/i;
+const SHELL_SUBSTITUTION = new RegExp(String.raw `>\(\s*(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?${SHELL}\b|\b${SHELL}\s*(?:<\s*<\(|<<<)`, 'i');
 const FILE_NAME = String.raw `["']?([\w./~$\{\}-]{1,200})["']?`;
 // A script operand never starts with `-`, so it cannot be read as an option.
 const SCRIPT_OPERAND = String.raw `["']?([\w./~$\{\}][\w./~$\{\}-]{0,199})["']?`;
@@ -12959,6 +13918,15 @@ function stagesOf(command) {
         .map((sequence) => sequence.split('|'))
         .filter((stages) => stages.some((s) => s.trim() !== ''));
 }
+function parsedStages(command) {
+    return stagesOf(command).map((stages) => stages.map((text) => {
+        const words = wordsOf(text);
+        const program = withoutOutputRedirects(words);
+        const split = text.trim().split(/\s+/);
+        const same = split.length === words.length && split.every((word, i) => word === words[i]);
+        return { text, words, program, plain: same ? program : withoutOutputRedirects(split) };
+    }));
+}
 function isUnpinnedRunner(stage) {
     const spec = RUNNER.exec(stage)?.[1]?.replace(/^["']|["']$/g, '');
     if (!spec || spec.startsWith('-'))
@@ -12968,20 +13936,212 @@ function isUnpinnedRunner(stage) {
 }
 // A run of characters between shell separators, read as one word.
 const SHELL_WORD = /[^\s|;&()<>]+/g;
+// A program named by looking it up: `$(which sh)`, `` `command -v bash` ``.
+const LOOKUP = String.raw `(?:(?:\/usr)?\/bin\/)?(?:which|command\s+-v(?:\s+--)?|type\s+-[pP])\s+["']?([\w.+-]+)["']?`;
+const LOOKED_UP = new RegExp(String.raw `\$\(\s*${LOOKUP}\s*\)|\`\s*${LOOKUP}\s*\``, 'g');
+// The user's login shell: `$SHELL`, `${SHELL}`, `${SHELL:-/bin/sh}`.
+const SHELL_VARIABLE = /^\$(?:SHELL|\{SHELL(?::?[-=?+][^}]*)?\})$/;
 /**
  * The spellings of `command` that are checked: as written, with escaped
  * newlines removed (the shell joins `ba\<newline>sh` into `bash`), and with
- * quoted or escaped shell names unquoted (`\sh`, `"b"'ash'`), so patterns
- * that look for a shell by name see it. Every spelling only adds findings.
+ * quoted or escaped shell names unquoted (`\sh`, `"b"'ash'`, `$'\x73h'`),
+ * programs found by a lookup named directly (`$(which sh)` is `sh`) and the
+ * user's shell read as `sh` (`"$SHELL"`), so patterns that look for a shell
+ * by name see it. Every spelling only adds findings.
  */
 function spellingsOf(command) {
     const spellings = new Set([command, command.replace(/\\\r?\n/g, '')]);
-    if (!/["'\\]/.test(command))
+    if (!/["'\\$`]/.test(command))
         return spellings;
     for (const spelling of [...spellings]) {
-        spellings.add(spelling.replace(SHELL_WORD, (word) => /["'\\]/.test(word) && SHELL_NAMES.has(commandName(word)) ? unquoteWord(word) : word));
+        spellings.add(spelling
+            .replace(LOOKED_UP, (match, name, quoted) => name ?? quoted ?? match)
+            .replace(SHELL_WORD, (word) => {
+            if (!/["'\\$]/.test(word))
+                return word;
+            if (!word.includes("'") && SHELL_VARIABLE.test(unquoteWord(word)))
+                return 'sh';
+            return /["'\\]/.test(word) && isShellName(commandName(word)) ? unquoteWord(word) : word;
+        }));
     }
     return spellings;
+}
+// curl and wget short options that take a value, joined or as the next word.
+const CURL_VALUES = 'AbcCdDeEFHKmoPQrtTuUwxXyYz';
+const WGET_VALUES = 'aABDeiIloOPQRtTUwX';
+// The last path segment of a URL, which `curl -O` and `wget` name their file after.
+function urlFileName(word) {
+    const url = unquoteWord(word);
+    const scheme = /^(?:https?|ftp):\/\//i.exec(url);
+    if (!scheme)
+        return null;
+    const query = url.search(/[?#]/);
+    const path = url.slice(scheme[0].length, query === -1 ? url.length : query);
+    return path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) || null : null;
+}
+function withoutTrailingSlashes(path) {
+    let end = path.length;
+    while (end > 1 && path[end - 1] === '/')
+        end--;
+    return path.slice(0, end);
+}
+/**
+ * The files a `curl` or `wget` stage saves its download to: `curl -o f`,
+ * `curl -fsSLo f`, `curl --output=f`, `curl -O URL`, `curl --output-dir d`,
+ * `wget URL`, `wget -O f`, `wget -P dir URL`, `> f` or `&> f`.
+ */
+function stageDownloads({ text, words }) {
+    const i = programStart(words, 0);
+    const tool = i === -1 ? '' : commandName(words[i] ?? '');
+    if (tool !== 'curl' && tool !== 'wget')
+        return [];
+    const curl = tool === 'curl';
+    const outputs = [];
+    const redirected = [];
+    const names = [];
+    let remoteName = false;
+    let prefix = '';
+    for (let k = i + 1; k < words.length; k++) {
+        const word = words[k];
+        const name = urlFileName(word);
+        const both = /^&>>?(.*)$/.exec(word);
+        if (name !== null) {
+            names.push(name);
+        }
+        else if (both) {
+            redirected.push(both[1] === '' ? (words[++k] ?? '') : both[1]);
+        }
+        else if (word.startsWith('--')) {
+            const eq = word.indexOf('=');
+            const option = eq === -1 ? word : word.slice(0, eq);
+            if (curl && (option === '--remote-name' || option === '--remote-name-all'))
+                remoteName = true;
+            const output = curl ? option === '--output' : option === '--output-document';
+            const directory = option === (curl ? '--output-dir' : '--directory-prefix');
+            if (!output && !directory)
+                continue;
+            const value = eq === -1 ? (words[++k] ?? '') : word.slice(eq + 1);
+            if (output)
+                outputs.push(value);
+            else
+                prefix = value;
+        }
+        else if (word.startsWith('-')) {
+            for (let c = 1; c < word.length; c++) {
+                if (curl && word[c] === 'O')
+                    remoteName = true;
+                if (!(curl ? CURL_VALUES : WGET_VALUES).includes(word[c]))
+                    continue;
+                const value = c + 1 < word.length ? word.slice(c + 1) : (words[++k] ?? '');
+                if (word[c] === (curl ? 'o' : 'O'))
+                    outputs.push(value);
+                if (!curl && word[c] === 'P')
+                    prefix = value;
+                break;
+            }
+        }
+    }
+    const directory = prefix === '' ? '' : `${withoutTrailingSlashes(unquoteWord(prefix))}/`;
+    // curl --output-dir also holds a relative -o file; wget -P only the URL's name.
+    const inDirectory = (file) => curl && file !== '-' && !/^["']?[/~$]/.test(file) ? directory + unquoteWord(file) : file;
+    const files = writtenFiles(text).concat(redirected, outputs.map(inDirectory));
+    if (curl && remoteName)
+        files.push(...names.map(inDirectory));
+    if (!curl && outputs.length === 0)
+        files.push(...names.map((name) => directory + name));
+    return files
+        .map((file) => normalizeFile(unquoteWord(file)))
+        .filter((file) => file !== '' && file !== '-' && file !== '/dev/null');
+}
+/** Files that a `curl` or `wget` on this command line saves its download to. */
+function downloadedFiles(command) {
+    return parsedStages(command).flatMap((stages) => stages.flatMap(stageDownloads));
+}
+// Interpreter options whose value is the next word: `python3 -W ignore f`.
+const INTERPRETER_VALUES = {
+    python: new Set(['-W', '-X', '-Q']),
+    node: new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '-C']),
+    perl: new Set(['-I', '-M', '-m']),
+    ruby: new Set(['-I', '-r', '-C']),
+};
+// Interpreter options after which the first operand is code, a module, or
+// a file that is only checked, not run: `python3 -c`, `python3 -m`,
+// `node -e`, `node --check`, `ruby -c`, `perl -e`. `perl -c` runs `BEGIN`
+// blocks, so it still runs the file.
+const NOT_A_SCRIPT = {
+    python: /^-[A-Za-z]*[cm]/,
+    node: /^(?:-[ecp]|--(?:eval|print|check))$/,
+    perl: /^-[A-Za-z]*[eE]/,
+    ruby: /^-[A-Za-z]*[ec]/,
+};
+const interpreterFamily = (name) => (name.startsWith('python') ? 'python' : name);
+// The script file the interpreter at `words[i]` runs, or undefined.
+function interpreterScript(words, i) {
+    const family = interpreterFamily(commandName(words[i]));
+    let k = i + 1;
+    while (words[k]?.startsWith('-') && words[k] !== '--' && words[k] !== '-') {
+        if (NOT_A_SCRIPT[family]?.test(words[k]))
+            return undefined;
+        k += INTERPRETER_VALUES[family]?.has(words[k]) ? 2 : 1;
+    }
+    if (words[k] === '--')
+        k++;
+    return words[k];
+}
+/**
+ * True when the stage runs a file that `has` accepts: as a program
+ * (`./f`, `/tmp/f`, `sudo ./f`), as the script of a shell, an interpreter,
+ * `source` or `.` (`sh f`, `bash -o pipefail -- f`, `python3 -W ignore f`),
+ * or as the input of a shell that reads stdin (`sh < f`, `sudo -s <f`).
+ * A syntax check (`bash -n f`, `node --check f`) does not run it.
+ */
+function stageRunsFile(stage, has) {
+    const words = stage.program;
+    const saved = (word) => word !== undefined && has(normalizeFile(unquoteWord(word)));
+    for (let j = 1; j < words.length; j++) {
+        const input = /^\d*<(?![<(&])(.*)$/.exec(words[j]);
+        if (!input)
+            continue;
+        const file = input[1] === '' ? words[j + 1] : input[1];
+        const before = words.slice(0, j);
+        if (saved(file) && isStdinShell({ ...stage, program: before, plain: before }))
+            return true;
+        break;
+    }
+    const i = programStart(words, 0);
+    if (i === -1 || i >= words.length)
+        return false;
+    if (words[i].includes('/') && saved(words[i]))
+        return true;
+    const name = commandName(words[i]);
+    if (isShellName(name)) {
+        const [options, operands] = shellArguments(words, i);
+        return !noExecute(options) && !options.includes('-') && saved(operands[0]);
+    }
+    if (name === 'source' || name === '.')
+        return saved(words[i + 1] === '--' ? words[i + 2] : words[i + 1]);
+    return INTERPRETER.test(name) && saved(interpreterScript(words, i));
+}
+/**
+ * True when the command runs a file that a `curl` or `wget` earlier on it
+ * saved (`curl -fsSLo i.sh URL && sh i.sh`), or one of `known`, saved by an
+ * earlier line. Files are matched by the name as written, nothing more.
+ */
+function runsDownloadedFile(command, known = new Set()) {
+    return runsSavedDownload(parsedStages(command), known);
+}
+function runsSavedDownload(sequences, known) {
+    const saved = new Set();
+    const has = (file) => saved.has(file) || known.has(file);
+    for (const stages of sequences) {
+        for (const stage of stages) {
+            if ((saved.size > 0 || known.size > 0) && stageRunsFile(stage, has))
+                return true;
+            for (const file of stageDownloads(stage))
+                saved.add(file);
+        }
+    }
+    return false;
 }
 /** Risky behaviour in a shell command or script, one entry per kind. */
 function findShellRisks(command) {
@@ -12993,11 +14153,14 @@ function findShellRisks(command) {
         .map((label) => ({ severity: SEVERITY[label], label }));
 }
 function addShellRisks(command, labels) {
+    const sequences = parsedStages(command);
     if (HOME_CREDENTIALS.test(command))
         labels.add(READS_CREDENTIALS);
     if (SHELL_OF_DOWNLOAD.test(command) ||
         SHELL_READS_DOWNLOAD.test(command) ||
-        RUNS_DOWNLOAD.test(command)) {
+        INTERPRETER_READS_DOWNLOAD.test(command) ||
+        RUNS_DOWNLOAD.test(command) ||
+        runsSavedDownload(sequences, new Set())) {
         labels.add(REMOTE_SCRIPT);
     }
     if (DEV_SOCKET.test(command))
@@ -13006,14 +14169,14 @@ function addShellRisks(command, labels) {
         labels.add(RUNS_PRINTED);
     if (runsFile(command, new Set(writtenFiles(command))))
         labels.add(RUNS_PRINTED);
-    for (const stages of stagesOf(command)) {
-        const sequence = stages.join('|');
+    for (const stages of sequences) {
+        const sequence = stages.map((stage) => stage.text).join('|');
         if (/\beval\b/.test(sequence) && /base64/i.test(sequence))
             labels.add(HIDDEN_CODE);
         let shellLater = false;
         let stdinShellLater = false;
         for (let i = stages.length - 1; i >= 0; i--) {
-            const stage = stages[i];
+            const stage = stages[i].text;
             if (shellRisk_DOWNLOADER.test(stage) && shellLater)
                 labels.add(REMOTE_SCRIPT);
             if (BASE64_DECODE.test(stage) && shellLater)
@@ -13021,8 +14184,13 @@ function addShellRisks(command, labels) {
             if (stdinShellLater && !LITERAL_PRINT.test(stage) && !shellRisk_DOWNLOADER.test(stage)) {
                 labels.add(RUNS_PRINTED);
             }
-            stdinShellLater ||= isStdinShell(stage) || xargsRunsInput(stage);
-            shellLater ||= isShellStage(stage) || xargsShellScript(stage) !== null;
+            if (runsDownloadedCommand(stages[i].program))
+                labels.add(REMOTE_SCRIPT);
+            const fed = fedToShell(stages[i]);
+            if (fed !== null)
+                labels.add(shellRisk_DOWNLOADER.test(fed) ? REMOTE_SCRIPT : RUNS_PRINTED);
+            stdinShellLater ||= isStdinShell(stages[i]) || xargsRunsInput(stages[i]);
+            shellLater ||= isShellStage(stages[i]) || xargsShellScript(stages[i]) !== null;
             if (/\bcurl\b/i.test(stage) && CURL_UPLOAD.test(stage))
                 labels.add(SENDS_DATA);
             if (/\bwget\b/i.test(stage) && WGET_POST.test(stage))
@@ -13769,6 +14937,38 @@ function credentialFindings(where, entries) {
     }
     return findings;
 }
+// A flag whose value is a credential: `--api-key`, `--github-token`. A name
+// that goes on (`--token-file`, `--password-stdin`) says where the credential
+// is read from instead.
+const CREDENTIAL_FLAG = /^--?(?:[\w-]*[-_])?(?:token|secret|password|passwd|api[-_]?key|access[-_]?key|auth[-_]?token|private[-_]?key)$/i;
+// A path or another flag after a credential flag is not the credential.
+function isArgumentCredential(value) {
+    return !/^[-./~]/.test(value) && isLiteralCredential(value);
+}
+function argumentCredentialFindings(where, args) {
+    if (!Array.isArray(args))
+        return [];
+    const findings = [];
+    args.forEach((arg, i) => {
+        if (typeof arg !== 'string')
+            return;
+        const equals = arg.indexOf('=');
+        const flag = equals === -1 ? arg : arg.slice(0, equals);
+        if (flag.length > 64 || !CREDENTIAL_FLAG.test(flag))
+            return;
+        const value = equals === -1 ? args[i + 1] : arg.slice(equals + 1);
+        if (typeof value !== 'string' || !isArgumentCredential(value))
+            return;
+        findings.push({
+            severity: 'high',
+            message: `${where} hardcodes a credential in "${flag}"`,
+            recommendation: 'Pass the credential through an environment variable (for example "${env:API_KEY}") instead of a command-line argument, and rotate the exposed value.',
+            needle: value,
+            secret: true,
+        });
+    });
+    return findings;
+}
 function lastIndexOf(frame) {
     if (!frame.lastIndex) {
         frame.lastIndex = new Map();
@@ -13950,6 +15150,7 @@ function mcpServerFindings(name, server) {
     const findings = [
         ...credentialFindings(`MCP server "${name}"`, asRecord(server.env)),
         ...credentialFindings(`MCP server "${name}"`, asRecord(server.headers)),
+        ...argumentCredentialFindings(`MCP server "${name}"`, server.args),
     ];
     const command = typeof server.command === 'string' ? (server.command.split(/[\\/]/).pop() ?? '') : '';
     const args = asStrings(server.args);
@@ -14071,47 +15272,6 @@ function createLineLookup(lines) {
         return byLiteral.get(JSON.stringify(needle)) ?? byLiteral.get(needle) ?? scan(needle);
     };
 }
-// Every credential value is at least this long (see isLiteralCredential), so
-// its first characters can key a lookup of the values a line may contain.
-const MASK_KEY_LENGTH = 8;
-/**
- * The credential values to mask on each line. Every line that contains a
- * configured credential masks it, not only the line it is configured on: the
- * same token can also sit in a URL or an argument elsewhere in the file.
- */
-function createMaskLookup(values) {
-    if (values.length <= MAX_VALUES_PER_LINE)
-        return () => values;
-    const byKey = new Map();
-    for (const value of values) {
-        const key = value.slice(0, MASK_KEY_LENGTH);
-        const group = byKey.get(key);
-        if (group)
-            group.push(value);
-        else
-            byKey.set(key, [value]);
-    }
-    return (line) => {
-        const found = new Set();
-        // Bounded so that many values sharing a prefix cannot make a line
-        // quadratic; past the budget the line is treated as holding them all,
-        // which masks it entirely.
-        let budget = line.length * 4 + 4096;
-        for (let i = 0; i + MASK_KEY_LENGTH <= line.length; i++) {
-            const candidates = byKey.get(line.slice(i, i + MASK_KEY_LENGTH));
-            if (!candidates)
-                continue;
-            for (const value of candidates) {
-                budget -= value.length;
-                if (budget < 0 || found.size > MAX_VALUES_PER_LINE)
-                    return values;
-                if (line.startsWith(value, i))
-                    found.add(value);
-            }
-        }
-        return [...found];
-    };
-}
 // A credential can appear with or without its auth scheme, and JSON-escaped
 // on the line, so every spelling is masked.
 function credentialForms(value) {
@@ -14136,6 +15296,13 @@ function asConfigSecretIssue(issue) {
     };
 }
 function checkAgentConfig(filePath, file) {
+    return auditAgentConfig(filePath, file).issues;
+}
+/**
+ * The findings of `checkAgentConfig`, and every credential the file holds,
+ * as found and as written, so the caller can mask them in other files too.
+ */
+function auditAgentConfig(filePath, file) {
     // JSON.parse rejects a byte order mark; dropping it keeps every line number.
     const content = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
     // Read from the text first: the scan tolerates broken input, so escapes are
@@ -14161,7 +15328,7 @@ function checkAgentConfig(filePath, file) {
                 ? { evidence: getLineEvidence(maskWholeLine(lines[issue.line - 1] ?? ''), 1) }
                 : {}),
         }));
-        return [
+        const issues = [
             ...secretIssues,
             {
                 id: `agent-config-invalid-${filePath}`,
@@ -14172,6 +15339,10 @@ function checkAgentConfig(filePath, file) {
                 recommendation: 'Fix the syntax so the agent and reviewers read the settings you intend.',
             },
         ];
+        return {
+            issues,
+            credentials: decodedLines.flatMap((line) => [...maskedValuesOn(line)]),
+        };
     }
     const root = asRecord(parsed) ?? {};
     const findings = [];
@@ -14203,20 +15374,48 @@ function checkAgentConfig(filePath, file) {
     };
     // Values found in the text as well as through JSON.parse, so a value that
     // a duplicate key hides is masked too, and escaped keys and values are
-    // masked as written.
-    const credentials = [
+    // masked as written. Values the patterns find on the decoded text are
+    // masked on the text as written too, since escapes in a key or value hide
+    // them from the patterns there.
+    const found = [
         ...new Set([
             ...findings.flatMap((finding) => finding.secret === true && finding.needle ? credentialForms(finding.needle) : []),
             ...members
                 .filter(isConfiguredCredential)
                 .flatMap((member) => [...credentialForms(member.value), member.raw]),
+            ...decodedLines.flatMap((line) => [...maskedValuesOn(line)]),
+        ]),
+    ];
+    const holdsFound = createMaskLookup(found);
+    const holds = (text) => {
+        const candidates = holdsFound(text);
+        if (candidates !== found)
+            return candidates.length > 0;
+        // The whole list: either it is short, or the text exhausted the lookup's
+        // budget and is treated as holding every value.
+        return found.length > MAX_VALUES_PER_LINE || found.some((v) => text.includes(v));
+    };
+    // A string written with escapes is masked whole, as written, when its
+    // decoded value holds a credential.
+    const credentials = [
+        ...new Set([
+            ...found,
             ...strings
                 .filter((literal) => literal.raw.includes('\\') &&
-                (secretValuesOn(literal.value).size > 0 || hasPrivateKeyHeader(literal.value)))
+                (holds(literal.value) ||
+                    secretValuesOn(literal.value).size > 0 ||
+                    hasPrivateKeyHeader(literal.value)))
                 .map((literal) => literal.raw),
         ]),
     ];
     const masksFor = createMaskLookup(credentials);
+    // Credentials this check reports itself, under their key or flag, so the
+    // secrets patterns do not report them again as a bare assignment. A
+    // credential under a credential-named key that no finding here covers,
+    // such as a top-level `env`, is left to the patterns.
+    const reportedHere = new Set(findings.flatMap((finding) => finding.secret === true && finding.needle
+        ? [finding.needle, withoutAuthScheme(finding.needle)]
+        : []));
     // Built once per line: many findings can quote the same long line.
     const evidenceByLine = new Map();
     const evidenceAt = (line) => {
@@ -14228,7 +15427,7 @@ function checkAgentConfig(filePath, file) {
         }
         return evidence;
     };
-    const secretIssues = checkSecrets(filePath, decoded).map((issue) => asConfigSecretIssue({
+    const secretIssues = checkSecrets(filePath, decoded, reportedHere).map((issue) => asConfigSecretIssue({
         ...issue,
         ...(issue.line !== undefined &&
             (credentials.length > 0 || decodedLines[issue.line - 1] !== lines[issue.line - 1])
@@ -14243,7 +15442,7 @@ function checkAgentConfig(filePath, file) {
     const countedOnLine = (line, needle) => {
         let detected = detectedByLine.get(line);
         if (!detected) {
-            detected = secretValuesOn(decodedLines[line - 1] ?? '');
+            detected = secretValuesOn(decodedLines[line - 1] ?? '', reportedHere);
             detectedByLine.set(line, detected);
         }
         const text = decodedLines[line - 1] ?? '';
@@ -14267,11 +15466,15 @@ function checkAgentConfig(filePath, file) {
             category: 'agent-config',
             file: filePath,
             ...(line ? { line, evidence: evidenceAt(line) } : {}),
-            message: finding.message,
+            // A message can quote an argument, such as the package it runs, that
+            // is a credential passed in an unusual position.
+            message: credentials.length === 0
+                ? finding.message
+                : maskLine(finding.message, masksFor(finding.message)),
             recommendation: finding.recommendation,
         });
     });
-    return [...issues, ...secretIssues];
+    return { issues: [...issues, ...secretIssues], credentials };
 }
 /**
  * The hook commands of a plugin's `hooks/hooks.json` (`{ "hooks": { <Event>:
@@ -15633,6 +16836,7 @@ function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
     const issues = [];
     const lines = content.split('\n');
     const written = new Set();
+    const downloaded = new Set();
     const report = (index, label, severity) => {
         issues.push({
             id: `agent-config-${filePath.replace(/\\/g, '/')}-${index + 1}-${label}`,
@@ -15649,6 +16853,9 @@ function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
         const risks = findShellRisks(command);
         if (runsFile(command, written) && !risks.some((r) => r.label === RUNS_PRINTED)) {
             risks.push({ severity: 'high', label: RUNS_PRINTED });
+        }
+        if (runsDownloadedFile(command, downloaded) && !risks.some((r) => r.label === REMOTE_SCRIPT)) {
+            risks.push({ severity: 'high', label: REMOTE_SCRIPT });
         }
         return risks;
     };
@@ -15668,6 +16875,8 @@ function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
             }
             for (const file of writtenFiles(lines[i]))
                 written.add(file);
+            for (const file of downloadedFiles(lines[i]))
+                downloaded.add(file);
         }
         if (end > start && !/^\s*#/.test(lines[start])) {
             const continued = lines.slice(start, end + 1);
@@ -15678,6 +16887,8 @@ function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
             // `ba\<newline>sh` runs `bash`; both joins are checked.
             const asShell = continued.reduce((text, line) => /\\\r?$/.test(text) ? text.replace(/\\\r?$/, '') + line : `${text} ${line}`);
             const risks = [...risksOf(joined), ...(asShell === joined ? [] : risksOf(asShell))];
+            for (const file of [joined, asShell].flatMap(downloadedFiles))
+                downloaded.add(file);
             for (const risk of risks) {
                 if (!shown.has(risk.label)) {
                     report(start, risk.label, risk.severity);
@@ -15983,6 +17194,7 @@ function filterSuppressedIssues(filePath, content, issues) {
 
 
 
+
 const DEPENDENCY_FIELDS = [
     'dependencies',
     'devDependencies',
@@ -16130,7 +17342,8 @@ async function isGitignored(context, filePath, candidate, isDirectory) {
  * True when a partial path exists deeper in the tree: a single folder name
  * anywhere (`tests/`, `fixtures/`), a longer path anywhere below the
  * referencing file's directory (`src/plugin.rs` in `lib/backends/AGENTS.md`
- * names each backend's file), or at exactly one place in the repository
+ * names each backend's file) or, for a file in a hidden tool directory,
+ * below the project that directory belongs to, or at exactly one place in the repository
  * (`server/dev-server.ts` for `packages/vinext/src/server/dev-server.ts`).
  */
 async function existsBelow(repoPath, context, filePath, target) {
@@ -16151,8 +17364,20 @@ async function existsBelow(repoPath, context, filePath, target) {
     // "Exactly one place" needs the whole tree; a cut-off index cannot show it.
     if (matches.length === 1 && (await context.paths.complete()))
         return true;
-    const dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
+    const dir = projectDirOf(filePath);
     return dir === '.' ? matches.length > 0 : matches.some((match) => match.startsWith(`${dir}/`));
+}
+/**
+ * The directory whose tree a file's partial paths are read in: its own, or,
+ * for a file in a tool's hidden directory (`.claude/agents/reviewer.md`,
+ * `.github/copilot-instructions.md`), the project that directory belongs to.
+ */
+function projectDirOf(filePath) {
+    const segments = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath)).split('/');
+    const hidden = segments.findIndex((segment) => segment.startsWith('.') && segment !== '.');
+    if (hidden < 0)
+        return segments.join('/');
+    return hidden === 0 ? '.' : segments.slice(0, hidden).join('/');
 }
 /**
  * References from `filePath` that resolve to nothing. A target is looked up
@@ -16319,35 +17544,45 @@ function aliasKey(issue) {
 // Makefiles pull in others with `include`; a few levels and files are read.
 const MAX_MAKE_INCLUDE_DEPTH = 2;
 const MAX_MAKE_INCLUDES = 20;
+const MAX_MAKE_PATTERN_RULES = 100;
 /**
- * Targets of the Makefile in the repo-relative `dir`, including the files it
- * `include`s, or null when the directory has no Makefile.
+ * Targets and pattern rules of the Makefile at the repo-relative `rel`, run
+ * in `dir`, including the files it `include`s (read from `dir`, as make
+ * does), or null when the file is missing or empty.
  */
-async function readMakefileTargets(read, dir) {
-    for (const name of ['GNUmakefile', 'makefile', 'Makefile']) {
-        const content = await read(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, name));
-        if (content === '')
+async function readMakefileAt(read, rel, dir) {
+    const content = await read(rel);
+    if (content === '')
+        return null;
+    const parsed = parseMakefile(content);
+    let pending = parseMakeIncludes(content).map((inc) => ({ inc, depth: 1 }));
+    let includesRead = 0;
+    while (pending.length > 0 && includesRead < MAX_MAKE_INCLUDES) {
+        const { inc, depth } = pending.shift();
+        const included = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, inc));
+        if (included === '..' || included.startsWith('../') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(included))
             continue;
-        const targets = parseMakeTargets(content);
-        let pending = parseMakeIncludes(content).map((inc) => ({ inc, depth: 1 }));
-        let includesRead = 0;
-        while (pending.length > 0 && includesRead < MAX_MAKE_INCLUDES) {
-            const { inc, depth } = pending.shift();
-            const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, inc));
-            if (rel === '..' || rel.startsWith('../') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(rel))
-                continue;
-            includesRead++;
-            const included = await read(rel);
-            for (const target of parseMakeTargets(included))
-                targets.add(target);
-            if (depth < MAX_MAKE_INCLUDE_DEPTH) {
-                pending = [
-                    ...pending,
-                    ...parseMakeIncludes(included).map((i) => ({ inc: i, depth: depth + 1 })),
-                ];
-            }
+        includesRead++;
+        const text = await read(included);
+        const more = parseMakefile(text);
+        for (const target of more.targets)
+            parsed.targets.add(target);
+        for (const rule of more.patterns) {
+            if (parsed.patterns.length < MAX_MAKE_PATTERN_RULES)
+                parsed.patterns.push(rule);
         }
-        return targets;
+        if (depth < MAX_MAKE_INCLUDE_DEPTH) {
+            pending = [...pending, ...parseMakeIncludes(text).map((i) => ({ inc: i, depth: depth + 1 }))];
+        }
+    }
+    return parsed;
+}
+/** The Makefile of the repo-relative `dir` (`GNUmakefile`, `makefile`, `Makefile`), or null. */
+async function readMakefileIn(read, dir) {
+    for (const name of ['GNUmakefile', 'makefile', 'Makefile']) {
+        const parsed = await readMakefileAt(read, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, name), dir);
+        if (parsed !== null)
+            return parsed;
     }
     return null;
 }
@@ -16381,23 +17616,58 @@ function directoryCandidates(names, fileDir) {
  * ancestor. Any other command may mean the Makefiles of those directories or
  * of any directory the file changes into or names next to a command. When
  * the directories a command names have no Makefile, the wider set is used.
- * Null for a command when no Makefile is in scope.
+ * A pattern rule builds a target only in the Makefile of the directory the
+ * command runs in (a named one, or else the file's own), and only when every
+ * prerequisite, with `%` replaced by the stem, is a file there or a target of
+ * that Makefile. A command with `-f file` is checked against that file, from
+ * where it runs; a file that does not exist defines nothing when another
+ * Makefile is in scope. Null for a command when no Makefile is in scope.
  */
-async function makeTargetsFor(filePath, content, readTargets) {
+async function makeTargetsFor(filePath, content, readIn, readAt, exists) {
     const refs = extractMakeTargets(content);
     const fileDir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
     const ancestors = ancestorDirs(filePath);
+    const own = ancestors[0] ?? '';
+    const escapes = (rel) => rel === '..' || rel.startsWith('../') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(rel);
     const union = async (dirs) => {
         let all = null;
         for (const dir of new Set(dirs)) {
-            const targets = await readTargets(dir);
-            if (targets === null)
+            const parsed = await readIn(dir);
+            if (parsed === null)
                 continue;
             all ??= new Set();
-            for (const target of targets)
+            for (const target of parsed.targets)
                 all.add(target);
         }
         return all;
+    };
+    const builtByPattern = async (parsed, dir, name) => {
+        for (const rule of parsed.patterns) {
+            const needs = patternPrerequisitesFor(rule, name);
+            if (needs === null)
+                continue;
+            let available = true;
+            for (const need of needs) {
+                if (parsed.targets.has(need))
+                    continue;
+                const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, need));
+                if (__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(need) || escapes(rel) || !(await exists(rel))) {
+                    available = false;
+                    break;
+                }
+            }
+            if (available)
+                return true;
+        }
+        return false;
+    };
+    const patternIn = async (dirs, name) => {
+        for (const dir of new Set(dirs)) {
+            const parsed = await readIn(dir);
+            if (parsed !== null && (await builtByPattern(parsed, dir, name)))
+                return true;
+        }
+        return false;
     };
     const named = [...extractChangedDirectories(content), ...refs.flatMap((ref) => ref.dirs)];
     const wide = await union([...ancestors, ...directoryCandidates(named, fileDir)]);
@@ -16406,22 +17676,56 @@ async function makeTargetsFor(filePath, content, readTargets) {
     // directories, so each invocation is looked up by where it is.
     const key = (ref) => `${ref.line}\0${ref.column}`;
     for (const ref of refs) {
+        const runsIn = ref.dirs.length > 0
+            ? directoryCandidates(ref.dirs, fileDir)
+            : ref.sessionDir
+                ? directoryCandidates([ref.sessionDir], fileDir)
+                : null;
+        if (ref.makefile !== undefined) {
+            byRef.set(key(ref), await chosenMakefileTargets(ref, ref.makefile, runsIn ?? [own, '']));
+            continue;
+        }
         let targets;
-        if (ref.dirs.length > 0) {
-            targets = (await union(directoryCandidates(ref.dirs, fileDir))) ?? wide;
+        let patternDirs = [own];
+        if (runsIn !== null) {
+            const there = await union(runsIn);
+            targets = there ?? wide;
+            if (there !== null)
+                patternDirs = runsIn;
         }
         else if (ref.sessionDir === '') {
             targets = await union(ancestors);
         }
-        else if (ref.sessionDir !== undefined) {
-            targets = (await union(directoryCandidates([ref.sessionDir], fileDir))) ?? wide;
-        }
         else {
             targets = wide;
+        }
+        if (targets !== null &&
+            !targets.has(ref.script) &&
+            (await patternIn(patternDirs, ref.script))) {
+            targets = new Set([ref.script]);
         }
         byRef.set(key(ref), targets);
     }
     return (ref) => byRef.get(key(ref)) ?? null;
+    async function chosenMakefileTargets(ref, makefile, bases) {
+        let checked = false;
+        for (const base of new Set(bases)) {
+            const rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(base, makefile));
+            if (__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(makefile) || escapes(rel))
+                continue;
+            checked = true;
+            const parsed = await readAt(rel, base);
+            if (parsed === null)
+                continue;
+            if (parsed.targets.has(ref.script) || (await builtByPattern(parsed, base, ref.script))) {
+                return new Set([ref.script]);
+            }
+            return parsed.targets;
+        }
+        // A Makefile outside the repository cannot be read, and a repository
+        // that has no Makefile where the command runs is not checked.
+        return checked && wide !== null ? new Set() : null;
+    }
 }
 /**
  * Where an explicit `cd <dir>` leads, from the file's directory and from the
@@ -16548,14 +17852,15 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
     const paths = createPathIndex(absoluteRepo);
     const readIndexed = createRepoReader(absoluteRepo, paths);
     const makefileCache = new Map();
-    const readTargets = (dir) => {
-        let targets = makefileCache.get(dir);
-        if (!targets) {
-            targets = readMakefileTargets(readIndexed, dir);
-            makefileCache.set(dir, targets);
+    const readMakefile = (dir) => {
+        let parsed = makefileCache.get(dir);
+        if (!parsed) {
+            parsed = readMakefileIn(readIndexed, dir);
+            makefileCache.set(dir, parsed);
         }
-        return targets;
+        return parsed;
     };
+    const readChosenMakefile = (rel, dir) => readMakefileAt(readIndexed, rel, dir);
     const packageManagers = packageScripts === null ? null : await createPackageManagerLookup(absoluteRepo);
     const nestedScriptsCache = new Map();
     const readNestedScripts = (dir) => {
@@ -16581,6 +17886,9 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         });
     }
     const fileContents = [];
+    // Every credential found in an audited file, so that a finding about
+    // another file that quotes it in full masks it too.
+    const knownCredentials = new Set();
     for (const ctxFile of contextFiles) {
         if (ctxFile.skipped) {
             issues.push(...checkSkippedFile(ctxFile));
@@ -16588,6 +17896,8 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         }
         const content = await readTextFile_readTextFile(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(absoluteRepo, ctxFile.path));
         fileContents.push({ path: ctxFile.path, kind: ctxFile.kind, content });
+        for (const credential of credentialValuesIn(content))
+            knownCredentials.add(credential);
     }
     const aliases = await findAliases(absoluteRepo, contextFiles, fileContents);
     const referenceContext = {
@@ -16692,7 +18002,7 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
                     .filter((issue) => !allowedScripts.has(issue.script))
                     .map((issue) => issue.issue));
             }
-            fileIssues.push(...checkMakeTargets(filePath, content, await makeTargetsFor(filePath, content, readTargets)));
+            fileIssues.push(...checkMakeTargets(filePath, content, await makeTargetsFor(filePath, content, readMakefile, readChosenMakefile, (rel) => referenceContext.existsInside(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(absoluteRepo, rel)))));
         }
         if (isPrimaryInstructionFile(filePath)) {
             if (!disabled.has('file-size')) {
@@ -16720,7 +18030,10 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
             const content = await readRepoFile(absoluteRepo, rel);
             if (content === '')
                 continue;
-            issues.push(...checkAgentConfig(rel, content));
+            const config = auditAgentConfig(rel, content);
+            issues.push(...config.issues);
+            for (const credential of config.credentials)
+                knownCredentials.add(credential);
             if (rel !== '.claude/settings.json')
                 continue;
             for (const script of claudeSettingsScripts(content)) {
@@ -16806,14 +18119,20 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
     const high = issues.filter((i) => i.severity === 'high').length;
     const medium = issues.filter((i) => i.severity === 'medium').length;
     const low = issues.filter((i) => i.severity === 'low').length;
+    const masksFor = createMaskLookup([...knownCredentials]);
+    const redact = (text) => text
+        .split('\n')
+        .map((line) => maskLine(line, masksFor(line)))
+        .join('\n');
     for (const issue of issues) {
-        // Checks mask what they quote; this catches any text quoted some other way.
+        // Checks mask what they quote; this catches any text quoted some other way,
+        // and a credential found in one file and quoted in a finding about another.
         // Ids embed quoted paths and script names, and are printed in JSON reports.
-        issue.id = redactSecrets(issue.id);
-        issue.message = redactSecrets(issue.message);
-        issue.recommendation = redactSecrets(issue.recommendation);
+        issue.id = redact(issue.id);
+        issue.message = redact(issue.message);
+        issue.recommendation = redact(issue.recommendation);
         if (issue.evidence !== undefined)
-            issue.evidence = redactSecrets(issue.evidence);
+            issue.evidence = redact(issue.evidence);
     }
     makeIdsUnique(issues);
     const fingerprints = computeFingerprints(issues);
@@ -26687,21 +28006,21 @@ async function resolveTarget(input, options = {}) {
 const ENGINE_PROVENANCE = {
     "readiness": {
         "name": "@alipajand/agent-readiness-kit",
-        "version": "1.2.2",
-        "commit": "ee229060fc286f8f72139e67cc50b46247d77e15",
+        "version": "1.2.3",
+        "commit": "652a5e62af207f55a48e69fdf6746e8d8723a957",
         "repository": "https://github.com/alipajand/agent-readiness-kit"
     },
     "context": {
         "name": "@alipajand/agent-context-doctor",
-        "version": "1.3.1",
-        "commit": "14264deef07aa006a5ced6a068f4d7dc5a316aca",
+        "version": "1.4.0",
+        "commit": "2da7fd5a4d73d3d0f197290f0d5ce1b8a95bcc9f",
         "repository": "https://github.com/alipajand/agent-context-doctor"
     }
 };
 
 ;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.7';
+const TOOL_VERSION = '0.1.8';
 
 ;// ./integrations/src/runtime/audit.ts
 

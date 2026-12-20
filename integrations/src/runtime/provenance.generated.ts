@@ -2,14 +2,14 @@
 export const ENGINE_PROVENANCE = {
   "readiness": {
     "name": "@alipajand/agent-readiness-kit",
-    "version": "1.2.2",
-    "commit": "ee229060fc286f8f72139e67cc50b46247d77e15",
+    "version": "1.2.3",
+    "commit": "652a5e62af207f55a48e69fdf6746e8d8723a957",
     "repository": "https://github.com/alipajand/agent-readiness-kit"
   },
   "context": {
     "name": "@alipajand/agent-context-doctor",
-    "version": "1.3.1",
-    "commit": "14264deef07aa006a5ced6a068f4d7dc5a316aca",
+    "version": "1.4.0",
+    "commit": "2da7fd5a4d73d3d0f197290f0d5ce1b8a95bcc9f",
     "repository": "https://github.com/alipajand/agent-context-doctor"
   }
 } as const;
