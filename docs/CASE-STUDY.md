@@ -54,8 +54,9 @@ ci-kit's own CI:
 | v1.4.0  | [ci-kit#164](https://github.com/alipajand/ci-kit/pull/164) | Same scores and the same `pr-risk` result with the 1.2.0 engines                                                   |
 | v1.4.1  | [ci-kit#168](https://github.com/alipajand/ci-kit/pull/168) | Same scores and the same `pr-risk` result with the linear-time engines (security release)                          |
 | v1.4.2  | [ci-kit#175](https://github.com/alipajand/ci-kit/pull/175) | Same scores, context 100/100 under `context-fail-on: medium`, and the same `pr-risk` result with doctor 1.3.1      |
+| v1.4.3  | [ci-kit#177](https://github.com/alipajand/ci-kit/pull/177) | Same scores, context 100/100 under `context-fail-on: medium`, and the same `pr-risk` result with doctor 1.4.0      |
 
-All six pull requests were closed without merging. ci-kit pins a commit, so adopting a release there
+All seven pull requests were closed without merging. ci-kit pins a commit, so adopting a release there
 is ci-kit's own decision.
 
 ## 4. Running the engines on more repositories
@@ -125,13 +126,13 @@ team has checked them.
 
 ## 6. Distribution: what is published and what is not
 
-- The action is in the GitHub Actions Marketplace (v1.4.2 is the latest release, and `v1` points to it).
-- The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3 to 0.1.7
-  (0.1.7 has the current engines) are tagged on GitHub but not yet published to npm.
+- The action is in the GitHub Actions Marketplace (v1.4.3 is the latest release, and `v1` points to it).
+- The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3 to 0.1.8
+  (0.1.8 has the current engines) are tagged on GitHub but not yet published to npm.
 - The three engines are installable from their GitHub release commits. Each has a publish workflow
   that builds, tests, packs, and smoke-tests the tarball on every release. The publish step then waits
   for the owner's approval of the `npm` environment, and the scoped packages still need a first
-  publish with the owner's npm account (kit 1.2.2, doctor 1.3.1, and reviewer 1.2.2 are built and
+  publish with the owner's npm account (kit 1.2.3, doctor 1.4.0, and reviewer 1.2.2 are built and
   waiting). The install instructions do not mention npm yet.
 
 ## Lessons
