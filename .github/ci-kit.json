@@ -29,7 +29,8 @@
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
-        "tsconfig.json"
+        "tsconfig.json",
+        "LICENSE"
       ]
     }
   },
@@ -53,7 +54,6 @@
     "CONTRIBUTING.md",
     "README.md",
     "SECURITY.md",
-    "LICENSE",
     ".gitignore",
     ".github/dependabot.yml"
   ]
