@@ -99,7 +99,7 @@ or the skill by name ran the script directly.
 From 0.1.4, `.github/workflows/publish-mcp.yml` publishes the MCP package to npm with provenance and
 its `server.json` to the MCP Registry with GitHub OIDC, after the `npm` environment's approval. It
 runs on each published `integrations-v*` release, or by hand from `main` for an existing tag:
-`gh workflow run publish-mcp.yml -f tag=integrations-v0.1.5`. Before its first run, on
+`gh workflow run publish-mcp.yml -f tag=integrations-v0.1.6`. Before its first run, on
 npmjs.com open `@alipajand/agent-readiness-mcp` → **Settings → Trusted publishing**, choose GitHub
 Actions, and enter owner `alipajand`, repository `agent-readiness-action`, workflow
 `publish-mcp.yml`, and environment `npm`. The registry login needs no setup: the

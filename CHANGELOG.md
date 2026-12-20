@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-19
+
+### Changed
+
+- The bundled agent-context-doctor moves to 1.2.1 (`8cb735d`). **Context findings can change**:
+  - Hooks declared in subagent, skill, and command frontmatter, and in plugin `hooks/hooks.json`, are audited like hooks in `.claude/settings.json`.
+  - More ways of piping text into a shell are reported at high: through `command`, `exec`, `nohup`, `busybox`, `env` with any number of assignments, `sudo` with options, a quoted shell name, or a `|&` or `\` line continuation.
+  - Accuracy fixes for CRLF code fences, `cd` order within a command line, nested `package.json` scripts, explicit links with upper-case segments, and `.gitignore` negation.
+
 ## [1.4.0] - 2026-12-19
 
 ### Changed
@@ -165,7 +174,8 @@ First release.
 - CI that runs tests, type checks, verifies the committed `dist/`, and runs the action against this repository.
 - Dependabot for npm, the kit submodule, and GitHub Actions. MIT `LICENSE` file.
 
-[Unreleased]: https://github.com/alipajand/agent-readiness-action/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/alipajand/agent-readiness-action/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/alipajand/agent-readiness-action/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/alipajand/agent-readiness-action/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/alipajand/agent-readiness-action/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/alipajand/agent-readiness-action/compare/v1.2.1...v1.3.0
