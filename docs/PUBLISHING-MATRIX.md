@@ -46,8 +46,8 @@ read without signing in):
   `@alipajand/agent-pr-reviewer-lite` 1.2.2. Each registry copy's integrity equals the tarball the
   build job tested, each carries SLSA provenance naming its repository, `publish.yml`, and release
   tag, and a clean install runs. The runs show as failed only because their registry check gave up
-  after 60 seconds while npm was still processing the new package. Later releases use trusted
-  publishing (each engine's `docs/RELEASE.md`).
+  after 60 seconds while npm was still processing the new package. Trusted publishing for later
+  releases is an owner step on npmjs.com (each engine's `docs/RELEASE.md`).
 - **Cursor Marketplace, Glama, mcpserver.dev search:** no listing found for this plugin or server.
   The Cursor and Glama pages were only partly readable, so this is not conclusive. Cursor stays
   **SUBMITTED**, and Glama stays **REJECTED** pending the clarification.
