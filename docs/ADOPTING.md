@@ -101,3 +101,5 @@ which, and the baseline comparison keeps `max-score-drop` fair across them.
 The same engines run as CLIs from GitHub releases (each engine's README has the pinned command), as
 an Agent Skill and Claude Code or Cursor plugin, and as an MCP server
 ([docs/integrations](integrations/)).
+
+ci-kit validation.
