@@ -86,3 +86,5 @@ Listed on [MCPRush](https://mcprush.com/alipajand/agent-readiness-mcp).
 
 MIT. Bundled third-party licenses are in `dist/THIRD-PARTY-LICENSES.txt` and
 `dist/audit-worker.THIRD-PARTY-LICENSES.txt`.
+
+ci-kit validation.
