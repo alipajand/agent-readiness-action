@@ -9,8 +9,15 @@ Tag `integrations-v0.1.6`. Publishing `@alipajand/agent-readiness-mcp@0.1.6` to 
 Registry is an owner step (§ 4 of `docs/RELEASE-CHECKLIST.md`). Until then,
 `@alipajand/agent-readiness-mcp@0.1.2` stays the published version.
 
-Every integration bundles agent-readiness-kit 1.2.0 (`d7c8ee3`) and agent-context-doctor 1.2.1
-(`8cb735d`), the same engines as agent-readiness-action v1.4.1.
+Every integration bundles agent-readiness-kit 1.2.1 (`db333be`) and agent-context-doctor 1.2.2
+(`87873ac`), the same engines as agent-readiness-action v1.4.1.
+
+### Security
+
+- Both engines fix patterns that backtracked on hostile repository files, so auditing a crafted
+  repository could take minutes or more: a 10 KB `.pre-commit-config.yaml` took 279 s, and a 1 MiB
+  `.claude/settings.json` about half an hour. Both now take about a second or less, with the same
+  results.
 
 ### Changed
 
@@ -21,7 +28,7 @@ Every integration bundles agent-readiness-kit 1.2.0 (`d7c8ee3`) and agent-contex
 ### Tested
 
 CI runs the integration tests on Linux, macOS, and Windows with Node.js 22.13.0 and 24. The manual
-client checks in § 3 were not re-run; only the bundled engine and the version changed.
+client checks in § 3 were not re-run; only the bundled engines and the version changed.
 
 ## 0.1.5 (2026-12-19)
 

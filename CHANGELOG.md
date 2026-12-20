@@ -8,11 +8,21 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [1.4.1] - 2026-12-19
 
+### Security
+
+- The bundled engines move to agent-readiness-kit 1.2.1 (`db333be`), agent-context-doctor 1.2.2 (`87873ac`), and agent-pr-reviewer-lite 1.2.1 (`edecd05`). Each fixes patterns that backtracked on hostile repository or pull request content, so a pull request could stall the audit:
+  - Context: a 160 KB `.claude/settings.json` took 37 s, and a file at the 1 MiB read cap about half an hour. It now takes about a second. Eight more patterns that took seconds to minutes are also linear.
+  - Readiness: a 10 KB `.pre-commit-config.yaml` of blank lines took 279 s. A 1 MiB file now takes under 0.2 s.
+  - Pull request risk: deeply nested `migrations/` paths took 12–27 s. They now take under 1 s.
+
+  An independent review found results identical to the previous patterns.
+
 ### Changed
 
-- The bundled agent-context-doctor moves to 1.2.1 (`8cb735d`). **Context findings can change**:
+- **Context findings can change** (agent-context-doctor 1.2.1 and 1.2.2):
   - Hooks declared in subagent, skill, and command frontmatter, and in plugin `hooks/hooks.json`, are audited like hooks in `.claude/settings.json`.
   - More ways of piping text into a shell are reported at high: through `command`, `exec`, `nohup`, `busybox`, `env` with any number of assignments, `sudo` with options, a quoted shell name, or a `|&` or `\` line continuation.
+  - An injected ` ```! ` block in a CRLF command file, a `~~~!` block, and an unclosed block are now checked.
   - Accuracy fixes for CRLF code fences, `cd` order within a command line, nested `package.json` scripts, explicit links with upper-case segments, and `.gitignore` negation.
 
 ## [1.4.0] - 2026-12-19
