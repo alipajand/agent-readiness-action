@@ -8,8 +8,8 @@ export const ENGINE_PROVENANCE = {
   },
   "context": {
     "name": "@alipajand/agent-context-doctor",
-    "version": "1.3.0",
-    "commit": "fee3b581a507623076075919bbcef352f230713e",
+    "version": "1.3.1",
+    "commit": "14264deef07aa006a5ced6a068f4d7dc5a316aca",
     "repository": "https://github.com/alipajand/agent-context-doctor"
   }
 } as const;

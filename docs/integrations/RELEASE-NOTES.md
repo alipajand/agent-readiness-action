@@ -9,14 +9,15 @@ Tag `integrations-v0.1.7`. Publishing `@alipajand/agent-readiness-mcp@0.1.7` to 
 Registry is an owner step (§ 4 of `docs/RELEASE-CHECKLIST.md`). Until then,
 `@alipajand/agent-readiness-mcp@0.1.2` stays the published version.
 
-Every integration bundles agent-readiness-kit 1.2.2 (`ee22906`) and agent-context-doctor 1.3.0
-(`fee3b58`), the same engines as agent-readiness-action v1.4.2.
+Every integration bundles agent-readiness-kit 1.2.2 (`ee22906`) and agent-context-doctor 1.3.1
+(`14264de`), the same engines as agent-readiness-action v1.4.2.
 
 ### Security
 
-- Context audits mask credentials wherever a report shows them. Before, a credential could appear
-  in evidence when it was written with JSON escapes, sat under a duplicate key, was in a
-  configuration file that does not parse, or followed a private key header on the same line.
+- Context audits mask credentials that the detection patterns match wherever a report shows them.
+  Before, such a credential could appear in evidence when it was written with JSON escapes, sat
+  under a duplicate key, was in a configuration file that does not parse, or followed a private key
+  header on the same line. Masking stays pattern-based, so review a report before sharing it.
 - Hooks can no longer be hidden behind 200 harmless hooks, a deeply nested value, or YAML forms the
   old reader skipped; each limit now raises a medium finding.
 

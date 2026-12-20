@@ -10,14 +10,14 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ### Security
 
-- The bundled engines move to agent-readiness-kit 1.2.2 (`ee22906`), agent-context-doctor 1.3.0 (`fee3b58`), and agent-pr-reviewer-lite 1.2.2 (`bc1bd19`).
-  - Context: credentials in a repository are masked in every place the report shows them. Before, a credential could appear in a finding's evidence when it was written with JSON escapes, sat under a duplicate key, was in a configuration file that does not parse, or followed a private key header on the same line.
+- The bundled engines move to agent-readiness-kit 1.2.2 (`ee22906`), agent-context-doctor 1.3.1 (`14264de`), and agent-pr-reviewer-lite 1.2.2 (`bc1bd19`).
+  - Context: credentials that the detection patterns match are now masked wherever the report shows them. Before, such a credential could appear in a finding's evidence when it was written with JSON escapes, sat under a duplicate key, was in a configuration file that does not parse, or followed a private key header on the same line. Masking stays pattern-based: a value no pattern matches, such as one after a bare `token=` in prose ([agent-context-doctor#135](https://github.com/alipajand/agent-context-doctor/issues/135)), is quoted as written, so review a report before sharing it.
   - Context: hooks can no longer be hidden from the audit. Before, a hook was missed when it came after 200 harmless hooks, after a deeply nested value, or in a YAML form the reader did not understand: flow style, quoted keys, aliases, or explicit keys. Each of those limits now raises a medium finding.
   - Context: more shell forms are reported at high, including `timeout`, `nice`, `doas` and `busybox ash` wrappers, escaped shell names, and `dash`/`ksh`/`bash -s` reading a download.
 
 ### Changed
 
-- **Context findings can change** (agent-context-doctor 1.3.0):
+- **Context findings can change** (agent-context-doctor 1.3.1):
   - Fewer false `broken-references` and `placeholder-content` findings. Precision on the benchmark corpus goes from 52.0% to 56.1%, with recall unchanged at 64/65.
   - The new findings described under Security.
   - Each `make` invocation on a line is checked in its own directory.

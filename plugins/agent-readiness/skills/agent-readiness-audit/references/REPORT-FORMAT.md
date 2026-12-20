@@ -59,12 +59,13 @@ issue's `id` are masked, as the engine already masks them in `message`, `recomme
 `evidence`. `redactions` counts the ids changed; `0` means the report is exactly the engine's.
 `configApplied` is `true` when rules from the audited repository's `.acdrc` were used.
 
-| Field      | Meaning                                                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `score`    | `total` (0 to 100), `max`, `grade` (`excellent`, `good`, `needs-work`, `risky`)                                                                 |
-| `summary`  | `fileCount`, `issueCount`, `high`, `medium`, `low`                                                                                              |
-| `files[]`  | `path`, `kind`, `bytes`, optional `skipped` (`outside-repo`, `not-a-file`, `too-large`)                                                         |
-| `issues[]` | `id`, `severity` (`high`, `medium`, `low`), `category`, `file`, `line`, `message`, `recommendation`, optional `evidence` (credentials redacted) |
+| Field                | Meaning                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `score`              | `total` (0 to 100), `max`, `grade` (`excellent`, `good`, `needs-work`, `risky`)                                                                                                    |
+| `summary`            | `fileCount`, `issueCount`, `high`, `medium`, `low`                                                                                                                                 |
+| `files[]`            | `path`, `kind`, `bytes`, optional `skipped` (`outside-repo`, `not-a-file`, `too-large`)                                                                                            |
+| `issues[]`           | `id`, `severity` (`high`, `medium`, `low`), `category`, `file`, `line`, `message`, `recommendation`, optional `evidence` (credentials that a detection pattern matches are masked) |
+| `fingerprintVersion` | `2` since agent-context-doctor 1.3.0: credential findings get distinct, line-independent fingerprints. Reports from 1.2.2 and earlier have no field (scheme 1)                     |
 
 ## Error codes
 

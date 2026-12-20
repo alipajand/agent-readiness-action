@@ -44596,7 +44596,7 @@ function inlineAlternatives(sentence, masked, spans, nextGroup) {
  */
 function extractFileReferences(content) {
     const refs = [];
-    const seen = new Set();
+    const seen = new Map();
     let inFence = false;
     const repositories = linkedRepositories(content);
     let groups = 0;
@@ -44614,9 +44614,15 @@ function extractFileReferences(content) {
         if (!target)
             return;
         const key = `${line}:${target}`;
-        if (seen.has(key))
+        const earlier = seen.get(key);
+        if (earlier !== undefined) {
+            // A plain mention of the same target on the line makes it required, so an
+            // alternative that exists no longer satisfies it.
+            if (alternatives === undefined)
+                delete refs[earlier].alternatives;
             return;
-        seen.add(key);
+        }
+        seen.set(key, refs.length);
         refs.push({
             target,
             line,

@@ -1,5 +1,5 @@
 // Generated from integrations/src/cli.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.2.2 (ee229060fc286f8f72139e67cc50b46247d77e15), @alipajand/agent-context-doctor@1.3.0 (fee3b581a507623076075919bbcef352f230713e)
+// Engines: @alipajand/agent-readiness-kit@1.2.2 (ee229060fc286f8f72139e67cc50b46247d77e15), @alipajand/agent-context-doctor@1.3.1 (14264deef07aa006a5ced6a068f4d7dc5a316aca)
 import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
@@ -11814,7 +11814,7 @@ function inlineAlternatives(sentence, masked, spans, nextGroup) {
  */
 function extractFileReferences(content) {
     const refs = [];
-    const seen = new Set();
+    const seen = new Map();
     let inFence = false;
     const repositories = linkedRepositories(content);
     let groups = 0;
@@ -11832,9 +11832,15 @@ function extractFileReferences(content) {
         if (!target)
             return;
         const key = `${line}:${target}`;
-        if (seen.has(key))
+        const earlier = seen.get(key);
+        if (earlier !== undefined) {
+            // A plain mention of the same target on the line makes it required, so an
+            // alternative that exists no longer satisfies it.
+            if (alternatives === undefined)
+                delete refs[earlier].alternatives;
             return;
-        seen.add(key);
+        }
+        seen.set(key, refs.length);
         refs.push({
             target,
             line,
@@ -26687,8 +26693,8 @@ const ENGINE_PROVENANCE = {
     },
     "context": {
         "name": "@alipajand/agent-context-doctor",
-        "version": "1.3.0",
-        "commit": "fee3b581a507623076075919bbcef352f230713e",
+        "version": "1.3.1",
+        "commit": "14264deef07aa006a5ced6a068f4d7dc5a316aca",
         "repository": "https://github.com/alipajand/agent-context-doctor"
     }
 };
