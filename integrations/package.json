@@ -1,6 +1,6 @@
 {
   "name": "@alipajand/agent-readiness-integrations",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Portable adapters (CLI, Agent Skill, plugins, MCP server) around the bundled agent-readiness-kit and agent-context-doctor engines",
   "type": "module",
   "private": true,

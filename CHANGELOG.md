@@ -6,6 +6,29 @@ This project follows [Semantic Versioning](https://semver.org/) and the [Keep a 
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-20
+
+### Security
+
+- The bundled engines move to agent-readiness-kit 1.2.3 (`652a5e6`) and agent-context-doctor 1.4.0 (`2da7fd5`). agent-pr-reviewer-lite stays at 1.2.2 (`bc1bd19`).
+  - Context: more credential forms are masked and reported: `token=`, `DB_PASSWORD=`, `GITHUB_TOKEN:`, quoted JSON and YAML keys, credential flags (`--api-key value`), and MCP server `args`. A credential written with JSON escapes, followed by a bracket, or repeated on another line or in another file is masked too. Masking stays pattern-based, so review a report before sharing it.
+  - Context: more ways a hook or command downloads and runs code are reported at high:
+    - a download saved to a file and then run;
+    - shells reached through `sudo -s`, `su`, `doas -s`, `runuser`, `chroot /` or `script`;
+    - `env -S` and `xargs sh`;
+    - shells named through `$SHELL` or `$(which sh)`;
+    - `pwsh`, `fish`, `mksh` and `tcsh`;
+    - Python, Node.js, Perl and Ruby reading a download.
+
+### Changed
+
+- **Context findings can change** (agent-context-doctor 1.4.0):
+  - New findings for the credential and shell forms above. Baselines made with an earlier version show them as new.
+  - Fewer false `broken-references` findings. Precision on the benchmark corpus goes from 56.1% to 60.7%, and recall from 64/65 to 65/65.
+  - `make` targets that GNU make builds from pattern rules, continued target lists, grouped `&:` targets, or a Makefile named with `-f` are no longer reported missing.
+- Readiness scores are unchanged on the kit's 13-repository benchmark. Kit 1.2.3 stops reading heredoc bodies in `package.json` scripts as commands, so a script that only prints `tsc` no longer earns typecheck credit.
+- Pull request risk is unchanged (reviewer 1.2.2, as in 1.4.2).
+
 ## [1.4.2] - 2026-12-20
 
 ### Security
