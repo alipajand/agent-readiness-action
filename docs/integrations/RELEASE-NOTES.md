@@ -3,6 +3,36 @@
 The skill, the Claude Code and Cursor plugin, and the MCP server are released together under
 `integrations-v<version>` tags. Those tags are independent of the GitHub Action's `v` tags.
 
+## 0.1.7 (2026-12-20)
+
+Tag `integrations-v0.1.7`. Publishing `@alipajand/agent-readiness-mcp@0.1.7` to npm and the MCP
+Registry is an owner step (§ 4 of `docs/RELEASE-CHECKLIST.md`). Until then,
+`@alipajand/agent-readiness-mcp@0.1.2` stays the published version.
+
+Every integration bundles agent-readiness-kit 1.2.2 (`ee22906`) and agent-context-doctor 1.3.1
+(`14264de`), the same engines as agent-readiness-action v1.4.2.
+
+### Security
+
+- Context audits mask credentials that the detection patterns match wherever a report shows them.
+  Before, such a credential could appear in evidence when it was written with JSON escapes, sat
+  under a duplicate key, was in a configuration file that does not parse, or followed a private key
+  header on the same line. Masking stays pattern-based, so review a report before sharing it.
+- Hooks can no longer be hidden behind 200 harmless hooks, a deeply nested value, or YAML forms the
+  old reader skipped; each limit now raises a medium finding.
+
+### Changed
+
+- **Context findings can change.** There are fewer false `broken-references` and
+  `placeholder-content` findings, and more hook and shell forms are reported at high. Context JSON
+  gains `"fingerprintVersion": 2`. See the action's 1.4.2 CHANGELOG entry.
+- Readiness scores are unchanged on the kit's benchmark.
+
+### Tested
+
+CI runs the integration tests on Linux, macOS, and Windows with Node.js 22.13.0 and 24. The manual
+client checks in § 3 were not re-run; only the bundled engines and the version changed.
+
 ## 0.1.6 (2026-12-19)
 
 Tag `integrations-v0.1.6`. Publishing `@alipajand/agent-readiness-mcp@0.1.6` to npm and the MCP
