@@ -40,13 +40,14 @@ read without signing in):
   GitHub; their npm and registry publish is an owner step (RELEASE-CHECKLIST § 4). The
   `integrations-v0.1.8` publish run built and smoke-tested the package and waits for the `npm`
   environment's approval (checked 2026-12-20); the older waiting runs were cancelled.
-- **Engine packages:** `@alipajand/agent-readiness-kit`, `@alipajand/agent-context-doctor`, and
-  `@alipajand/agent-pr-reviewer-lite` do not exist on npm yet. Each engine's `publish.yml` ran on its
-  `v1.1.0` and `v1.1.1` releases: build, tests, pack, and tarball smoke test passed, and `npm publish` stopped with
-  `ENEEDAUTH` (no token and no trusted publisher yet). On 2026-12-20 the runs for kit `v1.2.3`, doctor
-  `v1.4.0`, and reviewer `v1.2.2` passed their build jobs and wait for the `npm` environment's approval;
-  earlier waiting runs were cancelled. The first publish is an owner step (each engine's
-  `docs/RELEASE.md`).
+- **Engine packages:** first published on 2026-12-20 by each engine's `publish.yml` from its release
+  tag, with a temporary `NPM_TOKEN` on the `npm` environment (removed afterwards):
+  `@alipajand/agent-readiness-kit` 1.2.3, `@alipajand/agent-context-doctor` 1.4.0, and
+  `@alipajand/agent-pr-reviewer-lite` 1.2.2. Each registry copy's integrity equals the tarball the
+  build job tested, each carries SLSA provenance naming its repository, `publish.yml`, and release
+  tag, and a clean install runs. The runs show as failed only because their registry check gave up
+  after 60 seconds while npm was still processing the new package. Later releases use trusted
+  publishing (each engine's `docs/RELEASE.md`).
 - **Cursor Marketplace, Glama, mcpserver.dev search:** no listing found for this plugin or server.
   The Cursor and Glama pages were only partly readable, so this is not conclusive. Cursor stays
   **SUBMITTED**, and Glama stays **REJECTED** pending the clarification.
