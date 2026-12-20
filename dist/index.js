@@ -36951,43 +36951,96 @@ async function readRootJson(repoPath, rel) {
 }
 /**
  * Parse JSON with comments and trailing commas (tsconfig.json style).
- * Returns null when the text does not parse.
+ * Returns null when the text does not parse, including when a block comment
+ * is not closed.
  */
 function parseJsonc(raw) {
     if (raw === null)
         return null;
+    // TypeScript accepts a leading byte order mark; JSON.parse does not.
+    const code = withoutJsonComments(raw.replace(/^\uFEFF/, ''));
+    return code === null ? null : parseJson(withoutTrailingCommas(code));
+}
+/**
+ * Index just past the string literal that opens at `start`, or the end of
+ * the text when it is not closed.
+ */
+function jsonStringEnd(text, start) {
+    let i = start + 1;
+    while (i < text.length) {
+        if (text[i] === '\\')
+            i += 2;
+        else if (text[i] === '"')
+            return i + 1;
+        else
+            i++;
+    }
+    return text.length;
+}
+/**
+ * JSONC text with each comment replaced by a space, as TypeScript reads
+ * tsconfig files: the tokens on either side stay apart, so `tr`, a block
+ * comment, and `ue` are not read as `true`. Null when a block comment is not
+ * closed. Strings are copied unchanged. Each character is visited once.
+ */
+function withoutJsonComments(raw) {
     let out = '';
-    let inString = false;
-    for (let i = 0; i < raw.length; i++) {
-        const ch = raw[i];
-        if (inString) {
-            out += ch;
-            if (ch === '\\') {
-                out += raw[i + 1] ?? '';
+    let from = 0;
+    let i = 0;
+    while (i < raw.length) {
+        if (raw[i] === '"') {
+            i = jsonStringEnd(raw, i);
+        }
+        else if (raw[i] === '/' && raw[i + 1] === '/') {
+            out += `${raw.slice(from, i)} `;
+            i += 2;
+            while (i < raw.length && raw[i] !== '\n' && raw[i] !== '\r')
                 i++;
-            }
-            else if (ch === '"') {
-                inString = false;
-            }
+            from = i;
         }
-        else if (ch === '"') {
-            inString = true;
-            out += ch;
-        }
-        else if (ch === '/' && raw[i + 1] === '/') {
-            while (i < raw.length && raw[i] !== '\n')
-                i++;
-            out += '\n';
-        }
-        else if (ch === '/' && raw[i + 1] === '*') {
+        else if (raw[i] === '/' && raw[i + 1] === '*') {
             const end = raw.indexOf('*/', i + 2);
-            i = end < 0 ? raw.length : end + 1;
+            if (end < 0)
+                return null;
+            out += `${raw.slice(from, i)} `;
+            i = end + 2;
+            from = i;
         }
         else {
-            out += ch;
+            i++;
         }
     }
-    return parseJson(out.replace(/,(\s*[}\]])/g, '$1'));
+    return out + raw.slice(from);
+}
+const JSON_SPACE = new Set([' ', '\t', '\n', '\r']);
+/**
+ * `code` without commas that come right before `}` or `]`, outside strings.
+ * The scan resumes after the white space it looked ahead over, so each
+ * character is visited once.
+ */
+function withoutTrailingCommas(code) {
+    let out = '';
+    let from = 0;
+    let i = 0;
+    while (i < code.length) {
+        if (code[i] === '"') {
+            i = jsonStringEnd(code, i);
+        }
+        else if (code[i] === ',') {
+            let j = i + 1;
+            while (j < code.length && JSON_SPACE.has(code[j]))
+                j++;
+            if (code[j] === '}' || code[j] === ']') {
+                out += code.slice(from, i);
+                from = i + 1;
+            }
+            i = j;
+        }
+        else {
+            i++;
+        }
+    }
+    return out + code.slice(from);
 }
 function parseJson(raw) {
     if (raw === null)
@@ -37670,17 +37723,26 @@ function under(root, pattern) {
  * project lives in one folder (`frontend/README.md`) is documented there.
  */
 async function findReadme(repoPath, ecosystems) {
+    // GitHub's own order when several exist: `.github/`, the root, `docs/`.
+    // A blank file is passed over, so an empty `.github/README.md` does not
+    // hide the root README; when every one is blank, the root one still counts
+    // as present, as before.
     // README names are matched in any case (`Readme.md`), on every platform.
-    const root = await findFileIgnoringCase(repoPath, ['README.md']);
-    if (root)
-        return { rel: root, kind: 'root' };
+    const blank = [];
     for (const [rel, kind] of [
         ['.github/README.md', 'github'],
+        ['README.md', 'root'],
         ['docs/README.md', 'docs'],
     ]) {
         const found = await findFileIgnoringCase(repoPath, [rel]);
-        if (found)
+        if (!found)
+            continue;
+        if (await hasContent(repoPath, found))
             return { rel: found, kind };
+        blank.push({ rel: found, kind });
+    }
+    if (blank.length > 0) {
+        return blank.find((r) => r.kind === 'root') ?? blank[0];
     }
     // Only when the root is not a project itself: a Go module at the root with
     // a `web/README.md` beside it still lacks a README.
@@ -37789,6 +37851,7 @@ async function findDecisionRecords(repoPath, roots) {
         under(root, `{docs,doc,dev-docs}/**/${DECISION_DIRS}/**/*.${DOC_EXT}`),
         under(root, `${DECISION_DIRS}/**/*.${DOC_EXT}`),
         under(root, `docs/**/*{decision,Decision,DECISION}*.${DOC_EXT}`),
+        under(root, `docs/**/*{adr,Adr,ADR}*.${DOC_EXT}`),
     ]);
     const candidates = (await find(repoPath, patterns)).filter((rel) => inDecisionFolder(rel) || isDecisionLogName(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.basename(rel)));
     const { files } = await withContent(repoPath, candidates);
@@ -38179,66 +38242,329 @@ function commandFillsRole(source, name, role, body, noEmitConfigs) {
 }
 /** Python type checkers that count when they are the command a segment runs. */
 const PYTHON_CHECKERS = new Set(['mypy', 'pyright', 'basedpyright']);
+/** JavaScript type checkers that count when they are the command a segment runs. */
+const TSC_CHECKERS = new Set(['tsc', 'vue-tsc']);
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** The last path segment of a command word: `node_modules/.bin/tsc` is `tsc`. */
+function tool(word) {
+    return word.slice(word.lastIndexOf('/') + 1);
+}
 /**
- * The command a script segment runs, after environment assignments and
- * runner prefixes: `npx`, `bunx`, `pnpm exec`, `yarn`, `uv run`,
- * `poetry run`, `pipenv run`, `pdm run`, `hatch run`, and `python -m`. Flags
- * between a prefix and the command (`uv run --frozen mypy`) are skipped.
+ * The commands of a script body, each as its words with shell quoting
+ * removed: `tsc -p "tsconfig.check.json"` gives `tsc`, `-p`, and
+ * `tsconfig.check.json`. Commands are split at `&&`, `||`, `;`, `|`, `&`,
+ * parentheses, and line breaks outside quotes; `2>&1` and `&>` are
+ * redirections, not separators. Single quotes keep everything as written; a
+ * backslash escapes the next character outside quotes, and `"`, `\`, `$`, or
+ * a backtick inside double quotes. An unclosed quote runs to the end of the
+ * body, and a `#` that starts a word starts a comment that runs to the end of
+ * the line. One pass over the body.
  */
-function commandWords(words) {
-    let rest = words.filter((w) => w !== '');
-    for (;;) {
-        while (rest.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0])) {
-            rest = rest.slice(1);
+function scriptCommands(body) {
+    const commands = [];
+    let words = [];
+    let word = '';
+    // A word can be empty (`""`), so whether one is open is kept separately.
+    let open = false;
+    let quote = '';
+    const endWord = () => {
+        if (open)
+            words.push(word);
+        word = '';
+        open = false;
+    };
+    const endCommand = () => {
+        endWord();
+        if (words.length > 0)
+            commands.push(words);
+        words = [];
+    };
+    for (let i = 0; i < body.length; i++) {
+        const ch = body[i];
+        if (quote === "'") {
+            if (ch === "'")
+                quote = '';
+            else
+                word += ch;
         }
-        const [first, second] = rest;
-        let drop = 0;
-        if (first === 'npx' || first === 'bunx' || first === 'yarn')
-            drop = 1;
-        else if (first === 'pnpm' && second === 'exec')
-            drop = 2;
-        else if (['uv', 'poetry', 'pipenv', 'pdm', 'hatch'].includes(first) &&
-            second === 'run') {
-            drop = 2;
+        else if (quote === '"') {
+            if (ch === '"')
+                quote = '';
+            else if (ch === '\\' && '"\\$`'.includes(body[i + 1] ?? ' ')) {
+                word += body[++i];
+            }
+            else
+                word += ch;
         }
-        else if (/^python(?:3(?:\.\d+)?)?$/.test(first ?? '') &&
-            second === '-m') {
-            drop = 2;
+        else if (ch === "'" || ch === '"') {
+            quote = ch;
+            open = true;
         }
-        if (drop === 0)
-            return rest;
-        rest = rest.slice(drop);
-        while (rest.length > 0 && rest[0].startsWith('-'))
-            rest = rest.slice(1);
+        else if (ch === '\\') {
+            const next = body[i + 1];
+            if (next === undefined)
+                continue;
+            i++;
+            // A backslash before a line break joins the lines.
+            if (next === '\n')
+                continue;
+            word += next;
+            open = true;
+        }
+        else if (ch === ' ' || ch === '\t') {
+            endWord();
+        }
+        else if (ch === '#' && !open) {
+            // A `#` that starts a word starts a comment that runs to the line end.
+            while (i + 1 < body.length &&
+                body[i + 1] !== '\n' &&
+                body[i + 1] !== '\r') {
+                i++;
+            }
+        }
+        else if (ch === '&' &&
+            (body[i - 1] === '>' || body[i - 1] === '<' || body[i + 1] === '>')) {
+            word += ch;
+            open = true;
+        }
+        else if ('&|;()\n\r'.includes(ch)) {
+            endCommand();
+        }
+        else {
+            word += ch;
+            open = true;
+        }
     }
+    endCommand();
+    return commands;
+}
+/** Options that take a value, so the value is not read as a command or script. */
+const VALUE_OPTIONS = {
+    env: new Set(['-u', '--unset', '-C', '--chdir']),
+    dotenv: new Set(['-e', '-v', '-p']),
+    nice: new Set(['-n']),
+    exec: new Set(['-a']),
+    // npx, bunx, pnpm dlx, npm exec, yarn dlx, and bun x: the package to
+    // install first, npm's command string, and npm's workspace.
+    run: new Set(['-p', '--package', '-c', '--call', '-w', '--workspace']),
+    node: new Set(['-r', '--require', '--import', '--loader']),
+    npm: new Set([
+        '-w',
+        '--workspace',
+        '--prefix',
+        '--script-shell',
+        '--loglevel',
+        '--userconfig',
+        '--cache',
+        '--registry',
+    ]),
+    pnpm: new Set([
+        '-F',
+        '--filter',
+        '--filter-prod',
+        '-C',
+        '--dir',
+        '--workspace-concurrency',
+        '--reporter',
+        '--resume-from',
+        '--loglevel',
+        '--test-pattern',
+        '--changed-files-ignore-pattern',
+    ]),
+    yarn: new Set(['--cwd', '--from', '--include', '--exclude', '-j', '--jobs']),
+    bun: new Set(['-F', '--filter', '--cwd', '--shell']),
+};
+const NO_OPTIONS = new Set();
+/** Index of the first word at or after `i` that is not an option or its value. */
+function skipOptions(words, i, withValue = NO_OPTIONS) {
+    while (i < words.length && words[i].startsWith('-')) {
+        i += withValue.has(words[i]) ? 2 : 1;
+    }
+    return i;
+}
+/**
+ * Index just past a redirection at `words[i]` (`2>/dev/null`, `>`, `&>`
+ * followed by its file), or `i` when the word is not one.
+ */
+function skipRedirection(words, i) {
+    const word = words[i];
+    if (word === undefined)
+        return i;
+    let k = 0;
+    while (k < word.length && word[k] >= '0' && word[k] <= '9')
+        k++;
+    const starts = word[k] === '>' ||
+        word[k] === '<' ||
+        (word[k] === '&' && word[k + 1] === '>');
+    if (!starts)
+        return i;
+    while (k < word.length && '<>&|'.includes(word[k]))
+        k++;
+    // `>` alone takes the next word as its file; `2>/dev/null` does not.
+    return k === word.length ? i + 2 : i + 1;
+}
+/** Shell keywords that run the command after them. */
+const SHELL_KEYWORDS = new Set([
+    '!',
+    '{',
+    'if',
+    'then',
+    'else',
+    'elif',
+    'while',
+    'until',
+    'do',
+]);
+/**
+ * Index of the command word at or after `i`, past environment assignments,
+ * leading redirections, shell keywords (`if`, `then`, `!`, `{`), and
+ * wrappers that run the rest of the words as given: `env`, `cross-env`,
+ * `dotenv [--]`, `time`, `nice`, `exec`, and `command`. `command -v`, which
+ * only prints where a program is, runs nothing, so it gives the end of the
+ * words.
+ */
+function afterPrefixes(words, i) {
+    for (;;) {
+        const start = i;
+        while (i < words.length && ENV_ASSIGNMENT.test(words[i]))
+            i++;
+        i = skipRedirection(words, i);
+        const word = words[i];
+        if (word === undefined)
+            return i;
+        if (SHELL_KEYWORDS.has(word) || word === 'time') {
+            i = skipOptions(words, i + 1);
+        }
+        else if (word === 'env' || word === 'dotenv' || word === 'nice') {
+            i = skipOptions(words, i + 1, VALUE_OPTIONS[word]);
+        }
+        else if (word === 'exec') {
+            i = skipOptions(words, i + 1, VALUE_OPTIONS.exec);
+        }
+        else if (word === 'command') {
+            if (words[i + 1] === '-v' || words[i + 1] === '-V')
+                return words.length;
+            i = skipOptions(words, i + 1);
+        }
+        else if (word === 'cross-env' || word === 'cross-env-shell') {
+            i++;
+        }
+        if (i === start)
+            return i;
+    }
+}
+const PYTHON_RUNNERS = new Set(['uv', 'poetry', 'pipenv', 'pdm', 'hatch']);
+const PYTHON = /^python(?:3(?:\.\d+)?)?$/;
+/**
+ * Index of the program that the wrapper at `words[i]` runs, or -1 when the
+ * word is not a wrapper: `npx`, `bunx`, `pnpx`, `npm exec` (also after npm's
+ * own options, `npm --prefix web exec`), `pnpm exec`, `pnpm dlx`,
+ * `pnpm <bin>`, `yarn <bin>`, `yarn run`, `yarn exec`, `yarn dlx` (also
+ * after `yarn workspace <name>` or `yarn workspaces foreach`), `bun <bin>`,
+ * `bun run`, `bun x`, `node <file>`, `uv run`, `poetry run`, `pipenv run`,
+ * `pdm run`, `hatch run`, and `python -m`. Options are skipped. The result
+ * is always past `i`.
+ */
+function wrappedProgram(words, i) {
+    const first = words[i];
+    const second = words[i + 1];
+    if (first === 'npx' || first === 'bunx' || first === 'pnpx') {
+        return skipOptions(words, i + 1, VALUE_OPTIONS.run);
+    }
+    if (first === 'npm') {
+        const j = skipOptions(words, i + 1, VALUE_OPTIONS.npm);
+        return words[j] === 'exec' || words[j] === 'x'
+            ? skipOptions(words, j + 1, VALUE_OPTIONS.run)
+            : -1;
+    }
+    if (first === 'pnpm') {
+        const j = skipOptions(words, i + 1, VALUE_OPTIONS.pnpm);
+        return words[j] === 'exec' || words[j] === 'dlx'
+            ? skipOptions(words, j + 1, VALUE_OPTIONS.run)
+            : j;
+    }
+    if (first === 'yarn') {
+        let j = skipOptions(words, i + 1, VALUE_OPTIONS.yarn);
+        for (;;) {
+            const word = words[j];
+            if (word === 'workspace') {
+                j = skipOptions(words, j + 2, VALUE_OPTIONS.yarn);
+            }
+            else if (word === 'workspaces' || word === 'foreach') {
+                j = skipOptions(words, j + 1, VALUE_OPTIONS.yarn);
+            }
+            else if (word === 'run' || word === 'exec' || word === 'dlx') {
+                return skipOptions(words, j + 1, VALUE_OPTIONS.run);
+            }
+            else {
+                return j;
+            }
+        }
+    }
+    if (first === 'bun') {
+        const j = skipOptions(words, i + 1, VALUE_OPTIONS.bun);
+        if (words[j] === 'x')
+            return skipOptions(words, j + 1, VALUE_OPTIONS.run);
+        if (words[j] === 'run')
+            return skipOptions(words, j + 1, VALUE_OPTIONS.bun);
+        return j;
+    }
+    if (first === 'node')
+        return skipOptions(words, i + 1, VALUE_OPTIONS.node);
+    if ((PYTHON_RUNNERS.has(first) && second === 'run') ||
+        (PYTHON.test(first ?? '') && second === '-m')) {
+        return skipOptions(words, i + 2);
+    }
+    return -1;
+}
+/**
+ * Where each program of a script segment starts: the first after prefixes
+ * (see `afterPrefixes`), then each program a wrapper runs (see
+ * `wrappedProgram`). The last one is the command the segment runs, so
+ * `npx tsc --noEmit` ends at `tsc`. Each word is passed over once.
+ */
+function programStarts(words) {
+    const starts = [];
+    let i = 0;
+    for (;;) {
+        i = afterPrefixes(words, i);
+        starts.push(i);
+        const next = wrappedProgram(words, i);
+        if (next < 0)
+            return starts;
+        i = next;
+    }
+}
+/** The command a script segment runs and its arguments. */
+function commandWords(words) {
+    const starts = programStarts(words);
+    return words.slice(starts[starts.length - 1]);
 }
 /**
  * True when an npm script body runs a type checker without emitting files:
  * `tsc` or `vue-tsc` with `--noEmit` (and not `--emitDeclarationOnly`),
- * `svelte-check`, or a Python checker run as the command (`mypy`, `pyright`,
- * `basedpyright`, `pyre check`, also through `uv run`, `poetry run`,
- * `python -m`, or `npx`). Each `&&`, `||`, `;`, or `|` segment is checked on
- * its own, so `tsc --emitDeclarationOnly && tsc --noEmit` counts,
- * `tsc -p . && eslint --noEmit` does not, and `pip install mypy` does not.
+ * `svelte-check`, or a Python checker (`mypy`, `pyright`, `basedpyright`,
+ * `pyre check`), each as the command a segment runs, directly or through a
+ * wrapper that runs it (see `programStarts`). Each `&&`, `||`, `;`, or `|`
+ * segment is checked on its own, so `tsc --emitDeclarationOnly && tsc
+ * --noEmit` counts, `tsc -p . && eslint --noEmit` does not, and neither do
+ * `pip install mypy` or `echo tsc --noEmit`.
  */
 function runsTypecheck(body, isNoEmitProject) {
-    for (const segment of body.split(/&&|\|\||[;|]/)) {
-        const words = segment.trim().split(/\s+/);
-        const tool = (w) => w.split('/').pop() ?? w;
-        if (words.some((w) => tool(w) === 'svelte-check'))
+    for (const words of scriptCommands(body)) {
+        const starts = programStarts(words);
+        if (runsTypecheckScript(words, starts))
             return true;
-        if (runsTypecheckScript(words))
-            return true;
-        const command = commandWords(words);
+        const command = words.slice(starts[starts.length - 1]);
         const name = command.length > 0 ? tool(command[0]) : '';
-        if (PYTHON_CHECKERS.has(name))
+        if (name === 'svelte-check' || PYTHON_CHECKERS.has(name))
             return true;
         if (name === 'pyre' && command[1] === 'check')
             return true;
-        const at = words.findIndex((w) => tool(w) === 'tsc' || tool(w) === 'vue-tsc');
-        if (at < 0)
+        if (!TSC_CHECKERS.has(name))
             continue;
-        const flags = words.map((w) => w.toLowerCase());
+        const args = command.slice(1);
+        const flags = args.map((w) => w.toLowerCase());
         if (flags.some((f) => f.startsWith('--emitdeclarationonly')))
             continue;
         if (flags.some((f) => f === '--noemit' || f.startsWith('--noemit=true'))) {
@@ -38246,36 +38572,99 @@ function runsTypecheck(body, isNoEmitProject) {
         }
         // `tsc`, `tsc -b`, or `tsc -p tsconfig.check.json` emit nothing when that
         // tsconfig sets `compilerOptions.noEmit`, as Next.js's default does.
-        if (isNoEmitProject?.(tscProject(words.slice(at + 1))))
+        if (isNoEmitProject?.(tscProject(args)))
             return true;
     }
     return false;
 }
-/** Runners whose arguments name scripts or tasks to run. */
-const SCRIPT_RUNNERS = new Set([
-    'npm',
-    'pnpm',
-    'yarn',
-    'bun',
-    'npx',
-    'turbo',
-    'nx',
-    'lerna',
-]);
+/** The tsconfig of each `tsc` or `vue-tsc` command in a script body. */
+function tscProjects(body) {
+    const projects = [];
+    for (const words of scriptCommands(body)) {
+        const command = commandWords(words);
+        if (command.length > 0 && TSC_CHECKERS.has(tool(command[0]))) {
+            projects.push(tscProject(command.slice(1)));
+        }
+    }
+    return projects;
+}
+const TYPECHECK_TASK = /^type-?check(?::[A-Za-z0-9_:.-]+)?$/;
+/** Package managers whose script name is the first argument after their options. */
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+/** Task runners whose arguments before `--` are all task names. */
+const TASK_RUNNERS = new Set(['turbo', 'nx', 'lerna']);
+/**
+ * The script a package manager command runs: the first argument after `run`
+ * (or `run-script`), or for pnpm, yarn, and bun the first argument that is
+ * not one of their own commands (`pnpm -r typecheck`). Options and their
+ * values are skipped (`pnpm --filter web typecheck`), as are yarn's
+ * `workspace <name>`, `workspaces`, and `foreach`, and pnpm's `recursive`.
+ * A `--` before the script name only ends the options
+ * (`npm run -- typecheck`). Arguments after the script name are passed to
+ * the script, so `npm run build -- typecheck` runs `build`. The scan stops
+ * at the first word that is not an option or one of those commands, which is
+ * where `wrappedProgram` stops too, so later program starts do not read the
+ * same words again.
+ */
+function selectedScript(manager, words, start) {
+    const withValue = VALUE_OPTIONS[manager] ?? NO_OPTIONS;
+    let afterRun = false;
+    let optionsEnded = false;
+    for (let i = start; i < words.length; i++) {
+        const word = words[i];
+        if (!optionsEnded && word === '--') {
+            optionsEnded = true;
+            continue;
+        }
+        if (!optionsEnded && word.startsWith('-')) {
+            if (withValue.has(word))
+                i++;
+            continue;
+        }
+        if (afterRun)
+            return word;
+        if (word === 'run' || word === 'run-script') {
+            afterRun = true;
+        }
+        else if (manager === 'npm') {
+            return null;
+        }
+        else if (manager === 'yarn' && word === 'workspace') {
+            i++;
+        }
+        else if (!(manager === 'yarn' && (word === 'workspaces' || word === 'foreach')) &&
+            !(manager === 'pnpm' && word === 'recursive')) {
+            return word;
+        }
+    }
+    return null;
+}
 /**
  * True when a segment runs a script or task named `typecheck` or
  * `type-check` (`turbo run typecheck`, `pnpm -r typecheck`,
- * `npm run typecheck`, `yarn typecheck`, `nx run-many -t typecheck`).
+ * `npm run typecheck`, `yarn typecheck`, `nx run-many -t typecheck`), also
+ * through a wrapper (`npx turbo run typecheck`,
+ * `npm exec -- npm run -w web typecheck`). Only the script a package manager
+ * selects counts, not arguments passed on to it.
  */
-function runsTypecheckScript(words) {
-    let i = 0;
-    while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i]))
-        i++;
-    if (!SCRIPT_RUNNERS.has(words[i] ?? ''))
+function runsTypecheckScript(words, starts) {
+    for (const at of starts) {
+        const manager = words[at];
+        if (!PACKAGE_MANAGERS.has(manager))
+            continue;
+        const script = selectedScript(manager, words, at + 1);
+        if (script !== null && TYPECHECK_TASK.test(script))
+            return true;
+    }
+    const command = words.slice(starts[starts.length - 1]);
+    if (command.length === 0 || !TASK_RUNNERS.has(tool(command[0]))) {
         return false;
-    return words
-        .slice(i + 1)
-        .some((w) => /^type-?check(?::[A-Za-z0-9_:.-]+)?$/.test(w));
+    }
+    for (let i = 1; i < command.length && command[i] !== '--'; i++) {
+        if (TYPECHECK_TASK.test(command[i]))
+            return true;
+    }
+    return false;
 }
 /**
  * The tsconfig a `tsc` invocation uses: the `-p`/`--project` value, the
@@ -38319,12 +38708,8 @@ async function noEmitProjects(repoPath, sources) {
         if (!bodies)
             continue;
         for (const body of Object.values(bodies)) {
-            for (const segment of body.split(/&&|\|\||[;|]/)) {
-                const words = segment.trim().split(/\s+/);
-                const at = words.findIndex((w) => ['tsc', 'vue-tsc'].includes(w.split('/').pop() ?? w));
-                if (at < 0)
-                    continue;
-                const rel = resolveProject(source, tscProject(words.slice(at + 1)));
+            for (const project of tscProjects(body)) {
+                const rel = resolveProject(source, project);
                 if (rel)
                     wanted.add(rel);
             }
@@ -39675,9 +40060,16 @@ async function checkDocumentation(repoPath, detected) {
     // Pages under docs/ (or a project folder's docs/)
     // Only pages with content count, so empty placeholder files earn nothing.
     const { files: docsPages, truncated } = await withContent(repoPath, await findDocsFiles(repoPath, roots));
-    if (docsPages.length >= MIN_DOCS_PAGES) {
+    // The threshold applies to each docs tree, so one page in each of three
+    // project folders does not count as documentation.
+    const pagesPerTree = new Map();
+    for (const page of docsPages) {
+        const tree = docsFolderOf(page);
+        pagesPerTree.set(tree, (pagesPerTree.get(tree) ?? 0) + 1);
+    }
+    if ([...pagesPerTree.values()].some((n) => n >= MIN_DOCS_PAGES)) {
         score += DOCS_DIR_POINTS;
-        const dirs = [...new Set(docsPages.map(docsFolderOf))];
+        const dirs = [...pagesPerTree.keys()];
         findings.push({
             status: 'pass',
             message: `Documentation pages: ${docsPages.length}${truncated ? '+' : ''} in ${dirs.map((d) => `${d}/`).join(', ')}`,
@@ -41088,68 +41480,177 @@ const SECRET_PATTERNS = [
         severity: 'medium',
         group: 1,
         looksReal: looksLikeCredential,
+        generic: true,
     },
 ];
 // Values that are clearly documentation rather than real credentials.
 const PLACEHOLDER = /example|sample|dummy|fake|placeholder|changeme|your[_-]|redacted|xxxx|\*{3}|<[^<>]*>|\$\{|\$[A-Z_]|process\.env|environ|getenv|secrets\.|\{\{/i;
-/** Mask a credential, keeping a short prefix so the finding can be located. */
-function maskSecret(value) {
-    const visible = Math.min(4, value.length);
-    return value.slice(0, visible) + '*'.repeat(Math.max(0, Math.min(value.length - visible, 12)));
+// A fixed run, whatever the length of what it hides, so reports, ids and
+// fingerprints carry nothing computed from a credential's value.
+const MASK = '*'.repeat(12);
+// The fixed prefixes of the token formats above. They name the kind of
+// credential and are the same in every token, so showing them reveals nothing
+// about the value.
+const PUBLIC_PREFIX = /^(?:AKIA|ASIA|gh[pousr]_|github_pat_|sk-ant-|sk-|sk_live_|sk_test_|rk_live_|rk_test_|xox[abposr]-|AIza|npm_)/;
+// A token format matched at the start of a word.
+const TOKEN_AT_START = new RegExp(`^(?:${SECRET_PATTERNS.filter((p) => !p.shown && !p.generic)
+    .map((p) => p.pattern.source)
+    .join('|')})`);
+/**
+ * Mask a credential. When `token` is true, the value was matched by a token
+ * format and up to four characters of its fixed prefix stay visible so the
+ * finding can be located. Any other value, such as a `password=` assignment,
+ * is hidden completely, because its first characters are part of the secret,
+ * even when they look like a token prefix.
+ */
+function maskSecret(value, token) {
+    const prefix = token ? (PUBLIC_PREFIX.exec(value)?.[0] ?? '') : '';
+    return prefix.slice(0, 4) + MASK;
+}
+/** Mask a word that may or may not be a token. */
+function maskWord(word) {
+    return maskSecret(word, TOKEN_AT_START.test(word));
 }
 // Masking replaces every occurrence of each value across the whole line, one
 // pass per distinct value. A line with thousands of distinct credentials would
 // make that grow with the square of its length, so past this many the line is
 // masked word by word instead.
 const MAX_VALUES_PER_LINE = 64;
-// Every value that maskSecret hides part of is at least eight characters long
-// and contains no whitespace, so it lies inside a run of eight or more
-// non-space characters. Keeping only the first four characters of each such
-// run hides at least what masking the values one by one would.
+// Occurrences of one value examined per line. A value that repeats more often
+// hides the rest of the line from its last examined occurrence, so a long
+// periodic value cannot make the search quadratic.
+const MAX_OCCURRENCES_PER_VALUE = 64;
+// Every value that maskSecret hides is at least eight characters long and
+// contains no whitespace, so it lies inside a run of eight or more non-space
+// characters. Masking each such run hides at least what masking the values one
+// by one would: a run that starts with a token keeps at most four characters
+// of its prefix, and any other run is hidden completely.
 function maskEveryWord(line) {
-    return line.replace(/\S{8,}/g, (word) => word.slice(0, 4) + '*'.repeat(Math.min(word.length - 4, 12)));
+    return line.replace(/\S{8,}/g, maskWord);
 }
-// The values to mask on `line`. Insertion order is discovery order, which
-// the masking in scanLine relies on.
 function findSecrets(line) {
     const values = new Set();
+    const tokens = new Set();
+    const headerEnds = [];
+    let matches = 0;
     const labels = [];
     let severity = null;
-    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, shown = false, } of SECRET_PATTERNS) {
+    for (const { label, pattern, severity: patternSeverity, group = 0, looksReal, shown = false, generic = false, } of SECRET_PATTERNS) {
         for (const match of line.matchAll(pattern)) {
             const value = match[group];
             if (!value || PLACEHOLDER.test(value))
                 continue;
             if (looksReal && !looksReal(value))
                 continue;
-            if (!shown)
+            matches++;
+            if (shown)
+                headerEnds.push(match.index + match[0].length);
+            else
                 values.add(value);
+            if (!shown && !generic)
+                tokens.add(value);
             if (!labels.includes(label))
                 labels.push(label);
             if (severity !== 'high')
                 severity = patternSeverity;
         }
     }
-    return { values, labels, severity };
+    return { values, tokens, headerEnds, matches, labels, severity };
+}
+const PRIVATE_KEY_HEADER = new RegExp(SECRET_PATTERNS.filter((p) => p.shown)
+    .map((p) => p.pattern.source)
+    .join('|'));
+/** Whether `text` holds a private key header. */
+function hasPrivateKeyHeader(text) {
+    return PRIVATE_KEY_HEADER.test(text);
+}
+/** The credentials the patterns find on `line`, however many there are. */
+function secretValuesOn(line) {
+    return findSecrets(line).values;
+}
+// Key material that follows a private key header on the same line (a JSON
+// "private_key" value), up to the matching -----END or the end of the line.
+// Each search starts past the previous one, so the work stays linear.
+function privateKeyBodies(line, headerEnds) {
+    const spans = [];
+    let covered = -1;
+    for (const end of [...headerEnds].sort((a, b) => a - b)) {
+        if (end <= covered)
+            continue;
+        const close = line.indexOf('-----END', end);
+        const stop = close === -1 ? line.length : close;
+        if (stop > end)
+            spans.push({ start: end, end: stop, token: false });
+        covered = stop;
+    }
+    return spans;
 }
 /**
- * The credentials the patterns find on `line`, for a caller that masks them
- * together with values of its own, or null past MAX_VALUES_PER_LINE, where
- * the line is masked word by word instead.
+ * Mask every occurrence of each value, and each extra span, in `line`.
+ * Occurrences are found on the original line and overlapping ones are masked
+ * as one span, so a value that contains, or overlaps, another cannot leave
+ * part of itself visible. A merged span keeps a token prefix only when a token
+ * starts where it starts.
  */
-function findSecretValues(line) {
-    const { values } = findSecrets(line);
-    return values.size > MAX_VALUES_PER_LINE ? null : [...values];
+function maskSpans(line, values, tokens, extra) {
+    const spans = [...extra];
+    for (const value of values) {
+        if (!value)
+            continue;
+        const token = tokens.has(value);
+        let seen = 0;
+        for (let i = line.indexOf(value); i !== -1; i = line.indexOf(value, i + 1)) {
+            if (++seen > MAX_OCCURRENCES_PER_VALUE) {
+                spans.push({ start: i, end: line.length, token: false });
+                break;
+            }
+            spans.push({ start: i, end: i + value.length, token });
+        }
+    }
+    if (spans.length === 0)
+        return line;
+    spans.sort((a, b) => a.start - b.start || Number(b.token) - Number(a.token));
+    let masked = '';
+    let pos = 0;
+    for (let k = 0; k < spans.length;) {
+        const { start, token } = spans[k];
+        let end = spans[k].end;
+        for (k++; k < spans.length && spans[k].start < end; k++)
+            end = Math.max(end, spans[k].end);
+        masked += line.slice(pos, start) + maskSecret(line.slice(start, end), token);
+        pos = end;
+    }
+    return masked + line.slice(pos);
+}
+function maskFound(line, found, extra) {
+    if (extra.length > MAX_VALUES_PER_LINE)
+        return maskWord(line);
+    const bodies = privateKeyBodies(line, found.headerEnds);
+    if (found.values.size > MAX_VALUES_PER_LINE) {
+        return maskEveryWord(maskSpans(line, extra, found.tokens, bodies));
+    }
+    return maskSpans(line, [...extra, ...found.values], found.tokens, bodies);
+}
+/**
+ * Mask every credential the patterns find on `line`, and each of `extra`,
+ * values to mask that the patterns would not find, such as a configured env
+ * value.
+ */
+function maskLine(line, extra = []) {
+    return maskFound(line, findSecrets(line), extra);
+}
+/** Hide all of `line`, keeping at most four characters of a token it starts with. */
+function maskWholeLine(line) {
+    return maskWord(line);
 }
 function scanLine(line) {
-    const { values, labels, severity } = findSecrets(line);
-    if (values.size > MAX_VALUES_PER_LINE) {
-        return { redacted: maskEveryWord(line), labels, severity };
-    }
-    let redacted = line;
-    for (const value of values)
-        redacted = redacted.split(value).join(maskSecret(value));
-    return { redacted, labels, severity };
+    const found = findSecrets(line);
+    return {
+        redacted: maskFound(line, found, []),
+        labels: found.labels,
+        severity: found.severity,
+        matches: found.matches,
+    };
 }
 /**
  * Mask every credential the secrets check would report. Any text quoted from
@@ -41165,9 +41666,14 @@ function redactSecrets(text) {
 function checkSecrets(filePath, content) {
     const issues = [];
     content.split('\n').forEach((line, idx) => {
-        const { redacted: redactedLine, labels, severity } = scanLine(line);
+        const { redacted: redactedLine, labels, severity, matches } = scanLine(line);
         if (severity === null)
             return;
+        // Every match counts, repeats included, so the number reveals neither a
+        // value nor whether two are equal. It tells apart a line that gains a
+        // credential from the same line before, even when the new one lies past
+        // the end of the evidence or the evidence is fully masked.
+        const count = matches > 1 ? ` (${matches} matches)` : '';
         issues.push({
             id: `secrets-${filePath}-${idx + 1}`,
             severity,
@@ -41176,7 +41682,7 @@ function checkSecrets(filePath, content) {
             line: idx + 1,
             // Evidence is built from the redacted line so reports never repeat the secret.
             evidence: toDisplayText(redactedLine.replace(/\s+/g, ' ').trim()).slice(0, 160),
-            message: `Possible ${labels.join(', ')} in an agent instruction file`,
+            message: `Possible ${labels.join(', ')}${count} in an agent instruction file`,
             recommendation: 'Remove the credential, rotate it, and reference it through an environment variable or secret manager instead. Instruction files are read by agents and often shared.',
         });
     });
@@ -41204,44 +41710,6 @@ function linesOf(content) {
 function format(raw) {
     return toDisplayText(redactSecrets(raw).replace(/\s+/g, ' ').trim()).slice(0, MAX_EVIDENCE_LENGTH);
 }
-// Occurrences of one value examined per line. A value that repeats more often
-// hides the rest of the line from its last examined occurrence, so a long
-// periodic value cannot make the search quadratic.
-const MAX_OCCURRENCES_PER_VALUE = 64;
-/**
- * Mask every occurrence of each value in `line`. Occurrences are found on the
- * original line and overlapping ones are masked as one span, so a value that
- * contains, or overlaps, another cannot leave part of itself visible.
- */
-function maskValues(line, values) {
-    const spans = [];
-    for (const value of values) {
-        if (!value)
-            continue;
-        let seen = 0;
-        for (let i = line.indexOf(value); i !== -1; i = line.indexOf(value, i + 1)) {
-            if (++seen > MAX_OCCURRENCES_PER_VALUE) {
-                spans.push([i, line.length]);
-                break;
-            }
-            spans.push([i, i + value.length]);
-        }
-    }
-    if (spans.length === 0)
-        return line;
-    spans.sort((a, b) => a[0] - b[0]);
-    let masked = '';
-    let pos = 0;
-    for (let k = 0; k < spans.length;) {
-        const start = spans[k][0];
-        let end = spans[k][1];
-        for (k++; k < spans.length && spans[k][0] < end; k++)
-            end = Math.max(end, spans[k][1]);
-        masked += line.slice(pos, start) + maskSecret(line.slice(start, end));
-        pos = end;
-    }
-    return masked + line.slice(pos);
-}
 /**
  * One line of an audited file, ready to show as evidence. Credentials are
  * masked before the line is shortened, so truncation cannot cut a token down
@@ -41259,17 +41727,13 @@ function getLineEvidence(content, line, secrets = []) {
         return evidence;
     }
     const raw = lines[line - 1] ?? '';
-    // Each value is one pass over the line. Past the limit, everything after
-    // the first four characters is hidden, which hides at least as much.
-    if (secrets.length > MAX_VALUES_PER_LINE) {
-        return format(raw.slice(0, 4) + '*'.repeat(Math.max(0, Math.min(raw.length - 4, 12))));
-    }
+    // Each value is one pass over the line. Past the limit, the whole line is
+    // hidden but for at most four characters of a token it starts with.
+    if (secrets.length > MAX_VALUES_PER_LINE)
+        return format(maskWholeLine(raw));
     // Credentials the patterns find are located on the original line too: once
     // part of one is masked, the patterns skip what is left of it.
-    const detected = findSecretValues(raw);
-    if (detected === null)
-        return format(maskEveryWord(maskValues(raw, secrets)));
-    return format(maskValues(raw, [...secrets, ...detected]));
+    return format(maskLine(raw, secrets));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/fences.ts
@@ -41909,11 +42373,19 @@ function forbidsMarker(line, start, end) {
 // `context.TODO()`.
 const ABOUT_MARKERS_BEFORE = /(?:\b(?:a|an|the|any|no|each|every|this|that|these|those|unresolved|open|remaining|leftover|stray|new)\s+|[/.])$/i;
 const ABOUT_MARKERS_AFTER = /^(?:\/|s?\s+(?:comments?|markers?|items?|lists?|notes?|tags?|entries|tracking)\b|,\s*(?:[\w-]+,?\s+)?(?:or|and)\b)/i;
+// Marker names joined by "or" or "and" before a word for markers ("TODO or
+// FIXME markers", "TBD and TODO notes") name kinds of markers. Without that
+// word ("Deploy steps: TODO or TBD") they are placeholders, and so are they
+// as the value of a label ("Release notes: TODO or TBD notes").
+const MARKER_AFTER = /^\s+(?:or|and)\s+(?:TODO|TBD|FIXME|XXX|HACK)s?\s+(?:markers?|comments?|tags?|annotations?|notes?)\b/;
+const LABEL_BEFORE = /:\s*$/;
 const CONTEXT_WINDOW = 24;
 function aboutMarkers(line, start, end) {
     const before = line.slice(Math.max(0, start - CONTEXT_WINDOW), start);
     const after = line.slice(end, end + CONTEXT_WINDOW);
-    return ABOUT_MARKERS_BEFORE.test(before) || ABOUT_MARKERS_AFTER.test(after);
+    return (ABOUT_MARKERS_BEFORE.test(before) ||
+        ABOUT_MARKERS_AFTER.test(after) ||
+        (MARKER_AFTER.test(after) && !LABEL_BEFORE.test(before)));
 }
 function hasPlaceholder(line, pattern) {
     const global = new RegExp(pattern.source, `${pattern.flags}g`);
@@ -42655,6 +43127,24 @@ function isCodeLine(line, inFence) {
     return inFence || /^\s*(?:\$\s+)?(?:pnpm|npm|yarn|bun|make)\b/.test(line);
 }
 /**
+ * True when the manager at `index` of a line is the subject of a sentence
+ * ("pnpm warns about peer dependencies."): the word after it is a verb or
+ * noun of prose, and it is not in code (a fence, a code span, or a `$ `
+ * prompt). A line that starts with the manager reads as a command unless it
+ * reads as a sentence: it ends like one, or a prose word follows (`pnpm uses
+ * a store`), so a bare `pnpm warns` line is still a command.
+ */
+function proseSubject(line, index, parsed, tokens, inFence, insideCodeSpan) {
+    if (!PROSE_FOLLOWERS.has(parsed.command.toLowerCase()))
+        return false;
+    if (inFence || insideCodeSpan(index) || /^\s*\$\s+/.test(line))
+        return false;
+    if (!isCodeLine(line, false))
+        return true;
+    const next = tokens[parsed.commandIndex + 1]?.toLowerCase();
+    return /[.!?]\s*$/.test(line) || (next !== undefined && PROSE_WORDS.has(next));
+}
+/**
  * Extract package-manager script references. Built-in commands, flags,
  * workspace-targeted invocations (whose scripts live in another package), and
  * prose such as "use pnpm for everything" are not reported as scripts.
@@ -42662,7 +43152,9 @@ function isCodeLine(line, inFence) {
 function extractCommands(content) {
     const results = [];
     const seen = new Set();
-    content.split('\n').forEach((line, idx) => {
+    const lines = content.split('\n');
+    const fenced = fencedLines(lines);
+    lines.forEach((line, idx) => {
         const insideCodeSpan = createCodeSpanTest(line);
         let changes;
         for (const match of line.matchAll(/\b(pnpm|npm|yarn|bun)\b/g)) {
@@ -42687,9 +43179,7 @@ function extractCommands(content) {
             if (!viaRun &&
                 // "the pnpm docs command" names a command, whatever the word.
                 !afterArticle &&
-                PROSE_FOLLOWERS.has(command.toLowerCase()) &&
-                !insideCodeSpan(match.index) &&
-                !isCodeLine(line, false)) {
+                proseSubject(line, match.index, parsed, tokens, fenced.has(idx), insideCodeSpan)) {
                 continue;
             }
             if (!viaRun) {
@@ -42772,8 +43262,11 @@ function scopedToManager(line, pm) {
  */
 function extractPackageManagerInvocations(content) {
     const results = [];
-    content.split('\n').forEach((line, idx) => {
+    const lines = content.split('\n');
+    const fenced = fencedLines(lines);
+    lines.forEach((line, idx) => {
         const seen = new Set();
+        let insideCodeSpan;
         const scoped = new Map();
         let examined = 0;
         for (const match of line.matchAll(/(?<![\w@./-])(pnpm|npm|yarn|bun)(?=[ \t])/g)) {
@@ -42799,6 +43292,10 @@ function extractPackageManagerInvocations(content) {
                     !PROSE_WORDS.has(command.toLowerCase()) &&
                     (pm !== 'npm' || NPM_SHORTHAND_SCRIPTS.has(command)));
             if (!commits)
+                continue;
+            insideCodeSpan ??= createCodeSpanTest(line);
+            const prose = proseSubject(line, match.index, parsed, tokens, fenced.has(idx), insideCodeSpan);
+            if (!viaRun && prose)
                 continue;
             const before = line.slice(Math.max(0, match.index - MAX_ALTERNATIVE_CONTEXT), match.index);
             if (commandAlignment_ALTERNATIVE_BEFORE.test(before))
@@ -42873,6 +43370,7 @@ const CHANGE_DIRECTORY = /(?:^|[\s`;&(|])cd\s+(?:--\s+)?["']?([\w.@-][\w.@/-]{0,
 const CODE_DIRECTORY = /`(\.?[\w@-][\w.@-]*(?:\/[\w.@-]+)*\/?)`/g;
 const MAX_DIRS_PER_LINE = 8;
 const OUTSIDE_DIRECTORY = /`\.\.\/[\w.@-]|(?:^|[\s`;&(|])cd\s+["']?\.\.\//;
+const NAMES_SIBLING = /`\.\.\/[\w.@-]/;
 function directoriesOn(line) {
     const dirs = new Set();
     for (const m of line.matchAll(CHANGE_DIRECTORY)) {
@@ -42897,13 +43395,69 @@ function codeDirectoriesOn(line) {
     }
     return dirs.filter((dir) => dir !== '' && dir !== '.');
 }
-/** The first `cd` commands on a line, where each starts and the directory it names. */
+// What may follow a `(` that starts a subshell: a command word.
+const COMMAND_START = /[\w$./~]/;
+/**
+ * For each position of `line`, where the innermost subshell around it ends:
+ * the index of the `)` that closes the `(` before it, or the line's length
+ * outside any subshell or in one left open. Only a `(` that a command
+ * follows, outside quotes, and inside a code span when the line has any,
+ * starts a subshell, so "(`cd ui`)" in prose and `echo "("` do not. One pass
+ * with a stack.
+ */
+function subshellEnds(line) {
+    const closeOf = new Map();
+    const open = [];
+    const inCode = line.includes('`') ? createCodeSpanTest(line) : () => true;
+    for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === "'" || char === '"') {
+            const end = line.indexOf(char, i + 1);
+            if (end === -1)
+                break;
+            i = end;
+        }
+        else if (char === '(') {
+            let next = i + 1;
+            while (line[next] === ' ' || line[next] === '\t')
+                next++;
+            // -1 marks a parenthesis that is not a subshell, so its `)` still pairs.
+            open.push(COMMAND_START.test(line[next] ?? '') && inCode(i) ? i : -1);
+        }
+        else if (char === ')' && open.length > 0) {
+            const start = open.pop() ?? -1;
+            if (start !== -1)
+                closeOf.set(start, i);
+        }
+    }
+    const starts = [...closeOf.keys()].sort((a, b) => a - b);
+    return (index) => {
+        let end = line.length;
+        // Subshells nest, so the innermost one around `index` is the last opened
+        // before it that closes after it.
+        for (const start of starts) {
+            if (start >= index)
+                break;
+            const close = closeOf.get(start) ?? line.length;
+            if (close > index)
+                end = close;
+        }
+        return end;
+    };
+}
+/**
+ * The first `cd` commands on a line, where each starts, the directory it
+ * names, and where it stops applying: a `cd` in a subshell (`(cd ui) && …`,
+ * `$(cd ui && pwd)`) only moves the commands inside it.
+ */
 function directoryChangesOn(line) {
     const changes = [];
+    let endOf;
     for (const m of line.matchAll(CHANGE_DIRECTORY)) {
         if (changes.length >= MAX_DIRS_PER_LINE)
             break;
-        changes.push({ index: m.index, dir: m[1] });
+        endOf ??= line.includes('(') ? subshellEnds(line) : () => line.length;
+        changes.push({ index: m.index, dir: m[1], end: endOf(m.index + 1) });
     }
     return changes;
 }
@@ -42918,6 +43472,8 @@ function changedDirectoryBefore(changes, index) {
     for (const change of changes) {
         if (change.index >= index)
             break;
+        if (change.end < index)
+            continue;
         dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir ?? '', change.dir)).replace(/\/+$/, '');
     }
     return dir === '.' ? '' : dir;
@@ -42993,13 +43549,22 @@ function extractMakeTargets(content) {
             // Targets of a sibling checkout ("in `../schemas`: `make bundle`") cannot
             // be checked; a command before the sibling is named still can.
             const outside = line.search(OUTSIDE_DIRECTORY);
+            const sibling = outside === -1 ? -1 : line.search(NAMES_SIBLING);
             const insideCodeSpan = createCodeSpanTest(line);
             let changes;
-            for (const match of line.matchAll(/\bmake((?:\s+[^\s`'"]+){1,4})/g)) {
+            // The words of one command: they end at a shell operator, so a `make`
+            // after `&&` or `)` is a command of its own.
+            for (const match of line.matchAll(/\bmake((?:\s+[^\s`'"&|;()<>]+){1,4})/g)) {
                 if (!codeLine && !insideCodeSpan(match.index))
                     continue;
-                if (outside !== -1 && outside < match.index)
-                    continue;
+                if (outside !== -1 && outside < match.index) {
+                    // `cd ui && … && cd ../api && make lint` stays in the repository.
+                    changes ??= directoryChangesOn(line);
+                    const to = changedDirectoryBefore(changes, match.index);
+                    const escapes = to === undefined || to === '..' || to.startsWith('../');
+                    if (escapes || (sibling !== -1 && sibling < match.index))
+                        continue;
+                }
                 const tokens = match[1].trim().split(/\s+/);
                 let i = 0;
                 while (i < tokens.length && tokens[i].startsWith('-')) {
@@ -43017,7 +43582,13 @@ function extractMakeTargets(content) {
                 changes ??= directoryChangesOn(line);
                 const changedTo = changedDirectoryBefore(changes, match.index);
                 const dirs = [...new Set([...(changedTo ? [changedTo] : []), ...codeDirs])];
-                const ref = { script: target, raw: match[0].trim(), line: idx + 1, dirs };
+                const ref = {
+                    script: target,
+                    raw: match[0].trim(),
+                    line: idx + 1,
+                    dirs,
+                    column: match.index,
+                };
                 if (sessionDir !== undefined)
                     ref.sessionDir = sessionDir;
                 else if (dirs.length === 0 && (changedTo === '' || changed.length > 0))
@@ -43468,17 +44039,107 @@ function checkHiddenCharacters(filePath, content) {
 
 
 /**
- * Identity of an issue that survives edits elsewhere in the file: category,
- * file, message, and evidence, but not the line number.
+ * The fingerprint scheme that JSON reports record as `fingerprintVersion`.
+ * A report without the field uses version 1, where credential findings that
+ * masked alike in one file shared a fingerprint. Version 2 numbers those.
  */
-function fingerprintIssue(issue) {
-    const key = [issue.category, issue.file.replace(/\\/g, '/'), issue.message, issue.evidence ?? ''];
+const FINGERPRINT_VERSION = 2;
+// Keeps version 2 credential fingerprints apart from every version 1 value.
+const CREDENTIAL_SCHEME = 'acd-credential-fingerprint/2';
+/**
+ * A finding about a credential pasted into a file: `secrets`, and the
+ * `agent-config` findings for credentials in configuration. Masking leaves
+ * such findings with little text of their own, so several in one file can
+ * read the same.
+ */
+function isCredentialFinding(issue) {
+    if (issue.category === 'secrets')
+        return true;
+    if (issue.category !== 'agent-config')
+        return false;
+    return ((issue.id ?? '').startsWith('agent-config-secret-') ||
+        issue.message.startsWith('Claude Code settings hardcodes a credential in "') ||
+        (issue.message.startsWith('MCP server "') &&
+            issue.message.includes('" hardcodes a credential in "')));
+}
+function identityKey(issue) {
+    return [issue.category, issue.file.replace(/\\/g, '/'), issue.message, issue.evidence ?? ''];
+}
+/**
+ * Identity of an issue that survives edits elsewhere in the file: category,
+ * file, message, and evidence, but not the line number. A credential finding
+ * also includes `occurrence`, its position among the credential findings of
+ * its file that share all of those, in line order. Nothing derived from the
+ * credential's value goes in: evidence is already masked.
+ */
+function fingerprintIssue(issue, occurrence = 0) {
+    const key = isCredentialFinding(issue)
+        ? [CREDENTIAL_SCHEME, ...identityKey(issue), String(occurrence)]
+        : identityKey(issue);
     return __WEBPACK_EXTERNAL_MODULE_node_crypto_803ecaf5_createHash__('sha256').update(key.join('\0')).digest('hex').slice(0, 16);
+}
+/** The fingerprint of each issue, numbering credential findings that read alike. */
+function computeFingerprints(issues) {
+    const fingerprints = issues.map((issue) => isCredentialFinding(issue) ? '' : fingerprintIssue(issue));
+    const credentials = issues
+        .map((issue, index) => ({ issue, index }))
+        .filter(({ issue }) => isCredentialFinding(issue))
+        .sort((a, b) => (a.issue.line ?? 0) - (b.issue.line ?? 0) || a.index - b.index);
+    const seen = new Map();
+    for (const { issue, index } of credentials) {
+        const key = identityKey(issue).join('\0');
+        const occurrence = seen.get(key) ?? 0;
+        seen.set(key, occurrence + 1);
+        fingerprints[index] = fingerprintIssue(issue, occurrence);
+    }
+    return fingerprints;
 }
 class BaselineError extends Error {
     constructor(message) {
         super(message);
         this.name = 'BaselineError';
+    }
+}
+/**
+ * The fingerprints of a baseline. Each entry of the report matches at most
+ * one current finding, so a finding that appears more often than the
+ * baseline recorded is new. `add` records one more entry, and `delete` and
+ * `clear` drop every entry of a fingerprint, so `counts` always agrees with
+ * membership.
+ */
+class BaselineFingerprints extends Set {
+    #counts = new Map();
+    /**
+     * Credential entries of a report written before fingerprint version 2.
+     * They are left out: their fingerprints could stand for several findings.
+     */
+    legacyCredentialEntries = 0;
+    constructor(fingerprints = []) {
+        // Set's constructor would call add before #counts exists.
+        super();
+        for (const fingerprint of fingerprints)
+            this.add(fingerprint);
+    }
+    /** How many entries of the report have each fingerprint. */
+    get counts() {
+        return this.#counts;
+    }
+    add(fingerprint) {
+        super.add(fingerprint);
+        this.#counts.set(fingerprint, (this.#counts.get(fingerprint) ?? 0) + 1);
+        return this;
+    }
+    delete(fingerprint) {
+        this.#counts.delete(fingerprint);
+        return super.delete(fingerprint);
+    }
+    clear() {
+        this.#counts.clear();
+        super.clear();
+    }
+    /** Same as `add`. */
+    record(fingerprint) {
+        this.add(fingerprint);
     }
 }
 function isBaselineIssue(value) {
@@ -43488,6 +44149,18 @@ function isBaselineIssue(value) {
     return (typeof issue.category === 'string' &&
         typeof issue.file === 'string' &&
         typeof issue.message === 'string');
+}
+function fingerprintVersionOf(parsed, filePath) {
+    const version = parsed.fingerprintVersion;
+    if (version === undefined)
+        return 1;
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+        throw new BaselineError(`Baseline ${filePath} has an invalid "fingerprintVersion"`);
+    }
+    if (version > FINGERPRINT_VERSION) {
+        throw new BaselineError(`Baseline ${filePath} uses fingerprint version ${version}, newer than this acd reads (${FINGERPRINT_VERSION}); upgrade acd or regenerate the baseline`);
+    }
+    return version;
 }
 /** Read fingerprints from a report written by `acd audit --json`. */
 async function loadBaseline(filePath) {
@@ -43506,21 +44179,64 @@ async function loadBaseline(filePath) {
     if (!Array.isArray(issues)) {
         throw new BaselineError(`Baseline ${filePath} has no "issues" array; use acd audit --json output`);
     }
-    const fingerprints = new Set();
+    const version = fingerprintVersionOf(parsed, filePath);
+    const fingerprints = new BaselineFingerprints();
+    // Entries without a stored fingerprint, from reports written before there
+    // were any, are fingerprinted together so alike credentials are numbered.
+    const unfingerprinted = [];
     for (const issue of issues) {
         if (!isBaselineIssue(issue))
             continue;
-        fingerprints.add(typeof issue.fingerprint === 'string'
-            ? issue.fingerprint
-            : fingerprintIssue({ ...issue, id: '', severity: 'low', recommendation: '' }));
+        const id = typeof issue.id === 'string' ? issue.id : '';
+        if (version < 2 && isCredentialFinding({ ...issue, id })) {
+            fingerprints.legacyCredentialEntries++;
+            continue;
+        }
+        if (typeof issue.fingerprint === 'string') {
+            fingerprints.add(issue.fingerprint);
+            continue;
+        }
+        unfingerprinted.push({
+            id,
+            severity: 'low',
+            category: issue.category,
+            file: issue.file,
+            message: issue.message,
+            recommendation: '',
+            ...(typeof issue.evidence === 'string' ? { evidence: issue.evidence } : {}),
+            ...(typeof issue.line === 'number' ? { line: issue.line } : {}),
+        });
     }
+    for (const fingerprint of computeFingerprints(unfingerprinted))
+        fingerprints.add(fingerprint);
     return fingerprints;
 }
-/** Mark issues already present in the baseline and record the counts. */
+/**
+ * Mark issues already present in the baseline and record the counts. Each
+ * baseline entry marks at most one issue; a plain set counts each of its
+ * fingerprints once.
+ */
 function applyBaseline(result, fingerprints, baselinePath) {
-    const issues = result.issues.map((issue) => fingerprints.has(issue.fingerprint ?? fingerprintIssue(issue))
-        ? { ...issue, inBaseline: true }
-        : issue);
+    const remaining = new Map();
+    if (fingerprints instanceof BaselineFingerprints) {
+        for (const [fingerprint, count] of fingerprints.counts)
+            remaining.set(fingerprint, count);
+    }
+    else {
+        for (const fingerprint of fingerprints)
+            remaining.set(fingerprint, 1);
+    }
+    const computed = result.issues.some((issue) => issue.fingerprint === undefined)
+        ? computeFingerprints(result.issues)
+        : [];
+    const issues = result.issues.map((issue, index) => {
+        const fingerprint = issue.fingerprint ?? computed[index];
+        const left = remaining.get(fingerprint) ?? 0;
+        if (left === 0)
+            return issue;
+        remaining.set(fingerprint, left - 1);
+        return { ...issue, inBaseline: true };
+    });
     const known = issues.filter((i) => i.inBaseline).length;
     return {
         ...result,
@@ -43532,17 +44248,20 @@ function applyBaseline(result, fingerprints, baselinePath) {
 ;// ./vendor/agent-context-doctor/src/audit/checks/brokenReferences.ts
 
 
+
 const PATH_EXTENSIONS = /\.(?:md|mdc|mdx|txt|ts|tsx|js|jsx|mjs|cjs|json|jsonc|ya?ml|toml|py|go|rs|rb|java|kt|swift|sh|sql|css|scss|html|vue|svelte|prisma|graphql|proto)$/i;
 // Obvious placeholders and generated or dependency paths.
 const IGNORED = /path\/to\/|your[-_]|<|>|\{|\}|\*|\?|\$|xxx|(?:^|\/)(?:foo|bar|baz)\.|^(?:node_modules|dist|build|coverage)\//i;
 // Link targets that are placeholders in an example: `[Workflow](url)`, `![alt](path)`.
 const PLACEHOLDER_LINK = /^(?:url|uri|link|path|href|target|file|filename)$/i;
 // Path segments that stand for a name rather than being one: naming templates
-// (`NNNN-title.md`), illustrative names (`my-post/`, `ComponentName/`,
-// `./Component.vue`, `foo/`), and variables (`DEPLOY_ROOT/`).
+// (`NNNN-title.md`), illustrative names (`my-post/`, a dated `05-10-my-post/`,
+// `ComponentName/`, `./Component.vue`, `foo/`), and variables (`DEPLOY_ROOT/`).
+// Only a day-and-month date may come before `my-` (`2025-05-10-my-post`,
+// `05-10-my-post`): `get_my_orders.py` and `2024-05-my-trip` are real names.
 // The line-terminator check runs once up front, so `.*` is not tried at every
 // split of a long run of `N` before a carriage return.
-const TEMPLATE_SEGMENT = /^(?:(?=.*$).*?(?:NNN|XXX|YYYY)|my[-_].+$|(?:foo|bar|baz)$|Component(?:Name)?(?:\.\w+)?$)/;
+const TEMPLATE_SEGMENT = /^(?:(?=.*$).*?(?:NNN|XXX|YYYY)|(?:\d{4}-)?(?:\d{1,2}-\d{1,2}-)?my[-_].+$|(?:foo|bar|baz)$|Component(?:Name)?(?:\.\w+)?$)/;
 // In an explicit link the author wrote a real target, so an upper-case name
 // such as `CI_CD/` is a directory there, not a variable.
 const VARIABLE_SEGMENT = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]$/;
@@ -43595,14 +44314,10 @@ const REMINDER = /\b(?:forget|remember)\s+to\b/i;
 // scope: "Do not add `a`, `b`, or `c`". Anything else starts a new clause, as
 // in "Do not add dependencies, use `src/a.ts` instead".
 const LIST_CONTINUATION = /^\s*(?:(?:and|or|nor)\s+|`x`\s*)*$/i;
-function forbidsCreating(sentence, start, end) {
+function forbidsCreating(sentence, masked, start, end) {
     const scope = afterNegationBefore(sentence, start, CREATION_WINDOW);
     if (scope === null) {
-        const before = sentence.slice(Math.max(0, start - CREATION_WINDOW), start);
-        const clause = before
-            .replace(/`[^`]*`/g, '`x`')
-            .split(CLAUSE_BREAK)
-            .pop() ?? '';
+        const clause = clauseBefore(masked, start, CREATION_WINDOW);
         return CREATION_VERB.test(clause) && isProhibitedAfter(sentence, end);
     }
     const [first, ...rest] = scope.split(',');
@@ -43655,15 +44370,23 @@ function mentionsOtherRepository(sentence) {
 }
 // Words that make a path-like token a module specifier: `next/navigation.js`.
 const MENTIONS_MODULES = /\b(?:imports?|imported|importing|specifiers?|modules?)\b/i;
-function cueBefore(sentence, start) {
-    const before = sentence.slice(Math.max(0, start - CUE_WINDOW), start);
-    if (EXAMPLE_OR_ABSENT_BEFORE.test(before))
-        return true;
-    const clause = sentence
-        .slice(Math.max(0, start - CREATION_WINDOW), start)
-        .replace(/`[^`]*`/g, '`x`')
+/**
+ * `text` with the contents of each code span replaced by `x`s of the same
+ * length, so a window cut from it never starts inside a span and pairs that
+ * span's closing backtick with the next opening one.
+ */
+function maskCodeSpans(text) {
+    return text.replace(/`[^`]*`/g, (span) => `\`${'x'.repeat(span.length - 2)}\``);
+}
+/** The clause that ends at `index` of a masked sentence, from a bounded window. */
+function clauseBefore(masked, index, window) {
+    return (masked
+        .slice(Math.max(0, index - window), index)
         .split(CLAUSE_BREAK)
-        .pop() ?? '';
+        .pop() ?? '');
+}
+/** True when the clause makes a file rather than pointing at one: "Write the results to". */
+function producesIn(clause, sentence) {
     const produced = PRODUCES_BEFORE.exec(clause);
     if (!produced)
         return false;
@@ -43671,6 +44394,12 @@ function cueBefore(sentence, start) {
     if (READS.test(clause.slice(produced.index + produced[0].length)))
         return false;
     return !COMMITTED.test(sentence);
+}
+function cueBefore(sentence, masked, start) {
+    const before = sentence.slice(Math.max(0, start - CUE_WINDOW), start);
+    if (EXAMPLE_OR_ABSENT_BEFORE.test(before))
+        return true;
+    return producesIn(clauseBefore(masked, start, CREATION_WINDOW), sentence);
 }
 // A verb that uses an existing file, between a production verb and a path.
 const READS = /\b(?:read|see|open|consult|follow|check|load|review|edit|update|modify|run|use)\b/i;
@@ -43706,6 +44435,102 @@ function saysRemoved(sentence, end) {
     const clause = sentence.slice(end, end + REMOVED_WINDOW).split(CLAUSE_BREAK)[0] ?? '';
     return REMOVED_AFTER.test(clause);
 }
+// The text between two code spans that offers the second as an alternative
+// to the first: "`a` or `b`", "`a` / `b`", "`a` (or `b`". Separators are
+// short, so longer text is never read by the pattern.
+const OR_SEPARATOR = /^\s*,?\s*\(?\s*(?:or\b|\/)\s*$/i;
+const MAX_SEPARATOR_LENGTH = 16;
+// "or" alone often enumerates ("Changes to `a` or `b` need review"), so the
+// second path only stands in for the first when the text right after the
+// pair says it is a fallback for a file, and the clause ends there: "`a`, or
+// `b` if it is missing.", "`a` or `b`, whichever exists.". A bare "if
+// missing" may be about another noun ("Add the endpoint to `a` or `b` if
+// missing"), and a condition the clause goes on from ("if it does not exist
+// create it") belongs to what follows.
+const FALLBACK_AFTER = /^[`*]*(?:\s*\))?(?:\s*,)?\s*(?:as\s+(?:a\s+)?fallback|whichever\s+exists|if\s+(?:it|that(?:\s+file)?|the\s+(?:file|first|former)(?:\s+one)?|`x*`)\s+(?:is\s+(?:missing|absent|not\s+present|unavailable)|(?:does\s+not|doesn't)\s+exist))\s*(?:[.;)]|$)/i;
+const FALLBACK_WINDOW = 80;
+// A lead-in to a list of candidates of which the first one present is used:
+// "Use the first one found:", "first match wins:", "in precedence order:".
+// An order alone ("in this order", "priority order") is a reading order.
+// "First matching" needs a "found" or "exists" after it: "the first matching
+// test files" are files to read. Layers that are merged in precedence order
+// are all read, so each has to exist.
+const CANDIDATES_LEAD = /\bfirst\s+(?:one\s+)?(?:found|match(?:es|ed)?|(?:that|which)\s+exists?)\b|\bfirst\s+matching\s+(?:one|file|path|entry)\s+(?:found|(?:that|which)\s+exists?)\b|\bwhichever\s+exists\b|\bprecedence\s+order\b|\border\s+of\s+precedence\b/i;
+const PRECEDENCE = /\bprecedence\b/i;
+const LAYERED = /\b(?:merg(?:e|es|ed|ing)|layer(?:s|ed|ing)?|combin(?:e|es|ed|ing)|appl(?:y|ies|ied|ying))\b/i;
+// A lead-in whose own object is the files listed: "Write these files under
+// `out/`:", "Create the following files:", "Write the output to:". A
+// production verb in a subordinate clause ("When writing tests, look at:")
+// or with another object ("Create a PR that touches:") does not count.
+const PRODUCE_LEAD = /^(?:then\s+|also\s+)?(?:write|create|generate|produce|save|emit)\s+(?:(?:these|the\s+following|the|all|its)\s+(?:[\w-]+\s+){0,2}?(?:files?|outputs?|artifacts?|results?)(?:\s+(?:under|into|in|to)(?:\s+`x*`)?)?(?:\s+and\s+return\s+them\s+to\s+`x*`)?|(?:the\s+(?:outputs?|results?)\s+)?(?:under|into|to)(?:\s+`x*`)?)\s*$/i;
+// Words one of the lead-in patterns needs; most lines ending in ":" have none.
+// A heading such as "Outputs:" or "Generated files:" is not counted: those
+// files are often committed or are inputs, and real outputs are usually
+// listed in .gitignore.
+const LEAD_WORD = /`|first|whichever|precedence|write|create|generate|produce|save|emit/i;
+// A directory whose first segment stands for a value supplied at run time,
+// ending in `/`: `<EXP_ROOT>/final/`, `$OUT/`, `{run}/`, `DEPLOY_ROOT/x/`.
+const PLACEHOLDER_DIRECTORY = /^(?:<([\w-]+)>|\$\{?([A-Za-z_]\w*)\}?|\{([\w-]+)\}|([A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]))\/(?:[^/]+\/)*$/;
+// Variables that name the repository itself, so a path under them is a
+// repository path: `$REPO_ROOT/`, `$CLAUDE_PROJECT_DIR/`, `${workspaceFolder}/`.
+const REPOSITORY_VARIABLE = /^(?:REPO(?:SITORY)?_?(?:ROOT|DIR)|PROJECT_?(?:ROOT|DIR)|CLAUDE_PROJECT_DIR|CI_PROJECT_DIR|GITHUB_WORKSPACE|BUILD_WORKSPACE_DIRECTORY|WORKSPACE(?:_?(?:ROOT|DIR))?|workspace(?:Folder|Root)|PWD|ROOT(?:_?DIR)?|SRC_?ROOT|TOP_?DIR|GIT_ROOT)$/i;
+function isPlaceholderDirectory(token) {
+    const m = PLACEHOLDER_DIRECTORY.exec(token);
+    if (!m)
+        return false;
+    return !REPOSITORY_VARIABLE.test(m[1] ?? m[2] ?? m[3] ?? m[4] ?? '');
+}
+// Between a placeholder directory and a name relative to it: "at `<X>/` —
+// `summary.md`", "`<X>/`: `a.md`".
+const DIRECTLY_AFTER = /^\s*[—–:-]?\s*$/;
+// Names after a placeholder directory in a sentence that copies or installs
+// into it are the sources, which live in the repository: "Copy these into
+// `$HOME/.claude/`:".
+const COPIES_INTO = /\b(?:cop(?:y|ies|ied|ying)|(?:sym)?link(?:s|ed|ing)?|install(?:s|ed|ing)?|sync(?:s|ed|ing)?|mov(?:e|es|ed|ing)|deploy(?:s|ed|ing)?)\b/i;
+// A name with no directory before it, so it may be relative to another one:
+// `perf.yaml`, `raw_aiperf/`.
+const SINGLE_SEGMENT = /^[^/]+\/?$/;
+const brokenReferences_LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]+/;
+const CONTINUATION = /^[ \t]{2,}\S/;
+// A paragraph line that cannot open or continue a lead-in.
+const NOT_PARAGRAPH = /^[ \t]*(?:#|>|\||<)/;
+// Extensions that one file may have in different setups.
+const EXTENSION_FAMILIES = [
+    ['.yml', '.yaml'],
+    ['.js', '.cjs', '.mjs', '.ts', '.cts', '.mts', '.jsx', '.tsx'],
+    ['.json', '.jsonc', '.json5'],
+    ['.md', '.mdx'],
+];
+/**
+ * The two paths are one file with extensions of one family: `config.yml`,
+ * `config.yaml`. `schema.json` and `schema.yaml` are two files.
+ */
+function extensionVariants(a, b) {
+    const split = (target) => {
+        const clean = target.replace(/^\.\//, '');
+        const slash = clean.lastIndexOf('/');
+        const name = clean.slice(slash + 1);
+        const dot = name.lastIndexOf('.');
+        return dot <= 0
+            ? null
+            : { dir: clean.slice(0, slash + 1), stem: name.slice(0, dot), ext: name.slice(dot) };
+    };
+    const x = split(a);
+    const y = split(b);
+    if (x === null || y === null || x.dir !== y.dir || x.stem !== y.stem || x.ext === y.ext) {
+        return false;
+    }
+    const first = x.ext.toLowerCase();
+    const second = y.ext.toLowerCase();
+    return EXTENSION_FAMILIES.some((family) => family.includes(first) && family.includes(second));
+}
+/** `text` without trailing blanks and emphasis markers, when it then ends with ":". */
+function leadText(text) {
+    let end = text.length;
+    while (end > 0 && /[\s*_]/.test(text[end - 1]))
+        end--;
+    return end > 0 && text[end - 1] === ':' ? text.slice(0, end - 1) : null;
+}
 function normalizeTarget(raw, explicitLink = false) {
     if (raw.length > MAX_TARGET_LENGTH)
         return null;
@@ -43734,6 +44559,36 @@ function looksLikePath(token) {
     return PATH_EXTENSIONS.test(token) || token.startsWith('./') || token.endsWith('/');
 }
 /**
+ * For each code span of a sentence, the number of the group of alternatives
+ * it belongs to, or undefined. Only two spans directly joined by "or" or "/"
+ * are alternatives, and only when they are one file with different
+ * extensions or the text calls the second a fallback. Neither may be in a
+ * negated clause ("`a` or `b` must never be modified").
+ */
+function inlineAlternatives(sentence, masked, spans, nextGroup) {
+    const result = spans.map(() => undefined);
+    for (let i = 1; i < spans.length; i++) {
+        const previous = spans[i - 1];
+        const previousEnd = (previous.index ?? 0) + previous[0].length;
+        const start = spans[i].index ?? 0;
+        const end = start + spans[i][0].length;
+        const between = sentence.slice(previousEnd, start);
+        if (between.length > MAX_SEPARATOR_LENGTH || !OR_SEPARATOR.test(between))
+            continue;
+        const fallback = FALLBACK_AFTER.test(masked.slice(end, end + FALLBACK_WINDOW));
+        if (!fallback && !extensionVariants(previous[1], spans[i][1]))
+            continue;
+        if (afterNegationBefore(sentence, previous.index ?? 0) !== null)
+            continue;
+        if (isProhibitedAfter(sentence, end))
+            continue;
+        const group = result[i - 1] ?? nextGroup();
+        result[i - 1] = group;
+        result[i] = group;
+    }
+    return result;
+}
+/**
  * Paths the text points at: Markdown link targets, inline-code paths, and
  * Claude-style `@path` imports. Fenced code blocks are skipped because they
  * usually hold example commands and output, not references, and so is inline
@@ -43744,7 +44599,15 @@ function extractFileReferences(content) {
     const seen = new Set();
     let inFence = false;
     const repositories = linkedRepositories(content);
-    const add = (raw, line, bare = false, moduleLike = false, link = false) => {
+    let groups = 0;
+    // The previous paragraph line, for a lead-in wrapped onto two lines.
+    let previousLine = '';
+    let lead = null;
+    // Indentation of the list items a lead-in applies to; deeper items do not
+    // inherit it, and a blank line after an item ends the list.
+    let leadIndent = -1;
+    let blankAfterItem = false;
+    const add = (raw, line, bare = false, moduleLike = false, link = false, alternatives) => {
         if (refs.length >= MAX_REFERENCES_PER_FILE)
             return;
         const target = normalizeTarget(raw, link);
@@ -43754,54 +44617,163 @@ function extractFileReferences(content) {
         if (seen.has(key))
             return;
         seen.add(key);
-        refs.push({ target, line, ...(bare ? { bare } : {}), ...(moduleLike ? { moduleLike } : {}) });
+        refs.push({
+            target,
+            line,
+            ...(bare ? { bare } : {}),
+            ...(moduleLike ? { moduleLike } : {}),
+            ...(alternatives !== undefined ? { alternatives } : {}),
+        });
+    };
+    // Reads a paragraph that ends with ":" as the lead-in of a list after it.
+    const readLead = (text) => {
+        if (!LEAD_WORD.test(text))
+            return null;
+        const sentence = (text.split(SENTENCE_BREAK).pop() ?? '').trim();
+        const masked = maskCodeSpans(sentence);
+        const clause = (masked.split(',').pop() ?? '').trim();
+        const produced = PRODUCE_LEAD.test(clause) && !COMMITTED.test(sentence);
+        const last = /`([^`\s]+)`\)?$/.exec(sentence);
+        const placeholderBase = last !== null && isPlaceholderDirectory(last[1]) && !COPIES_INTO.test(masked);
+        const candidates = CANDIDATES_LEAD.test(sentence) && !(PRECEDENCE.test(sentence) && LAYERED.test(masked))
+            ? ++groups
+            : undefined;
+        if (!produced && !placeholderBase && candidates === undefined)
+            return null;
+        return { produced, placeholderBase, ...(candidates !== undefined ? { candidates } : {}) };
     };
     content.split('\n').forEach((text, idx) => {
         if (/^\s*(```|~~~)/.test(text)) {
             inFence = !inFence;
+            previousLine = '';
+            lead = null;
             return;
         }
         if (inFence)
             return;
         const line = idx + 1;
+        // A list keeps its lead-in across blank lines before its first item,
+        // nested items, and indented continuation lines. A blank line after an
+        // item, or any other block, ends it.
+        const item = brokenReferences_LIST_ITEM.exec(text);
+        let itemLead = null;
+        let itemStart = -1;
+        if (text.trim() === '') {
+            previousLine = '';
+            if (leadIndent >= 0)
+                blankAfterItem = true;
+        }
+        else if (item) {
+            previousLine = '';
+            if (lead && blankAfterItem)
+                lead = null;
+            if (lead) {
+                const indent = item[1].length;
+                if (leadIndent < 0)
+                    leadIndent = indent;
+                if (indent === leadIndent) {
+                    itemLead = lead;
+                    const rest = text.slice(item[0].length);
+                    const opening = /^(?:\*\*|__)?`/.exec(rest);
+                    if (opening)
+                        itemStart = item[0].length + opening[0].length - 1;
+                }
+            }
+        }
+        else if (lead && leadIndent >= 0 && CONTINUATION.test(text)) {
+            // Part of the current item.
+        }
+        else if (NOT_PARAGRAPH.test(text)) {
+            previousLine = '';
+            lead = null;
+        }
+        else {
+            const ending = leadText(text);
+            lead = ending === null ? null : readLead(`${previousLine} ${ending}`);
+            leadIndent = -1;
+            blankAfterItem = false;
+            previousLine = text.trim();
+        }
+        // Only a line with a backtick can hold a code span.
+        const hasTick = text.includes('`');
+        const insideCodeSpan = hasTick ? createCodeSpanTest(text) : () => false;
         // Link text, target, and title are bounded so a line of unclosed
         // brackets, parentheses, or quotes cannot make each match attempt scan
         // the rest of the line.
         for (const m of text.matchAll(/\[[^[\]]{0,500}\]\(\s*([^)\s]{1,512})(?:\s+"[^"]{0,500}")?\s*\)/g)) {
-            if (PLACEHOLDER_LINK.test(m[1]))
+            // Link syntax in a code span is an example of a link, not one.
+            if (PLACEHOLDER_LINK.test(m[1]) || insideCodeSpan(m.index))
                 continue;
             add(m[1], line, false, false, true);
         }
-        for (const sentence of text.split(SENTENCE_BREAK)) {
+        let sentenceStart = 0;
+        // Past the cap nothing more is added, so the rest is not read.
+        const full = refs.length >= MAX_REFERENCES_PER_FILE;
+        for (const sentence of hasTick && !full ? text.split(SENTENCE_BREAK) : []) {
+            if (refs.length >= MAX_REFERENCES_PER_FILE)
+                break;
+            const offset = text.indexOf(sentence, sentenceStart);
+            sentenceStart = offset + sentence.length;
             if (DESCRIBES_EXCLUDED.test(sentence) || mentionsOtherRepository(sentence))
                 continue;
             const moduleLike = MENTIONS_MODULES.test(sentence);
-            for (const m of sentence.matchAll(/`([^`\s]+)`/g)) {
+            const masked = maskCodeSpans(sentence);
+            const spans = [...sentence.matchAll(/`([^`\s]+)`/g)];
+            const alternativesOf = inlineAlternatives(sentence, masked, spans, () => ++groups);
+            spans.forEach((m, i) => {
+                if (refs.length >= MAX_REFERENCES_PER_FILE)
+                    return;
+                const end = m.index + m[0].length;
+                // A single name directly after a placeholder directory is relative to
+                // it: "at `<EXP_ROOT>/final/` — `summary.md`".
+                const previous = spans[i - 1];
+                const underPlaceholder = previous !== undefined &&
+                    isPlaceholderDirectory(previous[1]) &&
+                    !COPIES_INTO.test(masked) &&
+                    m.index - (previous.index + previous[0].length) <= MAX_SEPARATOR_LENGTH &&
+                    DIRECTLY_AFTER.test(sentence.slice(previous.index + previous[0].length, m.index));
                 const isPath = looksLikePath(m[1]);
                 if (!isPath && !isBareFile(m[1]))
-                    continue;
+                    return;
+                if (underPlaceholder && SINGLE_SEGMENT.test(m[1]))
+                    return;
+                const leading = itemLead !== null && offset + m.index === itemStart;
+                if (leading && itemLead?.produced)
+                    return;
+                if (leading && itemLead?.placeholderBase && SINGLE_SEGMENT.test(m[1]))
+                    return;
                 // A path the clause forbids creating or says was removed ("Do not add
                 // `package-lock.json`", "`docs/old.html` is gone") is expected to be
                 // absent, and so is one it offers as an example, a fallback, or
                 // something to produce.
-                const end = m.index + m[0].length;
-                if (forbidsCreating(sentence, m.index, end) || saysRemoved(sentence, end))
-                    continue;
-                if (cueBefore(sentence, m.index) || cueAfter(sentence, m.index, end))
-                    continue;
+                if (forbidsCreating(sentence, masked, m.index, end) || saysRemoved(sentence, end))
+                    return;
+                if (cueBefore(sentence, masked, m.index) || cueAfter(sentence, m.index, end))
+                    return;
                 if (inLinkedRepository(m[1], repositories))
-                    continue;
-                add(m[1], line, !isPath, moduleLike && !m[1].startsWith('.'));
-            }
+                    return;
+                const alternatives = leading ? itemLead?.candidates : alternativesOf[i];
+                add(m[1], line, !isPath, moduleLike && !m[1].startsWith('.'), false, alternatives);
+            });
         }
         for (const m of text.matchAll(/(?:^|\s)@([\w./-]+\.\w+)/g))
             add(m[1], line);
     });
     return refs;
 }
-function checkBrokenReferences(filePath, content, missingTargets) {
-    return extractFileReferences(content)
+function checkBrokenReferences(filePath, content, missingTargets, existingTargets = new Set()) {
+    const refs = extractFileReferences(content);
+    // Only a target found at its own path stands in for a missing alternative;
+    // a bare name found elsewhere, a partial path, or an ignored file does not.
+    const satisfied = new Set();
+    for (const ref of refs) {
+        if (ref.alternatives !== undefined && existingTargets.has(ref.target)) {
+            satisfied.add(ref.alternatives);
+        }
+    }
+    return refs
         .filter((ref) => missingTargets.has(ref.target))
+        .filter((ref) => ref.alternatives === undefined || !satisfied.has(ref.alternatives))
         .map((ref) => ({
         id: `broken-references-${filePath}-${ref.line}-${ref.target}`,
         severity: 'medium',
@@ -44426,9 +45398,9 @@ const SEVERITY = {
 // looks at one stage and none of them needs an unbounded run across the whole
 // command. That keeps matching linear on hostile input.
 const shellRisk_DOWNLOADER = /\b(?:curl|wget)\b/i;
-const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b/i;
+const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k|a)?sh|python3?|node|perl|ruby)\b/i;
 // The whole program name: `python3-config` and `node-gyp` are not interpreters.
-const INTERPRETER = /^(?:(?:ba|z|da|k)?sh|python(?:3(?:\.\d+)?)?|node|perl|ruby)$/;
+const INTERPRETER = /^(?:(?:ba|z|da|k|a)?sh|python(?:3(?:\.\d+)?)?|node|perl|ruby)$/;
 // A shell or interpreter, also behind wrappers or quoted: `| command sh`, `| 'bash'`.
 function isShellStage(stage) {
     if (SHELL_STAGE.test(stage))
@@ -44439,8 +45411,14 @@ function isShellStage(stage) {
 }
 // A download in `$(…)`, `<(…)` or backticks that `eval`, `source`, `.` or
 // `sh -c` runs: `eval "$(curl -s URL)"`, `source <(wget -qO- URL)`.
-const RUNS_DOWNLOAD = /(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?(?:ba|z|da|k)?sh(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b/i;
+const RUNS_DOWNLOAD = /(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?(?:ba|z|da|k|a)?sh(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b/i;
 const SHELL_OF_DOWNLOAD = /\b(?:ba|z)?sh\s+(?:-c\s+)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b/i;
+// Any shell, after short or long options and `--`, reading a download as its
+// script or its input: `dash <(curl URL)`, `bash -s -- --yes < <(curl URL)`.
+// The shell starts a word or follows a `/`, so `./deploy.sh -v <(curl …)` is
+// a script, not a shell. An option cannot hold a character that starts a
+// shell, so each run of options is read from one start only.
+const SHELL_READS_DOWNLOAD = /(?:^|[\s;&|(/])(?:ba|z|da|k|a)?sh(?:\s+-[a-z-]*)*\s+(?:-c\s+|<\s*)?["']?(?:\$\(|<\()\s*(?:curl|wget)\b/i;
 const CURL_UPLOAD = /\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)(?:\s|=)/i;
 const WGET_POST = /\s--post-(?:data|file)\b/i;
 const DEV_SOCKET = /\/dev\/(?:tcp|udp)\//;
@@ -44490,32 +45468,115 @@ const HOME_CREDENTIALS = /(?:~|\$HOME|\$\{HOME\})\/\.(?:ssh|aws|gnupg|kube|netrc
 // `-`), so a failed match cannot try every split of a long option run.
 const LITERAL_PRINT = /^\s*(?:echo|printf)(?:\s+-[A-Za-z]+)*(?:\s+(?:'[^'\\]*'|"[^"\\$`]*"|[\w.,:=@%+/][\w.,:=@%+/-]*))*\s*$/;
 const SHELL_PREFIX = String.raw `(?:sudo\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?(?:env\s+(?:-\S+\s+)*)?(?:(?:\/usr)?\/bin\/)?`;
-const SHELL_NAME = String.raw `(?:ba|z|da|k)?sh`;
-const SHELL_NAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+const SHELL_NAME = String.raw `(?:ba|z|da|k|a)?sh`;
+const SHELL_NAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
 // xargs options that take their value as the next word: `xargs -I {} …`.
 const XARGS_VALUE_OPTIONS = new Set(['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a']);
 // An output redirection, which does not change what a shell reads as its script.
 const OUTPUT_REDIRECT = /^(?:\d*>>?|&>>?|>&)/;
-// A quoted command word names the same program: `'sh'`, `"bash"`, `$'sh'`.
+/**
+ * A shell word with its quoting removed, as the shell reads it: `\sh`,
+ * `b\ash` and `"b"'ash'` are all `sh` or `bash`. An unclosed quote runs to
+ * the end of the word. Each character is read once.
+ */
+function unquoteWord(word) {
+    if (!/["'\\]/.test(word))
+        return word;
+    let out = '';
+    for (let i = 0; i < word.length; i++) {
+        const char = word[i];
+        if (char === '\\') {
+            if (i + 1 < word.length)
+                out += word[++i];
+        }
+        else if (char === "'" || (char === '$' && word[i + 1] === "'")) {
+            if (char === '$')
+                i++;
+            const end = word.indexOf("'", i + 1);
+            out += word.slice(i + 1, end === -1 ? word.length : end);
+            i = end === -1 ? word.length : end;
+        }
+        else if (char === '"' || (char === '$' && word[i + 1] === '"')) {
+            if (char === '$')
+                i++;
+            for (i++; i < word.length && word[i] !== '"'; i++) {
+                if (word[i] === '\\' && i + 1 < word.length && '"\\$`'.includes(word[i + 1]))
+                    i++;
+                out += word[i];
+            }
+        }
+        else {
+            out += char;
+        }
+    }
+    return out;
+}
+// A quoted or escaped command word names the same program: `'sh'`, `"bash"`,
+// `$'sh'`, `\sh`, `"/bin/"sh`.
+// Quote marks left at either end are dropped too, as 1.2.2 dropped them, so
+// `"'sh'"` still counts as a shell.
 const commandName = (word) => {
-    const unquoted = word.replace(/^\$?(["'])(.*)\1$/, '$2');
+    const unquoted = unquoteWord(word);
     return (unquoted.split('/').pop() ?? unquoted).replace(/^["']|["']$/g, '').toLowerCase();
 };
-// Programs that run the command named after them: `command sh`, `nohup bash`.
-const WRAPPERS = new Set(['command', 'exec', 'builtin', 'nohup', 'busybox']);
-// Options whose value is the next word: `sudo -u root`, `env -u NAME`, `exec -a name`.
-const VALUE_OPTIONS = {
-    sudo: new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-T', '-U']),
-    env: new Set(['-u', '-C', '--unset', '--chdir']),
-    exec: new Set(['-a']),
+const WRAPPERS = {
+    sudo: {
+        values: 'ugCDhprtTU',
+        longValues: new Set([
+            '--user',
+            '--group',
+            '--close-from',
+            '--chdir',
+            '--host',
+            '--prompt',
+            '--role',
+            '--type',
+            '--command-timeout',
+            '--other-user',
+        ]),
+    },
+    doas: { values: 'uC' },
+    env: { values: 'uC', longValues: new Set(['--unset', '--chdir']) },
+    exec: { values: 'a' },
+    command: { noProgram: 'vV' },
+    builtin: {},
+    nohup: {},
+    busybox: {},
+    setsid: {},
+    nice: { values: 'n', longValues: new Set(['--adjustment']) },
+    timeout: { values: 'sk', longValues: new Set(['--signal', '--kill-after']), operands: 1 },
+    stdbuf: { values: 'ioe', longValues: new Set(['--input', '--output', '--error']) },
+    ionice: {
+        values: 'cnpPu',
+        longValues: new Set(['--class', '--classdata', '--pid', '--pgid', '--uid']),
+        noProgram: 'pPu',
+    },
 };
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /**
+ * For an option word of `wrapper`: how many following words it takes as its
+ * value (0 or 1), or -1 when no program runs after it.
+ */
+function optionArity(wrapper, word) {
+    if (word.startsWith('--')) {
+        if (word.includes('='))
+            return 0;
+        return wrapper.longValues?.has(word) ? 1 : 0;
+    }
+    for (let k = 1; k < word.length; k++) {
+        if (wrapper.noProgram?.includes(word[k]))
+            return -1;
+        if (wrapper.values?.includes(word[k]))
+            return k === word.length - 1 ? 1 : 0;
+    }
+    return 0;
+}
+/**
  * Index in `words` of the program that runs at `start`, past wrappers
- * (`sudo`, `env`, `command`, `exec`, `builtin`, `nohup`, `busybox`), their
- * options, and variable assignments; -1 when a wrapper only looks the program
- * up (`command -v sh`). Every pass consumes at least one word, so however many
- * wrappers and assignments there are, the scan stays linear.
+ * (`sudo`, `env`, `nice`, `timeout` and the others in `WRAPPERS`), their
+ * options and operands, and variable assignments; -1 when a wrapper runs no
+ * program (`command -v sh`). Every pass consumes at least one word, so
+ * however many wrappers and assignments there are, the scan stays linear.
  */
 function programStart(words, start) {
     let i = start;
@@ -44525,19 +45586,19 @@ function programStart(words, start) {
             continue;
         }
         const name = commandName(words[i]);
-        if (name !== 'sudo' && name !== 'env' && !WRAPPERS.has(name))
+        const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name] : undefined;
+        if (!wrapper)
             break;
-        const valueOptions = VALUE_OPTIONS[name];
         i++;
         while (words[i]?.startsWith('-') && words[i] !== '--') {
-            if (name === 'command' && /^-[a-z]*v/i.test(words[i]))
+            const arity = optionArity(wrapper, words[i]);
+            if (arity === -1)
                 return -1;
-            if (valueOptions?.has(words[i]))
-                i++;
-            i++;
+            i += 1 + arity;
         }
         if (words[i] === '--')
             i++;
+        i += wrapper.operands ?? 0;
     }
     return i;
 }
@@ -44639,7 +45700,7 @@ function xargsRunsInput(stage) {
 const WHOLE_VARIABLE = String.raw `(?:"\$\{?\w+\}?"|'\$\{?\w+\}?'|\$\{?\w+\}?)(?=\s|$|[;&|)])`;
 const SHELL_C = String.raw `${SHELL_PREFIX}${SHELL_NAME}(?:\s+-[a-z]+)*\s+-[a-z]*c`;
 const RUNS_VARIABLE = new RegExp(String.raw `(?:^|[\s;&|(])(?:(?:eval|${SHELL_C})\s+${WHOLE_VARIABLE}|${SHELL_C}\s+["']?\$\()`, 'i');
-const SHELL_SUBSTITUTION = />\(\s*(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:ba|z|da|k)?sh\b|\b(?:ba|z|da|k)?sh\s*(?:<\s*<\(|<<<)/i;
+const SHELL_SUBSTITUTION = />\(\s*(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:ba|z|da|k|a)?sh\b|\b(?:ba|z|da|k|a)?sh\s*(?:<\s*<\(|<<<)/i;
 const FILE_NAME = String.raw `["']?([\w./~$\{\}-]{1,200})["']?`;
 // A script operand never starts with `-`, so it cannot be read as an option.
 const SCRIPT_OPERAND = String.raw `["']?([\w./~$\{\}][\w./~$\{\}-]{0,199})["']?`;
@@ -44681,13 +45742,40 @@ function isUnpinnedRunner(stage) {
     const version = /^(?:@[^/@]+\/)?[^@]+@(.+)$/.exec(spec)?.[1];
     return version === undefined || !/^\d/.test(version);
 }
+// A run of characters between shell separators, read as one word.
+const SHELL_WORD = /[^\s|;&()<>]+/g;
+/**
+ * The spellings of `command` that are checked: as written, with escaped
+ * newlines removed (the shell joins `ba\<newline>sh` into `bash`), and with
+ * quoted or escaped shell names unquoted (`\sh`, `"b"'ash'`), so patterns
+ * that look for a shell by name see it. Every spelling only adds findings.
+ */
+function spellingsOf(command) {
+    const spellings = new Set([command, command.replace(/\\\r?\n/g, '')]);
+    if (!/["'\\]/.test(command))
+        return spellings;
+    for (const spelling of [...spellings]) {
+        spellings.add(spelling.replace(SHELL_WORD, (word) => /["'\\]/.test(word) && SHELL_NAMES.has(commandName(word)) ? unquoteWord(word) : word));
+    }
+    return spellings;
+}
 /** Risky behaviour in a shell command or script, one entry per kind. */
 function findShellRisks(command) {
     const labels = new Set();
+    for (const spelling of spellingsOf(command))
+        addShellRisks(spelling, labels);
+    return Object.keys(SEVERITY)
+        .filter((label) => labels.has(label))
+        .map((label) => ({ severity: SEVERITY[label], label }));
+}
+function addShellRisks(command, labels) {
     if (HOME_CREDENTIALS.test(command))
         labels.add(READS_CREDENTIALS);
-    if (SHELL_OF_DOWNLOAD.test(command) || RUNS_DOWNLOAD.test(command))
+    if (SHELL_OF_DOWNLOAD.test(command) ||
+        SHELL_READS_DOWNLOAD.test(command) ||
+        RUNS_DOWNLOAD.test(command)) {
         labels.add(REMOTE_SCRIPT);
+    }
     if (DEV_SOCKET.test(command))
         labels.add(RAW_SOCKET);
     if (SHELL_SUBSTITUTION.test(command) || RUNS_VARIABLE.test(command))
@@ -44725,9 +45813,6 @@ function findShellRisks(command) {
                 labels.add(UNPINNED_RUNNER);
         }
     }
-    return Object.keys(SEVERITY)
-        .filter((label) => labels.has(label))
-        .map((label) => ({ severity: SEVERITY[label], label }));
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/claudeSettings.ts
@@ -44998,16 +46083,21 @@ function settingsCommands(settings) {
     for (const [event, entries] of Object.entries(hooks)) {
         if (!Array.isArray(entries))
             continue;
-        for (const entry of entries) {
+        entries.forEach((entry, i) => {
             const hookList = asRecord(entry)?.hooks;
             if (!Array.isArray(hookList))
-                continue;
-            for (const hook of hookList) {
+                return;
+            hookList.forEach((hook, j) => {
                 const command = asRecord(hook)?.command;
-                if (typeof command === 'string')
-                    commands.push({ source: `${event} hook`, command });
-            }
-        }
+                if (typeof command === 'string') {
+                    commands.push({
+                        source: `${event} hook`,
+                        command,
+                        path: ['hooks', event, i, 'hooks', j, 'command'],
+                    });
+                }
+            });
+        });
     }
     const statusLine = settings.statusLine;
     const statusCommand = typeof statusLine === 'string' ? statusLine : asRecord(statusLine)?.command;
@@ -45022,7 +46112,7 @@ function settingsCommands(settings) {
 }
 function commandFindings(settings) {
     const findings = [];
-    for (const { source, command } of settingsCommands(settings)) {
+    for (const { source, command, path: commandPath } of settingsCommands(settings)) {
         if (CREDENTIAL_HELPERS.includes(source)) {
             findings.push({
                 severity: 'medium',
@@ -45037,6 +46127,7 @@ function commandFindings(settings) {
                 message: `Claude Code ${source} ${risk.label}: "${clip(command)}"`,
                 recommendation: 'Commands in settings run automatically. Keep them to local, reviewed scripts in the repository.',
                 needle: command,
+                ...(commandPath ? { path: commandPath } : {}),
             });
         }
     }
@@ -45238,7 +46329,120 @@ function scriptsRunBy(commands, pluginRoot) {
     return [...scripts];
 }
 
+;// ./vendor/agent-context-doctor/src/audit/checks/jsonLocations.ts
+// Hook commands sit at `hooks.<event>[i].hooks[j].command`, depth 6.
+const MAX_LOCATED_DEPTH = 6;
+// Longer property names (no event name is this long) are not located, so a
+// path key stays short however long the keys in the file are.
+const MAX_SEGMENT = 256;
+const pathKey = (path) => path.map(String).join('\0');
+function decodeString(literal) {
+    try {
+        return JSON.parse(literal);
+    }
+    catch {
+        return literal.slice(1, -1);
+    }
+}
+/**
+ * The line of every `command` string under the top-level `hooks` property of
+ * a JSON or JSONC document, by its path, so a hook is reported where its own
+ * command is written rather than at the first line holding the same text,
+ * which may be a comment or another property. Comments and trailing commas
+ * are skipped as `stripJsonComments` skips them; a repeated key keeps its last
+ * value, as `JSON.parse` does.
+ *
+ * One pass over the text with an explicit stack. Paths are built only for
+ * short keys within the depth of a hook command, and only `command` values
+ * under `hooks` are recorded, so the work and memory stay linear.
+ */
+function hookCommandLines(text) {
+    const lines = new Map();
+    const stack = [];
+    // The path key of each frame within MAX_LOCATED_DEPTH; null for one outside
+    // `hooks` or below a long key.
+    const keys = [];
+    let line = 1;
+    const segmentOf = (top) => {
+        if (top.array)
+            return String(top.index);
+        if (top.key === null || top.key.length > MAX_SEGMENT)
+            return null;
+        return top.key;
+    };
+    const valueKey = () => {
+        const top = stack[stack.length - 1];
+        if (top === undefined)
+            return '';
+        if (stack.length > MAX_LOCATED_DEPTH)
+            return null;
+        const segment = segmentOf(top);
+        const parent = keys[stack.length - 1];
+        if (segment === null || parent === null)
+            return null;
+        if (parent === '')
+            return segment === 'hooks' ? segment : null;
+        return `${parent}\0${segment}`;
+    };
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (char === '\n') {
+            line++;
+        }
+        else if (char === '"') {
+            let end = i + 1;
+            while (end < text.length && text[end] !== '"') {
+                if (text[end] === '\n')
+                    line++;
+                end += text[end] === '\\' ? 2 : 1;
+            }
+            const top = stack[stack.length - 1];
+            if (top !== undefined && !top.array && top.expectKey) {
+                top.key = end - i - 1 > MAX_SEGMENT * 6 ? null : decodeString(text.slice(i, end + 1));
+                top.expectKey = false;
+            }
+            else if (top !== undefined && !top.array && top.key === 'command') {
+                const key = valueKey();
+                if (key !== null)
+                    lines.set(key, line);
+            }
+            i = end;
+        }
+        else if (char === '{' || char === '[') {
+            const key = valueKey();
+            stack.push({ array: char === '[', key: null, index: 0, expectKey: char === '{' });
+            if (stack.length <= MAX_LOCATED_DEPTH)
+                keys[stack.length - 1] = key;
+        }
+        else if (char === '}' || char === ']') {
+            stack.pop();
+        }
+        else if (char === ',') {
+            const top = stack[stack.length - 1];
+            if (top?.array)
+                top.index++;
+            else if (top)
+                top.expectKey = true;
+        }
+        else if (char === '/' && text[i + 1] === '/') {
+            while (i + 1 < text.length && text[i + 1] !== '\n')
+                i++;
+        }
+        else if (char === '/' && text[i + 1] === '*') {
+            i += 2;
+            while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
+                if (text[i] === '\n')
+                    line++;
+                i++;
+            }
+            i++;
+        }
+    }
+    return (path) => lines.get(pathKey(path));
+}
+
 ;// ./vendor/agent-context-doctor/src/audit/checks/agentConfig.ts
+
 
 
 
@@ -45336,6 +46540,183 @@ function credentialFindings(where, entries) {
             message: `${where} hardcodes a credential in "${key}"`,
             recommendation: 'Reference the credential through an environment variable (for example "${env:API_KEY}") instead of committing it, and rotate the exposed value.',
             needle: value,
+            secret: true,
+        });
+    }
+    return findings;
+}
+function lastIndexOf(frame) {
+    if (!frame.lastIndex) {
+        frame.lastIndex = new Map();
+        frame.keys.forEach((key, index) => frame.lastIndex?.set(key, index));
+    }
+    return frame.lastIndex;
+}
+/**
+ * Every string value in JSON or JSONC `text`, read from the text itself in
+ * one pass: comments are skipped, and object members are kept with their key
+ * even when a later duplicate key, of their own object or of one around it,
+ * hides them from JSON.parse. A string that is not valid JSON is skipped.
+ */
+function scanJsonStrings(text) {
+    const strings = [];
+    const members = [];
+    const frames = [];
+    const stack = [];
+    let line = 1;
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const top = stack[stack.length - 1];
+        if (char === '\n') {
+            line++;
+        }
+        else if (char === '/' && text[i + 1] === '/') {
+            while (i + 1 < text.length && text[i + 1] !== '\n')
+                i++;
+        }
+        else if (char === '/' && text[i + 1] === '*') {
+            for (i += 2; i < text.length && !(text[i] === '*' && text[i + 1] === '/'); i++) {
+                if (text[i] === '\n')
+                    line++;
+            }
+            i++;
+        }
+        else if (char === '{' || char === '[') {
+            const inObject = top?.object === true && top.afterColon;
+            const frame = {
+                object: char === '{',
+                key: inObject ? (top.keys[top.pendingIndex] ?? '') : '',
+                parent: top,
+                indexInParent: inObject ? top.pendingIndex : -1,
+                keys: [],
+                lastIndex: undefined,
+                pendingIndex: -1,
+                afterColon: false,
+                shadowed: false,
+            };
+            frames.push(frame);
+            stack.push(frame);
+        }
+        else if (char === '}' || char === ']') {
+            stack.pop();
+        }
+        else if (char === ':') {
+            if (top?.object)
+                top.afterColon = true;
+        }
+        else if (char === ',') {
+            if (top?.object) {
+                top.afterColon = false;
+                top.pendingIndex = -1;
+            }
+        }
+        else if (char === '"') {
+            const start = i;
+            for (i++; i < text.length && text[i] !== '"' && text[i] !== '\n'; i++) {
+                if (text[i] === '\\')
+                    i++;
+            }
+            if (text[i] !== '"') {
+                if (text[i] === '\n')
+                    line++;
+                continue;
+            }
+            let value;
+            try {
+                value = JSON.parse(text.slice(start, i + 1));
+            }
+            catch {
+                continue;
+            }
+            if (typeof value !== 'string')
+                continue;
+            const literal = { value, raw: text.slice(start + 1, i), start, end: i, line };
+            strings.push(literal);
+            if (top?.object && !top.afterColon) {
+                top.pendingIndex = top.keys.push(value) - 1;
+                continue;
+            }
+            if (top?.object && top.pendingIndex !== -1) {
+                members.push({
+                    ...literal,
+                    key: top.keys[top.pendingIndex] ?? '',
+                    // Only the innermost keys matter, and copying a deep path for every
+                    // member would grow with the square of the nesting.
+                    path: stack.slice(Math.max(1, stack.length - 3)).map((frame) => frame.key),
+                    depth: stack.length - 1,
+                    frame: top,
+                    keyIndex: top.pendingIndex,
+                    shadowed: false,
+                });
+                top.pendingIndex = -1;
+            }
+        }
+    }
+    // Parents are created before their children, so one pass in creation
+    // order settles which objects JSON.parse keeps.
+    for (const frame of frames) {
+        const parent = frame.parent;
+        if (!parent)
+            continue;
+        frame.shadowed =
+            parent.shadowed ||
+                (parent.object && lastIndexOf(parent).get(frame.key) !== frame.indexInParent);
+    }
+    for (const member of members) {
+        member.shadowed =
+            member.frame.shadowed || lastIndexOf(member.frame).get(member.key) !== member.keyIndex;
+    }
+    return { strings, members };
+}
+/**
+ * `text` with every string that holds escapes replaced by its decoded value,
+ * line breaks turned into spaces, so the token patterns see `ghp_…` as
+ * the token it is. Lines keep their numbers.
+ */
+function decodedText(text, strings) {
+    let out = '';
+    let pos = 0;
+    for (const literal of strings) {
+        if (!literal.raw.includes('\\'))
+            continue;
+        out += text.slice(pos, literal.start + 1) + literal.value.replace(/[\r\n\u2028\u2029]/g, ' ');
+        pos = literal.end;
+    }
+    return out + text.slice(pos);
+}
+// A literal credential under a credential-named key in an `env` or `headers`
+// object, where credentialFindings looks.
+function isConfiguredCredential(member) {
+    const holder = member.path[member.path.length - 1];
+    return ((holder === 'env' || holder === 'headers') &&
+        CREDENTIAL_KEY.test(member.key) &&
+        isLiteralCredential(withoutAuthScheme(member.value)));
+}
+/**
+ * Credentials that a later duplicate key hides from JSON.parse, reported as
+ * if they were the only value of their key: a reviewer reading the parsed
+ * settings would not see them.
+ */
+function shadowedCredentialFindings(members, settings) {
+    const findings = [];
+    for (const member of members) {
+        if (!member.shadowed || !isConfiguredCredential(member))
+            continue;
+        const [top, name] = member.path;
+        let where;
+        if (member.depth === 3 && (top === 'mcpServers' || top === 'servers')) {
+            where = `MCP server "${name}"`;
+        }
+        else if (settings && member.depth === 1 && top === 'env') {
+            where = 'Claude Code settings';
+        }
+        if (where === undefined)
+            continue;
+        findings.push({
+            severity: 'high',
+            message: `${where} hardcodes a credential in "${member.key}"`,
+            recommendation: 'Reference the credential through an environment variable (for example "${env:API_KEY}") instead of committing it, and rotate the exposed value.',
+            needle: member.value,
             secret: true,
         });
     }
@@ -45521,13 +46902,43 @@ function credentialForms(value) {
  * Hardcoded credentials are reported through the secrets patterns, with
  * redacted evidence.
  */
-function checkAgentConfig(filePath, content) {
+function asConfigSecretIssue(issue) {
+    return {
+        ...issue,
+        id: issue.id.replace(/^secrets-/, 'agent-config-secret-'),
+        category: 'agent-config',
+        message: `${issue.message.replace(' in an agent instruction file', '')} in agent configuration`,
+        recommendation: 'Reference the credential through an environment variable (for example "${env:API_KEY}") instead of committing it, and rotate the exposed value.',
+    };
+}
+function checkAgentConfig(filePath, file) {
+    // JSON.parse rejects a byte order mark; dropping it keeps every line number.
+    const content = file.charCodeAt(0) === 0xfeff ? file.slice(1) : file;
+    // Read from the text first: the scan tolerates broken input, so escapes are
+    // decoded for the secrets patterns whether or not the file parses.
+    const { strings, members } = scanJsonStrings(content);
+    const lines = content.split('\n');
+    // The secrets patterns run on the text with escapes decoded, so a token
+    // written as `gh\u0070_…` is found; evidence still quotes the line as
+    // written, with every spelling of each credential masked.
+    const decoded = decodedText(content, strings);
+    const decodedLines = decoded === content ? lines : decoded.split('\n');
     let parsed;
     try {
         parsed = JSON.parse(stripJsonComments(content));
     }
     catch {
+        // A file that does not parse is still read by people and some tools, so
+        // credentials in it are reported. Which quotes pair up in broken text is
+        // a guess, so the evidence hides the whole line.
+        const secretIssues = checkSecrets(filePath, decoded).map((issue) => asConfigSecretIssue({
+            ...issue,
+            ...(issue.line !== undefined
+                ? { evidence: getLineEvidence(maskWholeLine(lines[issue.line - 1] ?? ''), 1) }
+                : {}),
+        }));
         return [
+            ...secretIssues,
             {
                 id: `agent-config-invalid-${filePath}`,
                 severity: 'low',
@@ -45540,7 +46951,8 @@ function checkAgentConfig(filePath, content) {
     }
     const root = asRecord(parsed) ?? {};
     const findings = [];
-    if (filePath.replace(/\\/g, '/').endsWith('.claude/settings.json')) {
+    const settings = filePath.replace(/\\/g, '/').endsWith('.claude/settings.json');
+    if (settings) {
         findings.push(...claudeSettingsFindings(root));
         findings.push(...credentialFindings('Claude Code settings', asRecord(root.env)));
     }
@@ -45550,10 +46962,35 @@ function checkAgentConfig(filePath, content) {
         if (server)
             findings.push(...mcpServerFindings(name, server));
     }
-    const lines = content.split('\n');
-    const lineOf = createLineLookup(lines);
+    findings.push(...shadowedCredentialFindings(members, settings));
+    const lineByValue = new Map();
+    for (const literal of strings) {
+        if (!lineByValue.has(literal.value))
+            lineByValue.set(literal.value, literal.line);
+    }
+    const textLineOf = createLineLookup(lines);
+    const lineOf = (needle) => textLineOf(needle) ?? (needle === undefined ? undefined : lineByValue.get(needle));
+    let located;
+    const lineOfFinding = (finding) => {
+        if (finding.path === undefined)
+            return lineOf(finding.needle);
+        located ??= hookCommandLines(content);
+        return located(finding.path) ?? lineOf(finding.needle);
+    };
+    // Values found in the text as well as through JSON.parse, so a value that
+    // a duplicate key hides is masked too, and escaped keys and values are
+    // masked as written.
     const credentials = [
-        ...new Set(findings.flatMap((finding) => finding.secret === true && finding.needle ? credentialForms(finding.needle) : [])),
+        ...new Set([
+            ...findings.flatMap((finding) => finding.secret === true && finding.needle ? credentialForms(finding.needle) : []),
+            ...members
+                .filter(isConfiguredCredential)
+                .flatMap((member) => [...credentialForms(member.value), member.raw]),
+            ...strings
+                .filter((literal) => literal.raw.includes('\\') &&
+                (secretValuesOn(literal.value).size > 0 || hasPrivateKeyHeader(literal.value)))
+                .map((literal) => literal.raw),
+        ]),
     ];
     const masksFor = createMaskLookup(credentials);
     // Built once per line: many findings can quote the same long line.
@@ -45567,22 +47004,39 @@ function checkAgentConfig(filePath, content) {
         }
         return evidence;
     };
-    const secretIssues = checkSecrets(filePath, content).map((issue) => ({
+    const secretIssues = checkSecrets(filePath, decoded).map((issue) => asConfigSecretIssue({
         ...issue,
-        ...(issue.line !== undefined && credentials.length > 0
+        ...(issue.line !== undefined &&
+            (credentials.length > 0 || decodedLines[issue.line - 1] !== lines[issue.line - 1])
             ? { evidence: evidenceAt(issue.line) }
             : {}),
-        id: issue.id.replace(/^secrets-/, 'agent-config-secret-'),
-        category: 'agent-config',
-        message: `${issue.message.replace(' in an agent instruction file', '')} in agent configuration`,
-        recommendation: 'Reference the credential through an environment variable (for example "${env:API_KEY}") instead of committing it, and rotate the exposed value.',
     }));
+    // A configured credential is left to the secrets finding on its line only
+    // when that finding counts it, so one added to a line that already holds
+    // another is still reported.
     const secretLines = new Set(secretIssues.map((i) => i.line));
+    const detectedByLine = new Map();
+    const countedOnLine = (line, needle) => {
+        let detected = detectedByLine.get(line);
+        if (!detected) {
+            detected = secretValuesOn(decodedLines[line - 1] ?? '');
+            detectedByLine.set(line, detected);
+        }
+        const text = decodedLines[line - 1] ?? '';
+        return (detected.has(needle) ||
+            detected.has(needle.replace(/^\w+\s+/, '')) ||
+            (hasPrivateKeyHeader(needle) && hasPrivateKeyHeader(text)));
+    };
     const issues = [];
     findings.forEach((finding, i) => {
-        const line = lineOf(finding.needle);
-        if (finding.secret === true && line !== undefined && secretLines.has(line))
+        const line = lineOfFinding(finding);
+        if (finding.secret === true &&
+            line !== undefined &&
+            secretLines.has(line) &&
+            finding.needle !== undefined &&
+            countedOnLine(line, finding.needle)) {
             return;
+        }
         issues.push({
             id: `agent-config-${filePath}-${i}`,
             severity: finding.severity,
@@ -45611,42 +47065,25 @@ function pluginHookCommands(content) {
     const hooks = asRecord(asRecord(parsed)?.hooks);
     if (!hooks)
         return null;
-    return settingsCommands({ hooks }).map(({ source, command }) => ({
+    return settingsCommands({ hooks }).map(({ source, command, path }) => ({
         event: source.replace(/ hook$/, ''),
         command,
+        ...(path ? { path } : {}),
     }));
 }
 /** Risky commands in a plugin's `hooks/hooks.json`, which run like hooks in settings. */
 function checkPluginHooks(filePath, content) {
     const commands = pluginHookCommands(content) ?? [];
-    const lines = content.split('\n');
-    const lineOf = createLineLookup(lines);
-    // JSON.parse keeps keys in document order, so the n-th declaration of a
-    // command is its n-th occurrence: two hooks that run the same command are
-    // each reported at their own line.
-    const occurrences = new Map();
-    if (commands.length > 0) {
-        lines.forEach((text, idx) => {
-            for (const literal of quotedStrings(text)) {
-                const list = occurrences.get(literal);
-                if (list)
-                    list.push(idx + 1);
-                else
-                    occurrences.set(literal, [idx + 1]);
-            }
-        });
-    }
-    const used = new Map();
-    const declarationLine = (command) => {
-        const literal = JSON.stringify(command);
-        const n = used.get(literal) ?? 0;
-        used.set(literal, n + 1);
-        return occurrences.get(literal)?.[n] ?? lineOf(command);
-    };
+    const lineOf = createLineLookup(content.split('\n'));
+    // Each hook is reported where its own `command` property is written, not
+    // at a comment or another property that holds the same text.
+    const located = commands.length > 0 ? hookCommandLines(content) : () => undefined;
     const issues = [];
-    for (const { event, command } of commands) {
+    for (const { event, command, path } of commands) {
         const risks = findShellRisks(command);
-        const line = declarationLine(command);
+        if (risks.length === 0)
+            continue;
+        const line = (path ? located(path) : undefined) ?? lineOf(command);
         for (const risk of risks) {
             issues.push({
                 id: `agent-config-${filePath}-${issues.length}`,
@@ -45802,7 +47239,688 @@ function checkFrontmatter(filePath, content) {
     ];
 }
 
+;// ./vendor/agent-context-doctor/src/audit/checks/yamlSubset.ts
+/**
+ * A small YAML reader for frontmatter: block and flow mappings and sequences,
+ * plain, quoted and block scalars, comments, anchors and aliases. It is not a
+ * full YAML parser; it reads the shapes that tools put in frontmatter, with
+ * the line of every mapping key, and never throws on malformed input.
+ *
+ * Every step consumes input or ends a construct, nesting is capped, and
+ * aliases share the node they name instead of copying it, so reading is
+ * linear in the input and an alias bomb costs no more than its text. A
+ * subtree nested past the cap is passed over and read as null, and rows a
+ * mapping cannot read are recorded, so a caller can say what it did not see.
+ */
+const NULL = { kind: 'null' };
+const yamlSubset_MAX_DEPTH = 64;
+const isBlank = (char) => char === ' ' || char === '\t';
+const FLOW_INDICATORS = ',[]{}';
+function yamlSubset_indentOf(r, row) {
+    if (r.starts[row] >= 0)
+        return r.starts[row];
+    const line = r.lines[row];
+    let i = 0;
+    while (line[i] === ' ')
+        i++;
+    return i;
+}
+// A row with nothing but white space or a comment from its indentation on.
+function isEmptyRow(r, row) {
+    const line = r.lines[row];
+    let i = yamlSubset_indentOf(r, row);
+    while (isBlank(line[i]))
+        i++;
+    return i >= line.length || line[i] === '#';
+}
+function skipEmptyRows(r) {
+    while (r.row < r.lines.length && isEmptyRow(r, r.row))
+        r.row++;
+}
+function isSequenceItem(line, col) {
+    return line[col] === '-' && (col + 1 >= line.length || isBlank(line[col + 1]));
+}
+function withoutTrailingBlanks(text) {
+    let end = text.length;
+    while (end > 0 && isBlank(text[end - 1]))
+        end--;
+    return text.slice(0, end);
+}
+function skipBlanks(line, col) {
+    while (isBlank(line[col]))
+        col++;
+    return col;
+}
+function atLineEnd(line, col) {
+    return col >= line.length || (line[col] === '#' && (col === 0 || isBlank(line[col - 1])));
+}
+// The end of an anchor or alias name that starts at `col`.
+function nameEnd(line, col) {
+    while (col < line.length && !isBlank(line[col]) && !FLOW_INDICATORS.includes(line[col]))
+        col++;
+    return col;
+}
+// The end of the anchor (`&name`) or tag (`!tag`, `!<tag:a,b>`) at `col`.
+function propertyEnd(line, col) {
+    if (line[col] === '!' && line[col + 1] === '<') {
+        const close = line.indexOf('>', col + 2);
+        return close === -1 ? line.length : close + 1;
+    }
+    return nameEnd(line, col + 1);
+}
+// The anchors and tags before a node on one line, and where the node starts.
+function readProperties(line, col) {
+    let anchor;
+    while (line[col] === '&' || line[col] === '!') {
+        const end = propertyEnd(line, col);
+        if (line[col] === '&')
+            anchor = line.slice(col + 1, end);
+        col = skipBlanks(line, end);
+    }
+    return anchor === undefined ? { col } : { col, anchor };
+}
+// `?` (explicit key) or `:` (its value) as an indicator at `col`.
+function isIndicator(line, col, indicator) {
+    return line[col] === indicator && (col + 1 >= line.length || isBlank(line[col + 1]));
+}
+/**
+ * The text of a quoted scalar that opens at (`row`, `col`), folded over line
+ * breaks as YAML folds it, and the position just after its closing quote (or
+ * the end of the input when it is never closed).
+ */
+function readQuoted(r, row, col, singleLine = false) {
+    const quote = r.lines[row][col];
+    // Text of earlier lines, folded; `out` holds the current line's text, so
+    // trimming it at a line break never rescans what came before.
+    const done = [];
+    const result = () => done.join('') + out;
+    let out = '';
+    let i = col + 1;
+    for (;;) {
+        const line = r.lines[row];
+        while (i < line.length) {
+            const char = line[i];
+            if (quote === "'" && char === "'") {
+                if (line[i + 1] !== "'")
+                    return { value: result(), row, col: i + 1 };
+                out += "'";
+                i += 2;
+            }
+            else if (quote === '"' && char === '"') {
+                return { value: result(), row, col: i + 1 };
+            }
+            else if (quote === '"' && char === '\\') {
+                if (i + 1 >= line.length) {
+                    // An escaped line break joins the lines without a space.
+                    i = line.length + 1;
+                    break;
+                }
+                const next = line[i + 1];
+                const escaped = ESCAPES[next];
+                if (escaped !== undefined) {
+                    out += escaped;
+                    i += 2;
+                }
+                else if (next === 'x' || next === 'u' || next === 'U') {
+                    const digits = next === 'x' ? 2 : next === 'u' ? 4 : 8;
+                    const hex = line.slice(i + 2, i + 2 + digits);
+                    const code = /^[0-9a-fA-F]+$/.test(hex) ? Number.parseInt(hex, 16) : NaN;
+                    out += code <= 0x10ffff ? String.fromCodePoint(code) : hex;
+                    i += 2 + hex.length;
+                }
+                else {
+                    out += next;
+                    i += 2;
+                }
+            }
+            else {
+                out += char;
+                i++;
+            }
+        }
+        // A key is on one line; one that is not closed there is not a key, and
+        // stopping here keeps probing each row for a key linear.
+        if (singleLine)
+            return { value: result(), row: row + 1, col: 0 };
+        const escapedBreak = i > line.length;
+        row++;
+        if (row >= r.lines.length)
+            return { value: result(), row: r.lines.length - 1, col: line.length };
+        if (!escapedBreak) {
+            done.push(withoutTrailingBlanks(out));
+            out = '';
+        }
+        let blankLines = 0;
+        while (row < r.lines.length && r.lines[row].trim() === '') {
+            blankLines++;
+            row++;
+        }
+        if (row >= r.lines.length)
+            return { value: result(), row: r.lines.length - 1, col: 0 };
+        if (!escapedBreak)
+            done.push(blankLines > 0 ? '\n'.repeat(blankLines) : ' ');
+        i = skipBlanks(r.lines[row], 0);
+    }
+}
+const ESCAPES = {
+    '0': '\0',
+    a: '\x07',
+    b: '\b',
+    t: '\t',
+    '\t': '\t',
+    n: '\n',
+    v: '\v',
+    f: '\f',
+    r: '\r',
+    e: '\x1b',
+    ' ': ' ',
+    '"': '"',
+    '/': '/',
+    '\\': '\\',
+    N: '\x85',
+    _: '\xa0',
+};
+function skipFlowSpace(r, at) {
+    while (at.row < r.lines.length) {
+        const line = r.lines[at.row];
+        at.col = skipBlanks(line, at.col);
+        if (!atLineEnd(line, at.col))
+            return;
+        at.row++;
+        at.col = 0;
+    }
+}
+function flowChar(r, at) {
+    return at.row < r.lines.length ? r.lines[at.row][at.col] : undefined;
+}
+// A plain scalar in a flow collection: up to a flow indicator, `: `, or a
+// comment, folded over line breaks.
+function readFlowPlain(r, at) {
+    const parts = [];
+    for (;;) {
+        const line = r.lines[at.row];
+        const start = at.col;
+        while (at.col < line.length) {
+            const char = line[at.col];
+            if (FLOW_INDICATORS.includes(char))
+                break;
+            if (char === ':') {
+                const next = line[at.col + 1];
+                if (next === undefined || isBlank(next) || FLOW_INDICATORS.includes(next))
+                    break;
+            }
+            if (char === '#' && at.col > start && isBlank(line[at.col - 1]))
+                break;
+            at.col++;
+        }
+        const part = line.slice(start, at.col);
+        if (at.col < line.length || at.row + 1 >= r.lines.length) {
+            return [...parts, part].join(' ').trim();
+        }
+        const nextLine = r.lines[at.row + 1];
+        const next = nextLine[skipBlanks(nextLine, 0)];
+        if (next === undefined || ',]}:#'.includes(next))
+            return [...parts, part].join(' ').trim();
+        parts.push(part.trimEnd());
+        at.row++;
+        at.col = skipBlanks(nextLine, 0);
+    }
+}
+/**
+ * Passes over one flow node nested too deeply to read: up to a `,`, `:` or
+ * closing bracket outside the brackets it opens. A quote starts quoted text
+ * only where a node starts, as in the flow reader: inside a plain word
+ * (`don't`, `a"b`) it is text.
+ */
+function skipFlowNode(r, at) {
+    r.tooDeep = true;
+    let open = 0;
+    // At the start of a node, and just after a quoted or bracketed node, where
+    // a `:` with no space after it is still a value indicator.
+    let nodeStart = true;
+    let afterJsonNode = false;
+    for (;;) {
+        skipFlowSpace(r, at);
+        const char = flowChar(r, at);
+        if (char === undefined)
+            return;
+        const line = r.lines[at.row];
+        if (nodeStart && (char === '"' || char === "'")) {
+            const quoted = readQuoted(r, at.row, at.col);
+            at.row = quoted.row;
+            at.col = quoted.col;
+            if (open === 0)
+                return;
+            nodeStart = false;
+            afterJsonNode = true;
+        }
+        else if (nodeStart && (char === '&' || char === '!')) {
+            at.col = propertyEnd(line, at.col);
+        }
+        else if (nodeStart && isFlowIndicator(line, at.col, '?')) {
+            at.col++;
+        }
+        else if (char === '[' || char === '{') {
+            open++;
+            at.col++;
+            nodeStart = true;
+            afterJsonNode = false;
+        }
+        else if (char === ']' || char === '}') {
+            if (open === 0)
+                return;
+            open--;
+            at.col++;
+            if (open === 0)
+                return;
+            nodeStart = false;
+            afterJsonNode = true;
+        }
+        else if (char === ',' ||
+            (char === ':' && (afterJsonNode || isFlowIndicator(line, at.col, ':')))) {
+            if (open === 0)
+                return;
+            at.col++;
+            nodeStart = true;
+            afterJsonNode = false;
+        }
+        else {
+            at.col++;
+            nodeStart = false;
+            afterJsonNode = false;
+        }
+    }
+}
+// `:` or `?` as an indicator in a flow collection, where a flow indicator may follow it.
+function isFlowIndicator(line, col, indicator) {
+    const next = line[col + 1];
+    return (line[col] === indicator &&
+        (next === undefined || isBlank(next) || FLOW_INDICATORS.includes(next)));
+}
+// Passes over the rest of the current row and the rows indented past `indent`.
+function skipBlockRows(r, indent) {
+    r.tooDeep = true;
+    r.row++;
+    while (r.row < r.lines.length && (isEmptyRow(r, r.row) || yamlSubset_indentOf(r, r.row) > indent))
+        r.row++;
+}
+function readFlowNode(r, at, depth) {
+    if (depth > yamlSubset_MAX_DEPTH) {
+        skipFlowNode(r, at);
+        return NULL;
+    }
+    skipFlowSpace(r, at);
+    let anchor;
+    for (;;) {
+        const char = flowChar(r, at);
+        if (char !== '&' && char !== '!')
+            break;
+        const line = r.lines[at.row];
+        const end = propertyEnd(line, at.col);
+        if (char === '&')
+            anchor = line.slice(at.col + 1, end);
+        at.col = end;
+        skipFlowSpace(r, at);
+    }
+    const node = readFlowValue(r, at, depth);
+    if (anchor)
+        r.anchors.set(anchor, node);
+    return node;
+}
+function readFlowValue(r, at, depth) {
+    const char = flowChar(r, at);
+    if (char === undefined)
+        return NULL;
+    if (char === '{' || char === '[')
+        return readFlowCollection(r, at, depth);
+    if (char === '*') {
+        const line = r.lines[at.row];
+        const end = nameEnd(line, at.col + 1);
+        const name = line.slice(at.col + 1, end);
+        at.col = end;
+        return r.anchors.get(name) ?? NULL;
+    }
+    if (char === '"' || char === "'") {
+        const quoted = readQuoted(r, at.row, at.col);
+        at.row = quoted.row;
+        at.col = quoted.col;
+        return { kind: 'scalar', value: quoted.value };
+    }
+    if (FLOW_INDICATORS.includes(char))
+        return NULL;
+    return { kind: 'scalar', value: readFlowPlain(r, at) };
+}
+const scalarText = (node) => (node.kind === 'scalar' ? node.value : '');
+function readFlowCollection(r, at, depth) {
+    const isMap = flowChar(r, at) === '{';
+    const close = isMap ? '}' : ']';
+    at.col++;
+    const entries = [];
+    const items = [];
+    for (;;) {
+        skipFlowSpace(r, at);
+        const char = flowChar(r, at);
+        if (char === undefined)
+            break;
+        if (char === close) {
+            at.col++;
+            break;
+        }
+        if (char === ',' || char === '}' || char === ']') {
+            at.col++;
+            continue;
+        }
+        // `?` marks an explicit key, read like any other.
+        if (isFlowIndicator(r.lines[at.row], at.col, '?')) {
+            at.col++;
+            skipFlowSpace(r, at);
+            if (flowChar(r, at) === undefined)
+                break;
+        }
+        const line = r.firstLine + at.row;
+        const before = `${at.row}:${at.col}`;
+        const first = readFlowNode(r, at, depth + 1);
+        skipFlowSpace(r, at);
+        let value;
+        if (flowChar(r, at) === ':') {
+            at.col++;
+            value = readFlowNode(r, at, depth + 1);
+        }
+        if (isMap) {
+            entries.push({ key: scalarText(first), line, value: value ?? NULL });
+        }
+        else if (value !== undefined) {
+            items.push({ kind: 'map', entries: [{ key: scalarText(first), line, value }] });
+        }
+        else {
+            items.push(first);
+        }
+        // A character no rule reads is skipped, so the loop always moves on.
+        if (`${at.row}:${at.col}` === before)
+            at.col++;
+    }
+    return isMap ? { kind: 'map', entries } : { kind: 'seq', items };
+}
+/**
+ * A block mapping key at `col` of a row, after any anchor or tag: plain,
+ * quoted or an alias. The key and where its value starts.
+ */
+function keyAt(r, row, col) {
+    const line = r.lines[row];
+    const props = readProperties(line, col);
+    if (props.col !== col && atLineEnd(line, props.col))
+        return null;
+    const start = props.col;
+    const first = line[start];
+    if (first === undefined)
+        return null;
+    let key;
+    let end;
+    if (first === '"' || first === "'") {
+        const quoted = readQuoted(r, row, start, true);
+        if (quoted.row !== row)
+            return null;
+        key = quoted.value;
+        end = quoted.col;
+    }
+    else if (first === '*') {
+        end = nameEnd(line, start + 1);
+        key = scalarText(r.anchors.get(line.slice(start + 1, end)) ?? NULL);
+    }
+    else {
+        if ('[]{}#&*!|>%@`,?'.includes(first) || isSequenceItem(line, start))
+            return null;
+        end = -1;
+        for (let i = start; i < line.length && end === -1; i++) {
+            if (line[i] === '#' && isBlank(line[i - 1]))
+                return null;
+            if (line[i] === ':' && (i + 1 >= line.length || isBlank(line[i + 1])))
+                end = i;
+        }
+        if (end === -1)
+            return null;
+        key = line.slice(start, end).trim();
+    }
+    const colon = skipBlanks(line, end);
+    if (!isIndicator(line, colon, ':'))
+        return null;
+    if (props.anchor)
+        r.anchors.set(props.anchor, { kind: 'scalar', value: key });
+    return { key, valueCol: colon + 1 };
+}
+function readBlockNode(r, parentIndent, depth) {
+    skipEmptyRows(r);
+    if (r.row >= r.lines.length)
+        return NULL;
+    const indent = yamlSubset_indentOf(r, r.row);
+    if (indent <= parentIndent)
+        return NULL;
+    if (depth > yamlSubset_MAX_DEPTH) {
+        skipBlockRows(r, parentIndent);
+        return NULL;
+    }
+    const line = r.lines[r.row];
+    const { col, anchor } = readProperties(line, indent);
+    let node;
+    if (col !== indent && atLineEnd(line, col)) {
+        r.row++;
+        node = readBlockNode(r, parentIndent, depth + 1);
+    }
+    else if (keyAt(r, r.row, indent)) {
+        // Properties on the row of a mapping's first key belong to that key.
+        return readMapping(r, indent, depth);
+    }
+    else {
+        if (col !== indent)
+            r.starts[r.row] = col;
+        if (isSequenceItem(line, col))
+            node = readSequence(r, col, depth);
+        else if (isIndicator(line, col, '?'))
+            node = readMapping(r, col, depth);
+        else
+            node = readValue(r, col, parentIndent, depth);
+    }
+    if (anchor)
+        r.anchors.set(anchor, node);
+    return node;
+}
+function readSequence(r, indent, depth) {
+    const items = [];
+    for (;;) {
+        skipEmptyRows(r);
+        if (r.row >= r.lines.length || yamlSubset_indentOf(r, r.row) !== indent)
+            break;
+        const line = r.lines[r.row];
+        if (!isSequenceItem(line, indent))
+            break;
+        const content = skipBlanks(line, indent + 1);
+        if (atLineEnd(line, content)) {
+            r.row++;
+            items.push(readBlockNode(r, indent, depth + 1));
+        }
+        else {
+            // `- key: value` and `- - item` start a node on the item's own row.
+            r.starts[r.row] = content;
+            items.push(readBlockNode(r, indent, depth + 1));
+        }
+    }
+    return { kind: 'seq', items };
+}
+function readMapping(r, indent, depth) {
+    const entries = [];
+    for (;;) {
+        skipEmptyRows(r);
+        if (r.row >= r.lines.length)
+            break;
+        const rowIndent = yamlSubset_indentOf(r, r.row);
+        if (rowIndent < indent)
+            break;
+        const line = r.lines[r.row];
+        const keyRow = r.row;
+        if (rowIndent === indent && isIndicator(line, indent, '?')) {
+            const key = readIndicatedNode(r, indent, depth + 1);
+            skipEmptyRows(r);
+            const hasValue = r.row < r.lines.length &&
+                yamlSubset_indentOf(r, r.row) === indent &&
+                isIndicator(r.lines[r.row], indent, ':');
+            const value = hasValue ? readIndicatedNode(r, indent, depth + 1) : NULL;
+            entries.push({ key: scalarText(key), line: r.firstLine + keyRow, value });
+            continue;
+        }
+        const key = rowIndent === indent ? keyAt(r, r.row, indent) : null;
+        if (!key) {
+            if (rowIndent === indent && isSequenceItem(line, indent))
+                break;
+            // A row that is neither a key nor part of a value is passed over.
+            r.unread.push(r.firstLine + r.row);
+            r.row++;
+            continue;
+        }
+        const value = readValueAfterKey(r, key.valueCol, indent, depth + 1);
+        entries.push({ key: key.key, line: r.firstLine + keyRow, value });
+    }
+    return { kind: 'map', entries };
+}
+// The node after a `? ` or `: ` indicator at `indent`, on its row or below it.
+function readIndicatedNode(r, indent, depth) {
+    const line = r.lines[r.row];
+    const content = skipBlanks(line, indent + 1);
+    if (atLineEnd(line, content))
+        r.row++;
+    else
+        r.starts[r.row] = content;
+    return readBlockNode(r, indent, depth);
+}
+function readValueAfterKey(r, col, mapIndent, depth) {
+    if (depth > yamlSubset_MAX_DEPTH) {
+        skipBlockRows(r, mapIndent);
+        return NULL;
+    }
+    const line = r.lines[r.row];
+    const props = readProperties(line, skipBlanks(line, col));
+    const anchor = props.anchor;
+    col = props.col;
+    let node;
+    if (atLineEnd(line, col)) {
+        r.row++;
+        skipEmptyRows(r);
+        const next = r.row < r.lines.length ? yamlSubset_indentOf(r, r.row) : -1;
+        if (next > mapIndent)
+            node = readBlockNode(r, mapIndent, depth + 1);
+        else if (next === mapIndent && isSequenceItem(r.lines[r.row], next)) {
+            node = readSequence(r, next, depth + 1);
+        }
+        else
+            node = NULL;
+    }
+    else {
+        node = readValue(r, col, mapIndent, depth + 1);
+    }
+    if (anchor)
+        r.anchors.set(anchor, node);
+    return node;
+}
+// A block scalar header: `|`, `>-`, `|2+`.
+const BLOCK_HEADER = /^[|>](?:[1-9][-+]?|[-+][1-9]?)?$/;
+/** A value that starts at `col` of the current row, which may continue on rows indented past `parentIndent`. */
+function readValue(r, col, parentIndent, depth) {
+    const line = r.lines[r.row];
+    const char = line[col];
+    // An alias followed by more text is not valid YAML; it is read as plain
+    // text, as the line-by-line reader read it.
+    const aliasEnd = char === '*' ? nameEnd(line, col + 1) : -1;
+    if (aliasEnd !== -1 && atLineEnd(line, skipBlanks(line, aliasEnd))) {
+        const name = line.slice(col + 1, aliasEnd);
+        r.row++;
+        return r.anchors.get(name) ?? NULL;
+    }
+    if (char === '{' || char === '[' || char === '"' || char === "'") {
+        const at = { row: r.row, col };
+        const node = readFlowValue(r, at, depth);
+        r.row = at.row + 1;
+        return node;
+    }
+    const end = line.length;
+    let textEnd = col;
+    while (textEnd < end && !(line[textEnd] === '#' && isBlank(line[textEnd - 1])))
+        textEnd++;
+    const text = line.slice(col, textEnd).trim();
+    r.row++;
+    if (BLOCK_HEADER.test(text))
+        return { kind: 'scalar', value: readBlockScalar(r, text, parentIndent) };
+    let value = text;
+    let breaks = 0;
+    while (r.row < r.lines.length) {
+        const next = r.lines[r.row];
+        if (next.trim() === '') {
+            breaks++;
+            r.row++;
+            continue;
+        }
+        if (yamlSubset_indentOf(r, r.row) <= parentIndent || next.trimStart().startsWith('#'))
+            break;
+        value += breaks > 0 ? '\n'.repeat(breaks) : ' ';
+        value += withoutTrailingComment(next).trim();
+        breaks = 0;
+        r.row++;
+    }
+    return { kind: 'scalar', value };
+}
+function withoutTrailingComment(line) {
+    for (let i = 1; i < line.length; i++) {
+        if (line[i] === '#' && isBlank(line[i - 1]))
+            return line.slice(0, i);
+    }
+    return line;
+}
+function readBlockScalar(r, header, parentIndent) {
+    const explicit = /[1-9]/.exec(header);
+    let indent = explicit ? Math.max(0, parentIndent) + Number(explicit[0]) : -1;
+    const body = [];
+    while (r.row < r.lines.length) {
+        const line = r.lines[r.row];
+        if (line.trim() === '') {
+            body.push('');
+            r.row++;
+            continue;
+        }
+        const lineIndent = line.length - line.trimStart().length;
+        if (lineIndent <= parentIndent)
+            break;
+        if (indent === -1)
+            indent = lineIndent;
+        body.push(line.slice(Math.min(indent, lineIndent)));
+        r.row++;
+    }
+    while (body.length > 0 && body[body.length - 1] === '')
+        body.pop();
+    const text = header.startsWith('>') ? body.join(' ') : body.join('\n');
+    return header.includes('-') ? text : `${text}\n`;
+}
+/** The YAML document in `lines`, whose first line is line `firstLine` of the file. */
+function readYaml(lines, firstLine) {
+    const reader = {
+        lines: lines.map((line) => line.replace(/\r$/, '')),
+        firstLine,
+        starts: new Int32Array(lines.length).fill(-1),
+        row: 0,
+        anchors: new Map(),
+        tooDeep: false,
+        unread: [],
+    };
+    try {
+        const root = readBlockNode(reader, -1, 0);
+        return { root, tooDeep: reader.tooDeep, unread: reader.unread };
+    }
+    catch (error) {
+        if (error instanceof RangeError)
+            return { root: NULL, tooDeep: true, unread: [] };
+        throw error;
+    }
+}
+
 ;// ./vendor/agent-context-doctor/src/audit/checks/claudeArtifacts.ts
+
 
 
 
@@ -46014,9 +48132,35 @@ function checkFrontmatterHooks(filePath, content) {
 function declaresFrontmatterHooks(rel) {
     return RUNS_SHELL.test(rel) || SUBAGENT.test(rel);
 }
+const UNREAD_RECOMMENDATION = 'Write frontmatter hooks as plain YAML mappings and lists, and review every hook command and the scripts it runs by hand.';
 function frontmatterHookFindings(content) {
     const findings = [];
-    for (const { event, command, line } of frontmatterHooks(content)) {
+    const { hooks, tooDeep, unread } = readFrontmatterHooks(content);
+    if (tooDeep) {
+        findings.push({
+            line: 1,
+            severity: 'medium',
+            message: 'Frontmatter is too deeply nested to audit; hooks in the deepest part were not read',
+            recommendation: UNREAD_RECOMMENDATION,
+        });
+    }
+    if (unread.length > 0) {
+        findings.push({
+            line: unread[0],
+            severity: 'medium',
+            message: `Frontmatter hooks have ${unread.length === 1 ? 'a row' : `${unread.length} rows`} that could not be read, so a hook there may not be audited`,
+            recommendation: UNREAD_RECOMMENDATION,
+        });
+    }
+    if (hooks.length > MAX_FRONTMATTER_HOOKS) {
+        findings.push({
+            line: hooks[MAX_FRONTMATTER_HOOKS].line,
+            severity: 'medium',
+            message: `Frontmatter declares more than ${MAX_FRONTMATTER_HOOKS} hook commands; the scripts of the rest were not followed`,
+            recommendation: 'Keep frontmatter to the hooks the file needs, and review the scripts of the remaining hooks by hand.',
+        });
+    }
+    for (const { event, command, line } of hooks) {
         for (const risk of findShellRisks(command)) {
             findings.push({
                 line,
@@ -46028,6 +48172,7 @@ function frontmatterHookFindings(content) {
     }
     return findings;
 }
+/** Scripts are followed for this many of a file's frontmatter hooks; every command is still checked. */
 const MAX_FRONTMATTER_HOOKS = 200;
 /**
  * A YAML scalar at the start of `text`: double- or single-quoted, or plain up
@@ -46125,22 +48270,96 @@ function blockScalar(lines, at, end, style) {
 }
 /**
  * Hook commands in a leading YAML frontmatter block, under a top-level
- * `hooks:` key: `hooks: { <Event>: [ { hooks: [ { command } ] } ] }` in block
- * or flow style. Only the shape Claude Code reads is parsed.
+ * `hooks` key: `hooks: { <Event>: [ { hooks: [ { command } ] } ] }` in block
+ * or flow style, with quoted keys and aliases. Every `command` under an event
+ * counts, wherever it is nested. Commands the earlier line-by-line reader
+ * finds on lines the YAML reading has none for are kept, so malformed YAML
+ * that it read is still checked.
  */
 function frontmatterHooks(content) {
+    return readFrontmatterHooks(content).hooks;
+}
+function readFrontmatterHooks(content) {
     const fm = parseFrontmatter(content);
     if (!fm || fm.endLine === -1)
-        return [];
+        return { hooks: [], tooDeep: false, unread: [] };
     const lines = content.split('\n');
-    const end = fm.endLine - 1;
+    const { root, tooDeep, unread } = readYaml(lines.slice(1, fm.endLine - 1), 2);
+    const parsed = yamlHooks(root);
+    const parsedLines = new Set(parsed.map((hook) => hook.line));
+    // An alias the YAML reading could not resolve is not a command to run.
+    const unparsed = lineHooks(lines, fm.endLine).filter((hook) => !parsedLines.has(hook.line) && !/^\*\S*$/.test(hook.command));
+    const hooks = [...parsed, ...unparsed].sort((a, b) => a.line - b.line);
+    return { hooks, tooDeep, unread: unreadUnderHooks(root, unread) };
+}
+// Every top-level `hooks` key: a parser that keeps the last of duplicate keys
+// would run hooks the first one does not have.
+function hooksEntries(root) {
+    return root.kind === 'map' ? root.entries.filter((entry) => entry.key === 'hooks') : [];
+}
+// Entries and unread rows both come in line order, so one pass pairs them.
+function unreadUnderHooks(root, unread) {
+    if (root.kind !== 'map' || unread.length === 0)
+        return [];
+    const ranges = [];
+    root.entries.forEach((entry, i) => {
+        if (entry.key === 'hooks') {
+            ranges.push({ start: entry.line, end: root.entries[i + 1]?.line ?? Infinity });
+        }
+    });
+    const found = [];
+    let at = 0;
+    for (const line of unread) {
+        while (at < ranges.length && ranges[at].end <= line)
+            at++;
+        if (at < ranges.length && line > ranges[at].start)
+            found.push(line);
+    }
+    return found;
+}
+function yamlHooks(root) {
+    const hooks = [];
+    // Aliases share nodes, so one node can be named any number of times; each
+    // is walked once, for the first event that reaches it, which keeps the walk
+    // linear in the frontmatter however the anchors are nested.
+    const walked = new Set();
+    const events = hooksEntries(root).flatMap(({ value }) => value.kind === 'map' ? value.entries : []);
+    for (const { key: event, value } of events) {
+        const pending = [value];
+        while (pending.length > 0) {
+            const node = pending.pop() ?? { kind: 'null' };
+            if (walked.has(node))
+                continue;
+            walked.add(node);
+            if (node.kind === 'seq') {
+                for (let i = node.items.length - 1; i >= 0; i--)
+                    pending.push(node.items[i]);
+            }
+            else if (node.kind === 'map') {
+                for (let i = node.entries.length - 1; i >= 0; i--) {
+                    const entry = node.entries[i];
+                    if (entry.key !== 'command' || entry.value.kind !== 'scalar') {
+                        pending.push(entry.value);
+                    }
+                    else if (entry.value.value.trim() !== '') {
+                        hooks.push({ event, command: entry.value.value, line: entry.line });
+                    }
+                }
+            }
+        }
+    }
+    return hooks;
+}
+/** The hook commands the line-by-line reader of 1.2.1 finds. */
+function lineHooks(lines, endLine) {
+    const end = endLine - 1;
     const start = lines.findIndex((l, i) => i > 0 && i < end && /^hooks\s*:\s*(?:#.*)?\r?$/.test(l));
     if (start === -1)
         return [];
     const hooks = [];
     let event;
     let eventIndent = -1;
-    for (let i = start + 1; i < end && hooks.length < MAX_FRONTMATTER_HOOKS; i++) {
+    for (let i = start + 1; i < end; i++) {
         const line = lines[i].replace(/\r$/, '');
         if (line.trim() === '' || /^\s*#/.test(line))
             continue;
@@ -46227,13 +48446,19 @@ function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
                 written.add(file);
         }
         if (end > start && !/^\s*#/.test(lines[start])) {
-            const joined = lines
-                .slice(start, end + 1)
+            const continued = lines.slice(start, end + 1);
+            const joined = continued
                 .map((line, k) => (k === 0 ? line : line.trim()).replace(/\\\s*$/, ''))
                 .join(' ');
-            for (const risk of risksOf(joined)) {
-                if (!shown.has(risk.label))
+            // The shell removes an escaped newline without adding a space, so
+            // `ba\<newline>sh` runs `bash`; both joins are checked.
+            const asShell = continued.reduce((text, line) => /\\\r?$/.test(text) ? text.replace(/\\\r?$/, '') + line : `${text} ${line}`);
+            const risks = [...risksOf(joined), ...(asShell === joined ? [] : risksOf(asShell))];
+            for (const risk of risks) {
+                if (!shown.has(risk.label)) {
                     report(start, risk.label, risk.severity);
+                    shown.add(risk.label);
+                }
             }
         }
         start = end + 1;
@@ -46534,6 +48759,42 @@ function filterSuppressedIssues(filePath, content, issues) {
 
 
 
+const DEPENDENCY_FIELDS = [
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+];
+function createDependencyLookup(read) {
+    const cache = new Map();
+    return (dir) => {
+        let names = cache.get(dir);
+        if (!names) {
+            names = read(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, 'package.json')).then((text) => {
+                const found = new Set();
+                let pkg;
+                try {
+                    pkg = JSON.parse(text);
+                }
+                catch {
+                    return found;
+                }
+                if (typeof pkg !== 'object' || pkg === null)
+                    return found;
+                for (const field of DEPENDENCY_FIELDS) {
+                    const value = pkg[field];
+                    if (typeof value === 'object' && value !== null) {
+                        for (const name of Object.keys(value))
+                            found.add(name);
+                    }
+                }
+                return found;
+            });
+            cache.set(dir, names);
+        }
+        return names;
+    };
+}
 // Extensions of the bare file names `broken-references` checks.
 const BARE_NAME_PATTERNS = ['md', 'mdx', 'json', 'jsonc', 'yaml', 'yml', 'toml', 'sh'].map((ext) => `**/*.${ext}`);
 /**
@@ -46677,10 +48938,14 @@ async function existsBelow(repoPath, context, filePath, target) {
  * matches is expected to be absent, a bare file name counts as present when
  * a file with that name exists anywhere in the repository, and a module
  * specifier (`next/navigation.js`) is not a path when no directory has the
- * name of its first segment.
+ * name of its first segment or, when no directory of that name is beside the
+ * file or above it, a package.json in the file's directory or above depends
+ * on a package of that name. Targets found at their own path
+ * are returned too, since only they can stand in for a missing alternative.
  */
 async function findMissingReferences(repoPath, filePath, content, context) {
     const missing = new Set();
+    const existing = new Set();
     const bases = ancestorDirs(filePath).map((dir) => __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(repoPath, dir));
     const existsInside = context.existsInside;
     for (const { target, bare, moduleLike } of extractFileReferences(content)) {
@@ -46700,8 +48965,10 @@ async function findMissingReferences(repoPath, filePath, content, context) {
                 break;
             }
         }
-        if (found)
+        if (found) {
+            existing.add(target);
             continue;
+        }
         let ignored = false;
         for (const candidate of candidates) {
             const rel = auditRepo_toPosix(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.relative(repoPath, candidate));
@@ -46716,14 +48983,41 @@ async function findMissingReferences(repoPath, filePath, content, context) {
             continue;
         if (!bare && (await existsBelow(repoPath, context, filePath, target)))
             continue;
-        if (moduleLike &&
-            (await context.paths.complete()) &&
-            (await context.paths.withSuffix(target.split('/')[0], true, 1)).length === 0) {
-            continue;
+        if (moduleLike) {
+            const first = target.split('/')[0];
+            if ((await context.paths.complete()) &&
+                (await context.paths.withSuffix(first, true, 1)).length === 0) {
+                continue;
+            }
+            // A dependency's name makes `next/navigation.js` a module specifier
+            // even when a directory of that name exists elsewhere
+            // (`packages/types/next/`), but not when the path resolves into one
+            // beside the file or above it (`config/` next to a `config` dependency).
+            let reachable = false;
+            for (const base of bases) {
+                if (safePath_isWithin(repoPath, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(base, first)) &&
+                    (await existsInside(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.resolve(base, first)))) {
+                    reachable = true;
+                    break;
+                }
+            }
+            if (reachable) {
+                missing.add(target);
+                continue;
+            }
+            let dependency = false;
+            for (const dir of ancestorDirs(filePath)) {
+                if ((await context.dependenciesOf(dir)).has(first)) {
+                    dependency = true;
+                    break;
+                }
+            }
+            if (dependency)
+                continue;
         }
         missing.add(target);
     }
-    return missing;
+    return { missing, existing };
 }
 /**
  * Context files that are a symlink to, or a byte-identical copy of, another
@@ -46764,6 +49058,29 @@ async function findAliases(repoPath, contextFiles, loaded) {
             file.aliasOf = primary;
     }
     return aliases;
+}
+/**
+ * Give every issue its own id. Masking can make two ids read the same, such
+ * as two different tokens quoted on one line; the second and later copies get
+ * `-2`, `-3`, and so on, skipping ids already in use.
+ */
+function makeIdsUnique(issues) {
+    const taken = new Set(issues.map((issue) => issue.id));
+    const assigned = new Set();
+    const nextSuffix = new Map();
+    for (const issue of issues) {
+        if (!assigned.has(issue.id)) {
+            assigned.add(issue.id);
+            continue;
+        }
+        const base = issue.id;
+        let n = nextSuffix.get(base) ?? 2;
+        while (taken.has(`${base}-${n}`) || assigned.has(`${base}-${n}`))
+            n++;
+        nextSuffix.set(base, n + 1);
+        issue.id = `${base}-${n}`;
+        assigned.add(issue.id);
+    }
 }
 // Findings an alias shares with its primary file: the same text at the same line.
 function aliasKey(issue) {
@@ -46861,7 +49178,9 @@ async function makeTargetsFor(filePath, content, readTargets) {
     const named = [...extractChangedDirectories(content), ...refs.flatMap((ref) => ref.dirs)];
     const wide = await union([...ancestors, ...directoryCandidates(named, fileDir)]);
     const byRef = new Map();
-    const key = (ref) => `${ref.line}\0${ref.script}\0${ref.raw}`;
+    // `cd ui && make lint && cd api && make lint` runs the same command in two
+    // directories, so each invocation is looked up by where it is.
+    const key = (ref) => `${ref.line}\0${ref.column}`;
     for (const ref of refs) {
         let targets;
         if (ref.dirs.length > 0) {
@@ -46928,10 +49247,13 @@ const MAX_PLUGIN_HOOK_DEPTH = 8;
 const MAX_PLUGIN_HOOK_FILES = 200;
 /**
  * A plugin's `hooks/hooks.json` and the SKILL.md files of plugin skills,
- * anywhere in the repository. Symlinked directories are not entered, and
+ * anywhere in the repository, and a finding for each cap that left some of
+ * them unread. Symlinked directories are not entered, and
  * `.claude/hooks/hooks.json`, which Claude Code does not read, is left out.
  */
 async function findPluginHookFiles(repoPath, extraIgnore) {
+    // The whole tree is listed, as instruction files are, so files past the
+    // depth cap are known and reported instead of silently missing.
     const found = await glob(['**/hooks/hooks.json', '**/skills/*/SKILL.md'], {
         cwd: repoPath,
         ignore: [...IGNORE_DIRS, ...extraIgnore],
@@ -46940,13 +49262,41 @@ async function findPluginHookFiles(repoPath, extraIgnore) {
         followSymbolicLinks: true,
         fs: glob_reportSymlinksWithoutFollowing,
         expandDirectories: false,
-        deep: MAX_PLUGIN_HOOK_DEPTH,
     });
-    return found
+    const all = found
         .map(auditRepo_toPosix)
         .filter((rel) => rel !== '.claude/hooks/hooks.json')
-        .sort()
-        .slice(0, MAX_PLUGIN_HOOK_FILES);
+        .sort();
+    const shallow = all.filter((rel) => rel.split('/').length - 1 <= MAX_PLUGIN_HOOK_DEPTH);
+    const files = shallow.slice(0, MAX_PLUGIN_HOOK_FILES);
+    const capped = [];
+    const tooDeep = all.find((rel) => rel.split('/').length - 1 > MAX_PLUGIN_HOOK_DEPTH);
+    if (tooDeep !== undefined) {
+        capped.push(pluginCapIssue(tooDeep, `${all.length - shallow.length} plugin hook file(s) more than ${MAX_PLUGIN_HOOK_DEPTH} directories deep were not audited`));
+    }
+    if (shallow.length > files.length) {
+        capped.push(pluginCapIssue(shallow[files.length], `More than ${MAX_PLUGIN_HOOK_FILES} plugin hook files; the hooks of the other ${shallow.length - files.length} were not audited`));
+    }
+    return { files, capped };
+}
+function pluginCapIssue(file, message) {
+    return {
+        id: `agent-config-plugin-hook-cap-${file}`,
+        severity: 'medium',
+        category: 'agent-config',
+        file,
+        message,
+        recommendation: 'Review the hooks of the files that were not audited by hand, or audit their plugin directories on their own.',
+    };
+}
+/**
+ * The plugin directory of a skill found as `<plugin>/skills/<name>/SKILL.md`:
+ * `<plugin>`, or `.` at the repository root. Read from path segments, so a
+ * skill named `dev-skills` does not end the plugin path early.
+ */
+function pluginRootOfSkill(rel) {
+    const segments = rel.split('/');
+    return segments.slice(0, Math.max(0, segments.length - 3)).join('/') || '.';
 }
 // Guidance a file delegates to is read up to this many characters in total,
 // which keeps the joined text far below the engine's string length limit.
@@ -47021,6 +49371,7 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         paths,
         existsInside: createExistenceCheck(absoluteRepo, paths),
         nameExists: createNameLookup(absoluteRepo, paths),
+        dependenciesOf: createDependencyLookup(readIndexed),
     };
     // Structural checks see a file together with everything it delegates to
     // ("Follow AGENTS.md", `@docs/guide.md`), so a pointer file is not told to
@@ -47080,8 +49431,8 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
             fileIssues.push(...checkPlaceholderContent(filePath, content));
         }
         if (!disabled.has('broken-references')) {
-            const missing = await findMissingReferences(absoluteRepo, filePath, content, referenceContext);
-            fileIssues.push(...checkBrokenReferences(filePath, content, missing));
+            const { missing, existing } = await findMissingReferences(absoluteRepo, filePath, content, referenceContext);
+            fileIssues.push(...checkBrokenReferences(filePath, content, missing, existing));
         }
         if (!disabled.has('risky-language')) {
             fileIssues.push(...checkRiskyLanguage(filePath, content));
@@ -47162,20 +49513,25 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         for (const { path: filePath, content } of fileContents) {
             if (!declaresFrontmatterHooks(auditRepo_toPosix(filePath)))
                 continue;
-            for (const hook of frontmatterHooks(content))
+            for (const hook of frontmatterHooks(content).slice(0, MAX_FRONTMATTER_HOOKS)) {
                 declared.push({ ...hook, declaredIn: filePath });
+            }
         }
         const contextPaths = new Set(fileContents.map((f) => auditRepo_toPosix(f.path)));
-        for (const rel of await findPluginHookFiles(absoluteRepo, opts.ignoreFiles ?? [])) {
-            if (contextPaths.has(rel))
+        const pluginHookFiles = await findPluginHookFiles(absoluteRepo, opts.ignoreFiles ?? []);
+        issues.push(...pluginHookFiles.capped);
+        for (const rel of pluginHookFiles.files) {
+            // Hooks the loop above already took from an instruction file are not
+            // read again; any other plugin skill, instruction file or not, is.
+            if (contextPaths.has(rel) && declaresFrontmatterHooks(rel))
                 continue;
             const content = await readRepoFile(absoluteRepo, rel);
             if (content === '')
                 continue;
             if (rel.endsWith('SKILL.md')) {
                 issues.push(...filterSuppressedIssues(rel, content, checkFrontmatterHooks(rel, content)));
-                const pluginRoot = rel.slice(0, Math.max(0, rel.lastIndexOf('skills/') - 1)) || '.';
-                for (const hook of frontmatterHooks(content)) {
+                const pluginRoot = pluginRootOfSkill(rel);
+                for (const hook of frontmatterHooks(content).slice(0, MAX_FRONTMATTER_HOOKS)) {
                     declared.push({ ...hook, declaredIn: rel, pluginRoot });
                 }
             }
@@ -47234,8 +49590,12 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         issue.recommendation = redactSecrets(issue.recommendation);
         if (issue.evidence !== undefined)
             issue.evidence = redactSecrets(issue.evidence);
-        issue.fingerprint = fingerprintIssue(issue);
     }
+    makeIdsUnique(issues);
+    const fingerprints = computeFingerprints(issues);
+    issues.forEach((issue, index) => {
+        issue.fingerprint = fingerprints[index];
+    });
     return {
         repoPath: absoluteRepo,
         files: contextFiles,
@@ -47248,6 +49608,7 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         },
         score: computeScore(issues),
         issues,
+        fingerprintVersion: FINGERPRINT_VERSION,
     };
 }
 
