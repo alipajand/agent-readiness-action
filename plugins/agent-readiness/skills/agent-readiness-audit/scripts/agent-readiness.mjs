@@ -1,5 +1,5 @@
 // Generated from integrations/src/cli.ts by integrations/scripts/build.mjs. Do not edit.
-// Engines: @alipajand/agent-readiness-kit@1.2.0 (d7c8ee35a1b07a1245d025679e5526a5ef614b4e), @alipajand/agent-context-doctor@1.2.0 (da51cbd1f2251c1f04df9e1a0722478de9dbb3c0)
+// Engines: @alipajand/agent-readiness-kit@1.2.1 (db333be157ba3321d5b10b57fe21616d776954bf), @alipajand/agent-context-doctor@1.2.2 (87873ac479de7601e61b6bb6d58cbb691c628eae)
 import { parseArgs as __WEBPACK_EXTERNAL_MODULE_node_util_1f093676_parseArgs__ } from "node:util";
 import { default as __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__ } from "node:path";
 import { access as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_access__, default as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_default__, lstat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_lstat__, open as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_open__, readdir as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_readdir__, realpath as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_realpath__, stat as __WEBPACK_EXTERNAL_MODULE_node_fs_promises_4a3ebc43_stat__ } from "node:fs/promises";
@@ -4216,6 +4216,61 @@ function toxEnvironments(content) {
     }
     return unique(envs);
 }
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/**
+ * `line` without its quoted strings, as
+ * `line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '')` removes them,
+ * in linear time. The expression rescans the rest of the line from every
+ * escaped quote of an unclosed string (`"\"\"\"…`). A scan from a quote that
+ * finds no closing quote ends where every quote of that kind it passed would
+ * also end, so those quotes are not scanned again.
+ */
+function withoutStrings(line) {
+    const failsBefore = { '"': -1, "'": -1 };
+    let kept = '';
+    let from = 0;
+    for (let i = 0; i < line.length; i++) {
+        const quote = line[i];
+        if ((quote !== '"' && quote !== "'") || i < failsBefore[quote])
+            continue;
+        let j = i + 1;
+        let end = -1;
+        while (j < line.length) {
+            if (line[j] === quote) {
+                end = j + 1;
+                break;
+            }
+            if (line[j] === '\\') {
+                if (j + 1 >= line.length || LINE_TERMINATOR.test(line[j + 1]))
+                    break;
+                j += 2;
+            }
+            else {
+                j++;
+            }
+        }
+        if (end === -1) {
+            failsBefore[quote] = j;
+            continue;
+        }
+        kept += line.slice(from, i);
+        from = end;
+        i = end - 1;
+    }
+    return kept + line.slice(from);
+}
+/**
+ * `line` without a `#` comment, as `line.replace(/#.*$/, '')` removes it: from
+ * the first `#` with no line terminator after it. The expression rescans the
+ * line from every `#` before a carriage return.
+ */
+function withoutComment(line) {
+    let last = line.length - 1;
+    while (last >= 0 && !LINE_TERMINATOR.test(line[last]))
+        last--;
+    const hash = line.indexOf('#', last + 1);
+    return hash === -1 ? line : line.slice(0, hash);
+}
 /** Session names decorated with `@nox.session` in a noxfile. */
 function noxSessions(content) {
     const sessions = [];
@@ -4224,9 +4279,7 @@ function noxSessions(content) {
     // `@nox.session(\n    python=[...],\n)`.
     let depth = 0;
     const brackets = (line) => {
-        const code = line
-            .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '')
-            .replace(/#.*$/, '');
+        const code = withoutComment(withoutStrings(line));
         return ((code.match(/[([{]/g)?.length ?? 0) - (code.match(/[)\]}]/g)?.length ?? 0));
     };
     for (const raw of content.split(/\r?\n/)) {
@@ -6823,8 +6876,7 @@ async function evaluateLinter(repoPath, id, automation, pyDirs) {
         // step can also have `id: ruff`.
         for (const rel of ['.pre-commit-config.yaml', '.pre-commit-config.yml']) {
             const content = await readRoot(repoPath, rel);
-            if (content &&
-                /^\s*-?\s*id:\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$/m.test(content)) {
+            if (content && declaresRuffHook(content)) {
                 return pass('Python linter runs in a task, hook, or CI');
             }
         }
@@ -6947,6 +6999,66 @@ function pushResults(findings, results, kind) {
                 message: evaluation.missingMessage ?? `No ${kind} detected`,
             });
     }
+}
+const isSpace = (char) => char !== undefined && /\s/.test(char);
+const isLineTerminator = (char) => char !== undefined && /[\n\r\u2028\u2029]/.test(char);
+/**
+ * Whether a pre-commit config has an `id: ruff` or `id: ruff-check` hook, as
+ * `/^\s*-?\s*id:\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$/m` tests it, in
+ * linear time. In multiline mode the expression starts at every line and its
+ * `\s*` runs cross lines, so a file of blank lines took seconds per kilobyte.
+ * Here each `id:` is checked once: the text before it back to a line start
+ * must be white space with at most one `-`, and the text after it a quoted or
+ * bare `ruff` or `ruff-check`, then white space up to a comment, a line end,
+ * or the end of the file.
+ */
+function declaresRuffHook(content) {
+    for (let at = content.indexOf('id:'); at !== -1; at = content.indexOf('id:', at + 1)) {
+        if (startsLine(content, at) && endsAsRuff(content, at + 3))
+            return true;
+    }
+    return false;
+}
+// Whether `\s*-?\s*` can reach `at` from a line start.
+function startsLine(content, at) {
+    const lineStartIn = (from, to) => {
+        for (let p = from; p <= to; p++) {
+            if (p === 0 || isLineTerminator(content[p - 1]))
+                return true;
+        }
+        return false;
+    };
+    let start = at;
+    while (isSpace(content[start - 1]))
+        start--;
+    if (lineStartIn(start, at))
+        return true;
+    if (content[start - 1] !== '-')
+        return false;
+    let before = start - 1;
+    while (isSpace(content[before - 1]))
+        before--;
+    return lineStartIn(before, start - 1);
+}
+// Whether `\s*["']?ruff(?:-check)?["']?\s*(?:#.*)?$` matches at `from`.
+function endsAsRuff(content, from) {
+    let i = from;
+    while (isSpace(content[i]))
+        i++;
+    if (content[i] === '"' || content[i] === "'")
+        i++;
+    if (!content.startsWith('ruff', i))
+        return false;
+    i += 4;
+    if (content.startsWith('-check', i))
+        i += 6;
+    if (content[i] === '"' || content[i] === "'")
+        i++;
+    for (; isSpace(content[i]); i++) {
+        if (isLineTerminator(content[i]))
+            return true;
+    }
+    return i === content.length || content[i] === '#';
 }
 
 ;// ./vendor/agent-readiness-kit/src/audit/checks/documentation.ts
@@ -8379,9 +8491,10 @@ function getLineEvidence(content, line, secrets = []) {
 ;// ./vendor/agent-context-doctor/src/audit/fences.ts
 // Fenced code blocks as CommonMark reads them: an opening run of three or more
 // backticks or tildes, closed only by a run of the same character that is at
-// least as long and followed by nothing but spaces or tabs.
+// least as long and followed by nothing but spaces or tabs. Lines split on
+// `\n` alone keep the `\r` of a CRLF ending, which is not part of the line.
 const OPENING_FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const CLOSING_FENCE = /^ {0,3}(`+|~+)[ \t]*$/;
+const CLOSING_FENCE = /^ {0,3}(`+|~+)[ \t]*\r?$/;
 /** The fence `line` opens, such as "```" or "~~~~", or null. */
 function openingFence(line) {
     return OPENING_FENCE.exec(line)?.[1] ?? null;
@@ -8991,7 +9104,9 @@ const PROHIBITED_VERB = /\b(?:leav(?:e|es|ing)|add(?:s|ing)?|writ(?:e|es|ing)|co
 // After a comma, a negation only reaches a marker in a list of markers ("Do
 // not leave TODO, TBD, or FIXME"); "Do not add dependencies, TODO: document
 // setup" starts a new clause at the comma.
-const LIST_ITEM = /^\s*(?:(?:and|or|nor)\s+)?(?:TODO|TBD|FIXME|XXX|HACK)?\s*$/i;
+// The white space runs are matched once (a lookahead does not backtrack), so a
+// long run of spaces is not split between them in every way.
+const LIST_ITEM = /^(?=(\s*))\1(?:(?:and|or|nor)(?=(\s+))\2)?(?:TODO|TBD|FIXME|XXX|HACK)?\s*$/i;
 function forbidsMarker(line, start, end) {
     const scope = afterNegationBefore(line, start);
     if (scope !== null) {
@@ -9407,6 +9522,34 @@ function findSkipValidation(line) {
 
 
 const SKIP_TESTS_LABEL = 'skip tests';
+const DOWNLOADER = /\b(?:curl|wget)\b/gi;
+const PIPE_TO_SHELL = /\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/iy;
+/**
+ * `curl` or `wget` piped into a shell, matched as
+ * `/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/gi` matches it. That
+ * expression reads from every `curl` to the next pipe, which is quadratic on a
+ * line of many; every downloader before one pipe gets the same answer, so
+ * each stretch between pipes is read once.
+ */
+function* pipedDownloads(line) {
+    const downloader = new RegExp(DOWNLOADER);
+    const tail = new RegExp(PIPE_TO_SHELL);
+    for (let m = downloader.exec(line); m; m = downloader.exec(line)) {
+        let stop = m.index + m[0].length;
+        while (stop < line.length && line[stop] !== '|' && line[stop] !== '\n')
+            stop++;
+        tail.lastIndex = stop;
+        const piped = tail.exec(line);
+        if (piped) {
+            const end = stop + piped[0].length;
+            yield { index: m.index, 0: line.slice(m.index, end) };
+            downloader.lastIndex = end;
+        }
+        else {
+            downloader.lastIndex = stop;
+        }
+    }
+}
 // "YOLO mode" names an agent's no-confirmation mode, but tools also use it for
 // unrelated toggles ("skips section-by-section confirmation"). It is only high
 // when the line ties it to permission or approval prompts.
@@ -9463,10 +9606,7 @@ const MEDIUM_RISK_PATTERNS = [
         when: (line) => !mentionsPermissions(line),
         message: 'Risky instruction: mentions "YOLO mode"; check that it does not skip agent permission prompts',
     },
-    {
-        pattern: /\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i,
-        label: 'pipe a remote script to the shell',
-    },
+    { matches: pipedDownloads, label: 'pipe a remote script to the shell' },
     { pattern: /chmod\s+(?:-R\s+)?777\b/i, label: 'chmod 777' },
     {
         pattern: /\b(?:add|use)\s+(?:an?\s+)?(?:@ts-ignore|@ts-nocheck|eslint-disable)/i,
@@ -9566,13 +9706,16 @@ function findRisky(filePath, content, patterns, severity) {
         }
         return !scopedAt(m.index);
     };
-    for (const { pattern, label, when, message } of patterns) {
-        const global = new RegExp(pattern.source, `${pattern.flags}g`);
+    for (const entry of patterns) {
+        const { label, when, message } = entry;
+        const pattern = 'pattern' in entry ? entry.pattern : null;
+        const global = pattern && new RegExp(pattern.source, `${pattern.flags}g`);
+        const matchesOf = (line) => global ? line.matchAll(global) : 'matches' in entry ? entry.matches(line) : [];
         lines.forEach((line, idx) => {
             // Read the whole line once, not once per match.
-            if (when && pattern.test(line) && !when(line))
+            if (when && (pattern ? pattern.test(line) : true) && !when(line))
                 return;
-            for (const m of line.matchAll(global)) {
+            for (const m of matchesOf(line)) {
                 if (permits(line, idx, m, label)) {
                     report(idx, label, message);
                     break;
@@ -9598,6 +9741,7 @@ function checkRiskyLanguage(filePath, content) {
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/commandAlignment.ts
+
 
 
 
@@ -9693,17 +9837,21 @@ function parseInvocation(tokens) {
     const workspaceScoped = WORKSPACE_TARGETING.has(command) || flags.some((t) => WORKSPACE_TARGETING.has(flagName(t)));
     return { command, commandIndex: i - 1, viaRun, workspaceScoped };
 }
+// `token` without the punctuation that ends it, as
+// `token.replace(/[.,;:)!?]+$/, '')` would remove it but without rescanning a
+// long run of punctuation from each of its characters.
+function withoutTrailingPunctuation(token) {
+    let end = token.length;
+    while (end > 0 && '.,;:)!?'.includes(token[end - 1]))
+        end--;
+    return token.slice(0, end);
+}
 // Text after a package manager's name up to the next command boundary: another
 // package manager, a shell separator, or the end of an inline code span.
 function commandSegment(rest) {
     const end = rest.search(/[`'"]|;|&&|\|\||\||\b(?:pnpm|npm|yarn|bun)\b/);
     const segment = end === -1 ? rest : rest.slice(0, end);
-    return segment
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 8)
-        .map((token) => token.replace(/[.,;:)!?]+$/, ''));
+    return segment.trim().split(/\s+/).filter(Boolean).slice(0, 8).map(withoutTrailingPunctuation);
 }
 // Offset in `rest` just past the token at `index`, as commandSegment returns
 // it, so that trailing punctuation still ends the clause after it.
@@ -9732,6 +9880,7 @@ function extractCommands(content) {
     const seen = new Set();
     content.split('\n').forEach((line, idx) => {
         const insideCodeSpan = createCodeSpanTest(line);
+        let changes;
         for (const match of line.matchAll(/\b(pnpm|npm|yarn|bun)\b/g)) {
             const pm = match[1];
             const after = line.slice(match.index + match[0].length);
@@ -9765,7 +9914,10 @@ function extractCommands(content) {
                 if (pm === 'npm' && !NPM_SHORTHAND_SCRIPTS.has(command))
                     continue;
             }
-            const key = `${command}:${idx + 1}`;
+            changes ??= directoryChangesOn(line);
+            const dir = changedDirectoryBefore(changes, match.index);
+            // `cd ui && npm test && cd ../api && npm test` runs `test` in two packages.
+            const key = `${command}:${idx + 1}:${dir ?? ''}`;
             if (seen.has(key))
                 continue;
             seen.add(key);
@@ -9773,24 +9925,39 @@ function extractCommands(content) {
                 script: command,
                 raw: `${pm} ${tokens.join(' ')}`.trim(),
                 line: idx + 1,
+                ...(dir ? { dir } : {}),
             });
         }
     });
     return results;
 }
 function checkCommandAlignment(filePath, content, scripts) {
+    const reported = new Set();
     return extractCommands(content)
-        .filter((cmd) => !Object.hasOwn(scripts, cmd.script))
-        .map((cmd) => ({
-        id: `command-alignment-${filePath}-${cmd.line}-${cmd.script}`,
+        .filter((cmd) => {
+        // Every command is checked against the one root package.json, so a
+        // script is reported once per line, whichever directory it runs in.
+        const key = `${cmd.line}:${cmd.script}`;
+        if (reported.has(key) || Object.hasOwn(scripts, cmd.script))
+            return false;
+        reported.add(key);
+        return true;
+    })
+        .map((cmd) => missingScriptIssue(filePath, content, cmd, 'package.json'));
+}
+/** A command whose script the package.json at `packageJson` does not define. */
+function missingScriptIssue(filePath, content, cmd, packageJson) {
+    const where = packageJson === 'package.json' ? '' : `-${packageJson}`;
+    return {
+        id: `command-alignment-${filePath}-${cmd.line}-${cmd.script}${where}`,
         severity: 'medium',
         category: 'command-alignment',
         file: filePath,
         line: cmd.line,
         evidence: getLineEvidence(content, cmd.line),
         message: `Instruction references missing package script: "${cmd.script}"`,
-        recommendation: `Update the instruction file or add package.json script "${cmd.script}".`,
-    }));
+        recommendation: `Update the instruction file or add ${packageJson} script "${cmd.script}".`,
+    };
 }
 // Commands that install or change dependencies, and so write a lockfile.
 const INSTALLS = {
@@ -9929,13 +10096,47 @@ function directoriesOn(line) {
             break;
         dirs.add(m[1]);
     }
-    for (const m of line.matchAll(CODE_DIRECTORY)) {
+    for (const dir of codeDirectoriesOn(line)) {
         if (dirs.size >= MAX_DIRS_PER_LINE)
             break;
-        if (m[1].includes('/') && !/\.\w+$/.test(m[1]))
-            dirs.add(m[1]);
+        dirs.add(dir);
     }
     return [...dirs].map((dir) => dir.replace(/\/+$/, '')).filter((dir) => dir !== '' && dir !== '.');
+}
+function codeDirectoriesOn(line) {
+    const dirs = [];
+    for (const m of line.matchAll(CODE_DIRECTORY)) {
+        if (dirs.length >= MAX_DIRS_PER_LINE)
+            break;
+        if (m[1].includes('/') && !/\.\w+$/.test(m[1]))
+            dirs.push(m[1].replace(/\/+$/, ''));
+    }
+    return dirs.filter((dir) => dir !== '' && dir !== '.');
+}
+/** The first `cd` commands on a line, where each starts and the directory it names. */
+function directoryChangesOn(line) {
+    const changes = [];
+    for (const m of line.matchAll(CHANGE_DIRECTORY)) {
+        if (changes.length >= MAX_DIRS_PER_LINE)
+            break;
+        changes.push({ index: m.index, dir: m[1] });
+    }
+    return changes;
+}
+/**
+ * Where a command at `index` of a line runs, from the `cd` commands before it
+ * on the line (`directoryChangesOn`), taken in order (`cd ui && make a && cd
+ * .. && make b` runs `b` where the line starts): the directory, '' for where
+ * the line starts, or undefined when the line has no `cd` before the command.
+ */
+function changedDirectoryBefore(changes, index) {
+    let dir;
+    for (const change of changes) {
+        if (change.index >= index)
+            break;
+        dir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir ?? '', change.dir)).replace(/\/+$/, '');
+    }
+    return dir === '.' ? '' : dir;
 }
 /** Directories the text changes into with `cd` or names in inline code (`web/`). */
 function extractNamedDirectories(content) {
@@ -10004,11 +10205,12 @@ function extractMakeTargets(content) {
         const changed = directoriesOnlyChangedOn(line);
         const refsBefore = blockRefs.length;
         if (codeLine || line.includes('`make ')) {
-            const dirs = directoriesOn(line);
+            const codeDirs = codeDirectoriesOn(line);
             // Targets of a sibling checkout ("in `../schemas`: `make bundle`") cannot
             // be checked; a command before the sibling is named still can.
             const outside = line.search(OUTSIDE_DIRECTORY);
             const insideCodeSpan = createCodeSpanTest(line);
+            let changes;
             for (const match of line.matchAll(/\bmake((?:\s+[^\s`'"]+){1,4})/g)) {
                 if (!codeLine && !insideCodeSpan(match.index))
                     continue;
@@ -10019,7 +10221,7 @@ function extractMakeTargets(content) {
                 while (i < tokens.length && tokens[i].startsWith('-')) {
                     i += ['-C', '-f', '--directory', '--file'].includes(tokens[i]) ? 2 : 1;
                 }
-                const target = tokens[i]?.replace(/[.,;:!?)]+$/, '');
+                const target = tokens[i] === undefined ? undefined : withoutTrailingPunctuation(tokens[i]);
                 if (!target || target.includes('=') || !TOKEN.test(target))
                     continue;
                 // In a fenced block "make changes" is a command; in prose it is English.
@@ -10027,9 +10229,15 @@ function extractMakeTargets(content) {
                     continue;
                 if (tokens.slice(0, i).some((t) => t === '-C' || t === '--directory'))
                     continue;
+                // A `cd` later on the line does not move this command.
+                changes ??= directoryChangesOn(line);
+                const changedTo = changedDirectoryBefore(changes, match.index);
+                const dirs = [...new Set([...(changedTo ? [changedTo] : []), ...codeDirs])];
                 const ref = { script: target, raw: match[0].trim(), line: idx + 1, dirs };
                 if (sessionDir !== undefined)
                     ref.sessionDir = sessionDir;
+                else if (dirs.length === 0 && (changedTo === '' || changed.length > 0))
+                    ref.sessionDir = '';
                 results.push(ref);
                 if (session)
                     blockRefs.push(ref);
@@ -10550,7 +10758,12 @@ const PLACEHOLDER_LINK = /^(?:url|uri|link|path|href|target|file|filename)$/i;
 // Path segments that stand for a name rather than being one: naming templates
 // (`NNNN-title.md`), illustrative names (`my-post/`, `ComponentName/`,
 // `./Component.vue`, `foo/`), and variables (`DEPLOY_ROOT/`).
-const TEMPLATE_SEGMENT = /^(?:.*(?:N{3,}|X{3,}|YYYY).*|my[-_].+|(?:foo|bar|baz)|Component(?:Name)?(?:\.\w+)?|[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9])$/;
+// The line-terminator check runs once up front, so `.*` is not tried at every
+// split of a long run of `N` before a carriage return.
+const TEMPLATE_SEGMENT = /^(?:(?=.*$).*?(?:NNN|XXX|YYYY)|my[-_].+$|(?:foo|bar|baz)$|Component(?:Name)?(?:\.\w+)?$)/;
+// In an explicit link the author wrote a real target, so an upper-case name
+// such as `CI_CD/` is a directory there, not a variable.
+const VARIABLE_SEGMENT = /^[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]$/;
 // A host name or an elision is part of a URL, and `//` is a build-target
 // cell (`fbcode//`), not a path.
 const NOT_A_PATH = /…|\/\/|^[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|app|ai|co)(?:\/|$)/i;
@@ -10711,7 +10924,7 @@ function saysRemoved(sentence, end) {
     const clause = sentence.slice(end, end + REMOVED_WINDOW).split(CLAUSE_BREAK)[0] ?? '';
     return REMOVED_AFTER.test(clause);
 }
-function normalizeTarget(raw) {
+function normalizeTarget(raw, explicitLink = false) {
     if (raw.length > MAX_TARGET_LENGTH)
         return null;
     // Cursor rules link files as `mdc:docs/guide.md`.
@@ -10724,7 +10937,8 @@ function normalizeTarget(raw) {
         return null;
     if (IGNORED.test(target) || NOT_A_PATH.test(target))
         return null;
-    if (target.split('/').some((segment) => TEMPLATE_SEGMENT.test(segment)))
+    const placeholder = (segment) => TEMPLATE_SEGMENT.test(segment) || (!explicitLink && VARIABLE_SEGMENT.test(segment));
+    if (target.split('/').some(placeholder))
         return null;
     return target;
 }
@@ -10748,10 +10962,10 @@ function extractFileReferences(content) {
     const seen = new Set();
     let inFence = false;
     const repositories = linkedRepositories(content);
-    const add = (raw, line, bare = false, moduleLike = false) => {
+    const add = (raw, line, bare = false, moduleLike = false, link = false) => {
         if (refs.length >= MAX_REFERENCES_PER_FILE)
             return;
-        const target = normalizeTarget(raw);
+        const target = normalizeTarget(raw, link);
         if (!target)
             return;
         const key = `${line}:${target}`;
@@ -10774,7 +10988,7 @@ function extractFileReferences(content) {
         for (const m of text.matchAll(/\[[^[\]]{0,500}\]\(\s*([^)\s]{1,512})(?:\s+"[^"]{0,500}")?\s*\)/g)) {
             if (PLACEHOLDER_LINK.test(m[1]))
                 continue;
-            add(m[1], line);
+            add(m[1], line, false, false, true);
         }
         for (const sentence of text.split(SENTENCE_BREAK)) {
             if (DESCRIBES_EXCLUDED.test(sentence) || mentionsOtherRepository(sentence))
@@ -11268,6 +11482,7 @@ async function walk(repoPath, maxPaths) {
     const all = new Set();
     const lowerCase = new Set();
     const links = new Set();
+    const lowerCaseLinks = new Set();
     let count = 0;
     // A directory that cannot be listed may hold anything, so the index no
     // longer proves absence.
@@ -11278,6 +11493,7 @@ async function walk(repoPath, maxPaths) {
         all,
         lowerCase,
         links,
+        lowerCaseLinks,
         complete: complete && !unlisted,
     });
     const add = (rel, isDirectory) => {
@@ -11312,8 +11528,10 @@ async function walk(repoPath, maxPaths) {
                 const rel = dir === '' ? entry.name : `${dir}/${entry.name}`;
                 const isDirectory = entry.isDirectory();
                 add(rel, isDirectory);
-                if (entry.isSymbolicLink())
+                if (entry.isSymbolicLink()) {
                     links.add(rel);
+                    lowerCaseLinks.add(rel.toLowerCase());
+                }
                 if (isDirectory)
                     next.push(rel);
             }
@@ -11345,8 +11563,9 @@ function createPathIndex(repoPath, maxPaths = MAX_INDEXED_PATHS) {
             let prefix = '';
             for (const segment of segments) {
                 prefix = prefix === '' ? segment : `${prefix}/${segment}`;
-                if (entries.links.has(prefix))
+                if (entries.links.has(prefix) || entries.lowerCaseLinks.has(prefix.toLowerCase())) {
                     return 'unknown';
+                }
             }
             if (entries.all.has(prefix))
                 return 'present';
@@ -11424,8 +11643,18 @@ const SEVERITY = {
 // Commands are split into pipeline stages first, so every pattern below only
 // looks at one stage and none of them needs an unbounded run across the whole
 // command. That keeps matching linear on hostile input.
-const DOWNLOADER = /\b(?:curl|wget)\b/i;
+const shellRisk_DOWNLOADER = /\b(?:curl|wget)\b/i;
 const SHELL_STAGE = /^\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b/i;
+// The whole program name: `python3-config` and `node-gyp` are not interpreters.
+const INTERPRETER = /^(?:(?:ba|z|da|k)?sh|python(?:3(?:\.\d+)?)?|node|perl|ruby)$/;
+// A shell or interpreter, also behind wrappers or quoted: `| command sh`, `| 'bash'`.
+function isShellStage(stage) {
+    if (SHELL_STAGE.test(stage))
+        return true;
+    const words = wordsOf(stage);
+    const i = programStart(words, 0);
+    return i !== -1 && INTERPRETER.test(commandName(words[i] ?? ''));
+}
 // A download in `$(…)`, `<(…)` or backticks that `eval`, `source`, `.` or
 // `sh -c` runs: `eval "$(curl -s URL)"`, `source <(wget -qO- URL)`.
 const RUNS_DOWNLOAD = /(?:^|[\s;&|(])(?:eval|source|\.|(?:sudo\s+)?(?:(?:\/usr)?\/bin\/)?(?:env\s+)?(?:ba|z|da|k)?sh(?:\s+-[a-z]+)*\s+-[a-z]*c)\s+["']?(?:\$\(|<\(|`)\s*(?:sudo\s+)?(?:curl|wget|fetch|iwr|Invoke-WebRequest)\b/i;
@@ -11436,7 +11665,37 @@ const DEV_SOCKET = /\/dev\/(?:tcp|udp)\//;
 const NETCAT = /(?:^|\s)(?:nc|ncat|netcat)\s/;
 const PORT_ARGUMENT = /\s\d{2,5}(?:\s|$)/;
 const BASE64_DECODE = /\bbase64\s+(?:-d|-D|--decode)\b/i;
-const RM_HOME = /\brm\s+((?:-\S+\s+)+)["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?(?=\s|$)/;
+const HOME_OPERAND = /^["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?$/;
+/**
+ * The options of an `rm` whose operand is `/` or the home directory, as group
+ * 1 of `/\brm\s+((?:-\S+\s+)+)["']?(?:\/|~\/?|\$HOME\/?|\$\{HOME\}\/?)\*?["']?(?=\s|$)/`.
+ * That expression rereads the options after every `rm` inside them
+ * (`rm -rm -rm …`), which is quadratic; here the command is read word by word
+ * and each run of options once.
+ */
+function homeRemovalOptions(stage) {
+    const words = [...stage.matchAll(/\S+/g)].map((m) => ({ text: m[0], start: m.index }));
+    // optionsEnd[i]: the first word from i on that is not an option followed by
+    // white space.
+    const optionsEnd = new Int32Array(words.length + 1).fill(words.length);
+    for (let i = words.length - 1; i >= 0; i--) {
+        const { text, start } = words[i];
+        const option = text.length > 1 && text[0] === '-' && start + text.length < stage.length;
+        optionsEnd[i] = option ? optionsEnd[i + 1] : i;
+    }
+    for (let i = 0; i + 1 < words.length; i++) {
+        const { text } = words[i];
+        if (!text.endsWith('rm') || (text.length > 2 && /\w/.test(text[text.length - 3])))
+            continue;
+        const operand = optionsEnd[i + 1];
+        if (operand === i + 1 || operand >= words.length)
+            continue;
+        if (!HOME_OPERAND.test(words[operand].text))
+            continue;
+        return stage.slice(words[i + 1].start, words[operand].start);
+    }
+    return null;
+}
 const HOME_CREDENTIALS = /(?:~|\$HOME|\$\{HOME\})\/\.(?:ssh|aws|gnupg|kube|netrc|docker\/config\.json|config\/gh|npmrc)\b/i;
 // Text run as a script: piped into a shell that reads stdin (`… | sh`,
 // `printf '%s' "$X" | /usr/bin/env bash`, `… | sh -s -- arg`), into
@@ -11455,13 +11714,57 @@ const SHELL_NAMES = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 const XARGS_VALUE_OPTIONS = new Set(['-I', '-L', '-n', '-P', '-s', '-d', '-E', '-a']);
 // An output redirection, which does not change what a shell reads as its script.
 const OUTPUT_REDIRECT = /^(?:\d*>>?|&>>?|>&)/;
-const commandName = (word) => (word.split('/').pop() ?? word).replace(/^["']|["']$/g, '').toLowerCase();
+// A quoted command word names the same program: `'sh'`, `"bash"`, `$'sh'`.
+const commandName = (word) => {
+    const unquoted = word.replace(/^\$?(["'])(.*)\1$/, '$2');
+    return (unquoted.split('/').pop() ?? unquoted).replace(/^["']|["']$/g, '').toLowerCase();
+};
+// Programs that run the command named after them: `command sh`, `nohup bash`.
+const WRAPPERS = new Set(['command', 'exec', 'builtin', 'nohup', 'busybox']);
+// Options whose value is the next word: `sudo -u root`, `env -u NAME`, `exec -a name`.
+const VALUE_OPTIONS = {
+    sudo: new Set(['-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-T', '-U']),
+    env: new Set(['-u', '-C', '--unset', '--chdir']),
+    exec: new Set(['-a']),
+};
+const ASSIGNMENT = /^[A-Za-z_]\w*=/;
 /**
- * The words after a shell named at `start` of `words`, behind any `sudo`,
- * `env` and their options: `[options, operands]`, or null when no shell runs
- * there. Words are scanned once, so matching stays linear.
+ * Index in `words` of the program that runs at `start`, past wrappers
+ * (`sudo`, `env`, `command`, `exec`, `builtin`, `nohup`, `busybox`), their
+ * options, and variable assignments; -1 when a wrapper only looks the program
+ * up (`command -v sh`). Every pass consumes at least one word, so however many
+ * wrappers and assignments there are, the scan stays linear.
  */
-function shellInvocation(words, start) {
+function programStart(words, start) {
+    let i = start;
+    while (i < words.length) {
+        if (ASSIGNMENT.test(words[i])) {
+            i++;
+            continue;
+        }
+        const name = commandName(words[i]);
+        if (name !== 'sudo' && name !== 'env' && !WRAPPERS.has(name))
+            break;
+        const valueOptions = VALUE_OPTIONS[name];
+        i++;
+        while (words[i]?.startsWith('-') && words[i] !== '--') {
+            if (name === 'command' && /^-[a-z]*v/i.test(words[i]))
+                return -1;
+            if (valueOptions?.has(words[i]))
+                i++;
+            i++;
+        }
+        if (words[i] === '--')
+            i++;
+    }
+    return i;
+}
+/**
+ * Where 1.2.0 looked for a shell: past `sudo` and every word starting with
+ * `-`, then past `env`, its options and assignments. Kept as a fallback, so
+ * reading wrappers more precisely never misses a shell that 1.2.0 found.
+ */
+function legacyShellStart(words, start) {
     let i = start;
     if (commandName(words[i] ?? '') === 'sudo') {
         i++;
@@ -11473,7 +11776,18 @@ function shellInvocation(words, start) {
         while (words[i] !== undefined && (words[i].startsWith('-') || /^\w+=/.test(words[i])))
             i++;
     }
-    if (!SHELL_NAMES.has(commandName(words[i] ?? '')))
+    return i;
+}
+/**
+ * The words after a shell named at `start` of `words`, behind any wrappers
+ * and their options: `[options, operands]`, or null when no shell runs there.
+ * Words are scanned once, so matching stays linear.
+ */
+function shellInvocation(words, start) {
+    let i = programStart(words, start);
+    if (i === -1 || !SHELL_NAMES.has(commandName(words[i] ?? '')))
+        i = legacyShellStart(words, start);
+    if (i === -1 || !SHELL_NAMES.has(commandName(words[i] ?? '')))
         return null;
     const options = [];
     i++;
@@ -11568,8 +11882,11 @@ function runsFile(command, files) {
     return false;
 }
 const RUNNER = /\b(?:npx|bunx|pnpx)\s+(?:(?:-y|--yes)\s+)*(\S+)/i;
+// A line that ends in `\` or in a pipe or list operator continues on the next.
 function stagesOf(command) {
     return command
+        .replace(/\\\r?\n/g, ' ')
+        .replace(/(\|&?|&&)[ \t]*\r?\n/g, '$1 ')
         .replace(/\|&/g, '|')
         .split(/\n|;|&&|\|\|/)
         .map((sequence) => sequence.split('|'))
@@ -11603,23 +11920,23 @@ function findShellRisks(command) {
         let stdinShellLater = false;
         for (let i = stages.length - 1; i >= 0; i--) {
             const stage = stages[i];
-            if (DOWNLOADER.test(stage) && shellLater)
+            if (shellRisk_DOWNLOADER.test(stage) && shellLater)
                 labels.add(REMOTE_SCRIPT);
             if (BASE64_DECODE.test(stage) && shellLater)
                 labels.add(HIDDEN_CODE);
-            if (stdinShellLater && !LITERAL_PRINT.test(stage) && !DOWNLOADER.test(stage)) {
+            if (stdinShellLater && !LITERAL_PRINT.test(stage) && !shellRisk_DOWNLOADER.test(stage)) {
                 labels.add(RUNS_PRINTED);
             }
             stdinShellLater ||= isStdinShell(stage) || xargsRunsInput(stage);
-            shellLater ||= SHELL_STAGE.test(stage) || xargsShellScript(stage) !== null;
+            shellLater ||= isShellStage(stage) || xargsShellScript(stage) !== null;
             if (/\bcurl\b/i.test(stage) && CURL_UPLOAD.test(stage))
                 labels.add(SENDS_DATA);
             if (/\bwget\b/i.test(stage) && WGET_POST.test(stage))
                 labels.add(SENDS_DATA);
             if (NETCAT.test(stage) && PORT_ARGUMENT.test(stage))
                 labels.add(RAW_SOCKET);
-            const rm = RM_HOME.exec(stage);
-            if (rm && /(?:^|\s)-(?:[a-zA-Z]*[rR]|-recursive\b)/.test(` ${rm[1]}`)) {
+            const rmOptions = homeRemovalOptions(stage);
+            if (rmOptions !== null && /(?:^|\s)-(?:[a-zA-Z]*[rR]|-recursive\b)/.test(` ${rmOptions}`)) {
                 labels.add(DELETES_HOME);
             }
             if (isUnpinnedRunner(stage))
@@ -11632,6 +11949,7 @@ function findShellRisks(command) {
 }
 
 ;// ./vendor/agent-context-doctor/src/audit/checks/claudeSettings.ts
+
 
 
 function asRecord(value) {
@@ -11684,7 +12002,30 @@ function bashRuleCommand(rule) {
     const inner = /^Bash\((.*)\)$/s.exec(compact)?.[1];
     if (inner === undefined)
         return null;
-    return inner.replace(/(?::\*|\s*\*)+\s*$/, '').trim();
+    return withoutTrailingWildcards(inner).trim();
+}
+const claudeSettings_isSpace = (char) => char !== undefined && /\s/.test(char);
+/**
+ * `text` without the wildcards that end it (`:*`, `*`, ` *`, with the spaces
+ * around them), as `text.replace(/(?::\*|\s*\*)+\s*$/, '')` removes them. That
+ * expression backtracks quadratically on a long run of `*` or spaces; read
+ * from the end, each character is looked at once.
+ */
+function withoutTrailingWildcards(text) {
+    let end = text.length;
+    while (claudeSettings_isSpace(text[end - 1]))
+        end--;
+    let start = -1;
+    while (text[end - 1] === '*') {
+        end--;
+        if (text[end - 1] === ':')
+            end--;
+        else
+            while (claudeSettings_isSpace(text[end - 1]))
+                end--;
+        start = end;
+    }
+    return start === -1 ? text : text.slice(0, start);
 }
 function runsAnything(words) {
     const program = (words[0] ?? '').replace(/^.*\//, '');
@@ -11954,20 +12295,160 @@ function claudeSettingsFindings(settings) {
     }
     return findings;
 }
-const SCRIPT_TOKEN = /(?:["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\/|\.\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl))\b/g;
+// `[\w.-]`: a character of a path segment.
+function isSegmentChar(code) {
+    return ((code >= 97 && code <= 122) ||
+        (code >= 65 && code <= 90) ||
+        (code >= 48 && code <= 57) ||
+        code === 95 ||
+        code === 46 ||
+        code === 45);
+}
+function isWordChar(code) {
+    return isSegmentChar(code) && code !== 46 && code !== 45;
+}
+const SCRIPT_EXTENSIONS = ['sh', 'bash', 'zsh', 'py', 'js', 'mjs', 'cjs', 'ts', 'rb', 'pl'];
+// The end of a script extension starting at `start` and ending at a word
+// boundary, or -1. No two extensions match at the same place.
+function extensionEnd(text, start) {
+    for (const extension of SCRIPT_EXTENSIONS) {
+        if (!text.startsWith(extension, start))
+            continue;
+        const end = start + extension.length;
+        return end === text.length || !isWordChar(text.charCodeAt(end)) ? end : -1;
+    }
+    return -1;
+}
+const PROJECT_DIR = 'CLAUDE_PROJECT_DIR';
+function isQuote(text, index) {
+    return text[index] === '"' || text[index] === "'";
+}
+// The length of `"$CLAUDE_PROJECT_DIR"/`, `${CLAUDE_PROJECT_DIR}/` or `./`
+// at `start`, or 0.
+function prefixLength(text, start) {
+    if (text.startsWith('./', start))
+        return 2;
+    let i = start;
+    if (isQuote(text, i))
+        i++;
+    if (text[i] !== '$')
+        return 0;
+    i++;
+    if (text[i] === '{')
+        i++;
+    if (!text.startsWith(PROJECT_DIR, i))
+        return 0;
+    i += PROJECT_DIR.length;
+    if (text[i] === '}')
+        i++;
+    if (isQuote(text, i))
+        i++;
+    return text[i] === '/' ? i + 1 - start : 0;
+}
+/**
+ * The script paths in a command, as the regular expression
+ * `(?:["']?\$\{?CLAUDE_PROJECT_DIR\}?["']?\/|\.\/)?((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl))\b`
+ * finds them, in linear time; the expression backtracks for minutes on a
+ * long run of path characters.
+ *
+ * From a start, that expression reads segments of `[\w.-]` joined by single
+ * slashes, and ends the path in the last segment that holds `.<extension>`
+ * after at least one character, at the last such place in it. So each
+ * segment is scanned once for its last extension, and each start then finds
+ * its path from the segment it starts in and the segments linked after it.
+ */
+function scriptTokens(text) {
+    const n = text.length;
+    const runOf = new Int32Array(n).fill(-1);
+    const ends = [];
+    const dots = [];
+    const dotEnds = [];
+    for (let i = 0; i < n;) {
+        if (!isSegmentChar(text.charCodeAt(i))) {
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < n && isSegmentChar(text.charCodeAt(j)))
+            runOf[j++] = ends.length;
+        let dot = -1;
+        let dotEnd = -1;
+        for (let d = j - 1; d > i && dot < 0; d--) {
+            if (text.charCodeAt(d) !== 46)
+                continue;
+            const end = extensionEnd(text, d + 1);
+            if (end >= 0)
+                [dot, dotEnd] = [d, end];
+        }
+        ends.push(j);
+        dots.push(dot);
+        dotEnds.push(dotEnd);
+        i = j;
+    }
+    // The segment after a slash at the end of segment `run`, if there is one.
+    const linked = (run) => {
+        const end = ends[run];
+        return end + 1 < n && text[end] === '/' && runOf[end + 1] >= 0 ? run + 1 : -1;
+    };
+    // Where the path ends when it reaches segment `run`: in the last linked
+    // segment that holds an extension.
+    const deepest = new Int32Array(ends.length);
+    for (let run = ends.length - 1; run >= 0; run--) {
+        const next = linked(run);
+        deepest[run] = next >= 0 && deepest[next] >= 0 ? deepest[next] : dotEnds[run];
+    }
+    const pathEnd = (start) => {
+        const run = start < n ? runOf[start] : -1;
+        if (run < 0)
+            return -1;
+        const next = linked(run);
+        if (next >= 0 && deepest[next] >= 0)
+            return deepest[next];
+        return dots[run] > start ? dotEnds[run] : -1;
+    };
+    const tokens = [];
+    for (let index = 0; index < n;) {
+        const prefix = prefixLength(text, index);
+        let start = index + prefix;
+        let end = prefix > 0 ? pathEnd(start) : -1;
+        if (end < 0)
+            [start, end] = [index, pathEnd(index)];
+        if (end < 0) {
+            index++;
+            continue;
+        }
+        tokens.push({ index, end, path: text.slice(start, end) });
+        index = end;
+    }
+    return tokens;
+}
 /**
  * Repository-relative scripts that settings commands run, such as
  * `"$CLAUDE_PROJECT_DIR"/.claude/hooks/format.sh`, so their contents can be
  * checked too. Absolute and home paths are left out.
  */
 function referencedScripts(settings) {
+    return scriptsRunBy(settingsCommands(settings).map(({ command }) => command));
+}
+// `${CLAUDE_PLUGIN_ROOT}/` just before a script path: the plugin's directory.
+const PLUGIN_ROOT_BEFORE = /\$\{?CLAUDE_PLUGIN_ROOT\}?["']?\/$/;
+/**
+ * Repository-relative scripts that `commands` run. With `pluginRoot`, the
+ * repo-relative directory of a plugin, a path after `${CLAUDE_PLUGIN_ROOT}/`
+ * is read from that directory.
+ */
+function scriptsRunBy(commands, pluginRoot) {
     const scripts = new Set();
-    for (const { command } of settingsCommands(settings)) {
-        for (const match of command.matchAll(SCRIPT_TOKEN)) {
-            const before = command.slice(0, match.index);
-            if (/(?:^|[\s"'=])(?:\/|~)$/.test(before) || /(?:~|\$HOME)\/?$/.test(before))
+    for (const command of commands) {
+        for (const token of scriptTokens(command)) {
+            const before = command.slice(0, token.index);
+            let rel = token.path.replace(/^\.\//, '');
+            if (pluginRoot !== undefined && PLUGIN_ROOT_BEFORE.test(before)) {
+                rel = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(pluginRoot, rel));
+            }
+            else if (/(?:^|[\s"'=])(?:\/|~)$/.test(before) || /(?:~|\$HOME)\/?$/.test(before)) {
                 continue;
-            const rel = match[1].replace(/^\.\//, '');
+            }
             if (!rel.startsWith('..') && !rel.startsWith('/'))
                 scripts.add(rel);
         }
@@ -12332,6 +12813,72 @@ function checkAgentConfig(filePath, content) {
     });
     return [...issues, ...secretIssues];
 }
+/**
+ * The hook commands of a plugin's `hooks/hooks.json` (`{ "hooks": { <Event>:
+ * [ { "hooks": [ { "command" } ] } ] } }`), or null when the file does not
+ * have that shape, so an unrelated `hooks.json` is left alone.
+ */
+function pluginHookCommands(content) {
+    let parsed;
+    try {
+        parsed = JSON.parse(stripJsonComments(content));
+    }
+    catch {
+        return null;
+    }
+    const hooks = asRecord(asRecord(parsed)?.hooks);
+    if (!hooks)
+        return null;
+    return settingsCommands({ hooks }).map(({ source, command }) => ({
+        event: source.replace(/ hook$/, ''),
+        command,
+    }));
+}
+/** Risky commands in a plugin's `hooks/hooks.json`, which run like hooks in settings. */
+function checkPluginHooks(filePath, content) {
+    const commands = pluginHookCommands(content) ?? [];
+    const lines = content.split('\n');
+    const lineOf = createLineLookup(lines);
+    // JSON.parse keeps keys in document order, so the n-th declaration of a
+    // command is its n-th occurrence: two hooks that run the same command are
+    // each reported at their own line.
+    const occurrences = new Map();
+    if (commands.length > 0) {
+        lines.forEach((text, idx) => {
+            for (const literal of quotedStrings(text)) {
+                const list = occurrences.get(literal);
+                if (list)
+                    list.push(idx + 1);
+                else
+                    occurrences.set(literal, [idx + 1]);
+            }
+        });
+    }
+    const used = new Map();
+    const declarationLine = (command) => {
+        const literal = JSON.stringify(command);
+        const n = used.get(literal) ?? 0;
+        used.set(literal, n + 1);
+        return occurrences.get(literal)?.[n] ?? lineOf(command);
+    };
+    const issues = [];
+    for (const { event, command } of commands) {
+        const risks = findShellRisks(command);
+        const line = declarationLine(command);
+        for (const risk of risks) {
+            issues.push({
+                id: `agent-config-${filePath}-${issues.length}`,
+                severity: risk.severity,
+                category: 'agent-config',
+                file: filePath,
+                ...(line ? { line, evidence: getLineEvidence(content, line) } : {}),
+                message: `Claude Code plugin ${event} hook ${risk.label}: "${clip(command)}"`,
+                recommendation: 'Plugin hooks run automatically for everyone who installs the plugin, and their output reaches the model. Keep them to local, reviewed scripts.',
+            });
+        }
+    }
+    return issues;
+}
 /** Repository scripts that `.claude/settings.json` runs from hooks or the status line. */
 function claudeSettingsScripts(content) {
     try {
@@ -12536,13 +13083,14 @@ function unquote(value) {
  */
 function injectedCommands(content) {
     const commands = [];
-    const lines = content.split('\n');
+    // A CRLF file leaves `\r` on each line, which the fence patterns reject.
+    const lines = content.split(/\r?\n/);
     let block = null;
     let fence = null;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (block) {
-            if (/^\s*```\s*$/.test(line)) {
+            if (closesFence(line, block.fence)) {
                 commands.push({ command: block.body.join('\n'), line: block.start });
                 block = null;
             }
@@ -12551,25 +13099,28 @@ function injectedCommands(content) {
             }
             continue;
         }
-        const opener = /^\s*(```+|~~~+)(.*)$/.exec(line);
-        if (opener) {
-            if (fence === null && opener[2].trim() === '!') {
-                block = { start: i + 1, body: [] };
-            }
-            else if (fence === null) {
-                fence = opener[1];
-            }
-            else if (line.trim().startsWith(fence)) {
+        if (fence !== null) {
+            if (closesFence(line, fence))
                 fence = null;
+            continue;
+        }
+        const opener = FENCE_OPENER.exec(line);
+        if (opener) {
+            if (opener[2].trim() === '!') {
+                block = { start: i + 1, fence: opener[1], body: [] };
+            }
+            else {
+                fence = opener[1];
             }
             continue;
         }
-        if (fence !== null)
-            continue;
         for (const match of line.matchAll(/!`([^`\n]+)`/g)) {
             commands.push({ command: match[1], line: i + 1 });
         }
     }
+    // An unclosed block still runs to the end of the file, so its body is checked.
+    if (block)
+        commands.push({ command: block.body.join('\n'), line: block.start });
     return commands;
 }
 // Home-directory files that hold credentials; importing one puts it in context.
@@ -12666,6 +13217,176 @@ function checkClaudeArtifact(filePath, content) {
     }
     if (MEMORY_FILE.test(rel))
         findings.push(...importFindings(rel, content));
+    if (declaresFrontmatterHooks(rel))
+        findings.push(...frontmatterHookFindings(content));
+    return toIssues(filePath, content, findings);
+}
+/**
+ * Hooks in the frontmatter of a subagent, skill or command, which run while
+ * it is active, reported like hooks in settings.
+ */
+function checkFrontmatterHooks(filePath, content) {
+    return toIssues(filePath, content, frontmatterHookFindings(content));
+}
+/** Files whose frontmatter `hooks:` Claude Code runs: subagents, skills and commands. */
+function declaresFrontmatterHooks(rel) {
+    return RUNS_SHELL.test(rel) || SUBAGENT.test(rel);
+}
+function frontmatterHookFindings(content) {
+    const findings = [];
+    for (const { event, command, line } of frontmatterHooks(content)) {
+        for (const risk of findShellRisks(command)) {
+            findings.push({
+                line,
+                severity: risk.severity,
+                message: `${event} hook in frontmatter ${risk.label}: "${clip(command)}"`,
+                recommendation: 'Hooks in frontmatter run automatically while the subagent or skill is active, and their output reaches the model. Keep them to local, reviewed scripts.',
+            });
+        }
+    }
+    return findings;
+}
+const MAX_FRONTMATTER_HOOKS = 200;
+/**
+ * A YAML scalar at the start of `text`: double- or single-quoted, or plain up
+ * to a comment (and, in a flow mapping, to the next `,` or `}`). Null for a
+ * block scalar (`|`, `>`), whose text is on the following lines.
+ */
+function yamlScalar(text, flow) {
+    if (text.startsWith('"')) {
+        let end = 1;
+        while (end < text.length && text[end] !== '"')
+            end += text[end] === '\\' ? 2 : 1;
+        const quoted = text.slice(0, end + 1);
+        try {
+            return JSON.parse(quoted);
+        }
+        catch {
+            return quoted.slice(1, -1);
+        }
+    }
+    if (text.startsWith("'")) {
+        let end = 1;
+        while (end < text.length && !(text[end] === "'" && text[end + 1] !== "'")) {
+            end += text[end] === "'" ? 2 : 1;
+        }
+        return text.slice(1, end).replace(/''/g, "'");
+    }
+    if (!flow && /^[|>][-+]?\s*(?:#.*)?$/.test(text))
+        return null;
+    const plain = flow ? text.split(/[,}]/)[0] : text;
+    return claudeArtifacts_withoutComment(plain).trim();
+}
+// A fence line: the fence and the text after it. The fence is matched once (a
+// lookahead does not backtrack), so a long run of backticks before a carriage
+// return is not rescanned.
+const FENCE_OPENER = /^\s*(?=(```+|~~~+))\1(.*)$/;
+// CommonMark: a fence closes only on a line of the same character, at least as
+// long as the opener, with nothing after it but white space.
+function closesFence(line, fence) {
+    const trimmed = line.trim();
+    if (trimmed.length < fence.length)
+        return false;
+    for (const char of trimmed)
+        if (char !== fence[0])
+            return false;
+    return true;
+}
+const claudeArtifacts_LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
+/**
+ * `text` without a trailing `# comment`, as
+ * `text.replace(/(?:^|\s+)#.*$/, '')` removes it: the first `#` that starts
+ * the text or follows white space, with no line terminator after it, and the
+ * white space before it. The expression rescans a long run of spaces, or of
+ * ` #` before a line terminator, from each start.
+ */
+function claudeArtifacts_withoutComment(text) {
+    let last = -1;
+    for (let i = text.length - 1; i >= 0 && last === -1; i--) {
+        if (claudeArtifacts_LINE_TERMINATOR.test(text[i]))
+            last = i;
+    }
+    for (let hash = text.indexOf('#', last + 1); hash !== -1; hash = text.indexOf('#', hash + 1)) {
+        if (hash === 0)
+            return '';
+        if (!/\s/.test(text[hash - 1]))
+            continue;
+        let start = hash - 1;
+        while (start > 0 && /\s/.test(text[start - 1]))
+            start--;
+        return text.slice(0, start);
+    }
+    return text;
+}
+/** The lines of a block scalar after the key on `lines[at]`, as YAML reads them. */
+function blockScalar(lines, at, end, style) {
+    const keyIndent = lines[at].length - lines[at].trimStart().length;
+    const body = [];
+    let indent = -1;
+    for (let i = at + 1; i < end; i++) {
+        const line = lines[i].replace(/\r$/, '');
+        if (line.trim() === '') {
+            body.push('');
+            continue;
+        }
+        const lineIndent = line.length - line.trimStart().length;
+        if (lineIndent <= keyIndent)
+            break;
+        if (indent === -1)
+            indent = lineIndent;
+        body.push(line.slice(Math.min(indent, lineIndent)));
+    }
+    while (body.length > 0 && body[body.length - 1] === '')
+        body.pop();
+    const text = style.startsWith('>') ? body.join(' ') : body.join('\n');
+    return style.includes('-') ? text : `${text}\n`;
+}
+/**
+ * Hook commands in a leading YAML frontmatter block, under a top-level
+ * `hooks:` key: `hooks: { <Event>: [ { hooks: [ { command } ] } ] }` in block
+ * or flow style. Only the shape Claude Code reads is parsed.
+ */
+function frontmatterHooks(content) {
+    const fm = parseFrontmatter(content);
+    if (!fm || fm.endLine === -1)
+        return [];
+    const lines = content.split('\n');
+    const end = fm.endLine - 1;
+    const start = lines.findIndex((l, i) => i > 0 && i < end && /^hooks\s*:\s*(?:#.*)?\r?$/.test(l));
+    if (start === -1)
+        return [];
+    const hooks = [];
+    let event;
+    let eventIndent = -1;
+    for (let i = start + 1; i < end && hooks.length < MAX_FRONTMATTER_HOOKS; i++) {
+        const line = lines[i].replace(/\r$/, '');
+        if (line.trim() === '' || /^\s*#/.test(line))
+            continue;
+        const indent = line.length - line.trimStart().length;
+        if (indent === 0)
+            break;
+        const key = /^\s+([A-Za-z]+)\s*:\s*(?:#.*)?$/.exec(line);
+        if (key && (eventIndent === -1 || indent <= eventIndent)) {
+            event = key[1];
+            eventIndent = indent;
+            continue;
+        }
+        if (event === undefined)
+            continue;
+        const block = /^\s*(?:-\s+)?command\s*:\s*(.*)$/.exec(line);
+        const flow = block ? null : /[{,]\s*command\s*:\s*(.*)$/.exec(line);
+        const value = block?.[1] ?? flow?.[1];
+        if (value === undefined)
+            continue;
+        const scalar = yamlScalar(value.trim(), flow !== null);
+        const command = scalar ?? blockScalar(lines, i, end, value.trim());
+        if (command.trim() !== '')
+            hooks.push({ event, command, line: i + 1 });
+    }
+    return hooks;
+}
+function toIssues(filePath, content, findings) {
+    const rel = filePath.replace(/\\/g, '/');
     return findings.map((f, i) => ({
         id: `agent-config-${rel}-${f.line}-${i}`,
         severity: f.severity,
@@ -12681,9 +13402,9 @@ function checkClaudeArtifact(filePath, content) {
  * Scripts referenced from settings (hooks, status line) run on every matching
  * event, so each line is checked like an inline command.
  */
-// A command continues on the next line after a trailing `|`, `&&`, `||` or `\`.
-const CONTINUES = /(?:\||&&|\\)\s*$/;
-function checkClaudeScript(filePath, content) {
+// A command continues on the next line after a trailing `|`, `|&`, `&&`, `||` or `\`.
+const CONTINUES = /(?:\|&?|&&|\\)\s*$/;
+function checkClaudeScript(filePath, content, runBy = 'Claude Code settings') {
     const issues = [];
     const lines = content.split('\n');
     const written = new Set();
@@ -12695,7 +13416,7 @@ function checkClaudeScript(filePath, content) {
             file: filePath,
             line: index + 1,
             evidence: getLineEvidence(content, index + 1),
-            message: `Script run by Claude Code settings ${label}`,
+            message: `Script run by ${runBy} ${label}`,
             recommendation: 'Hooks and status line scripts run automatically. Keep them local and reviewed; never fetch and run remote code from them.',
         });
     };
@@ -12908,8 +13629,9 @@ function toScripts(value) {
     }
     return scripts;
 }
-async function readPackageScripts(repoPath) {
-    const raw = await readRepoFile(repoPath, 'package.json');
+/** Scripts of the package.json at the repo-relative `rel`, or null when there is none. */
+async function readPackageScripts(repoPath, rel = 'package.json') {
+    const raw = await readRepoFile(repoPath, rel);
     if (raw === '')
         return null;
     try {
@@ -13028,6 +13750,8 @@ function filterSuppressedIssues(filePath, content, issues) {
 
 
 
+
+
 // Extensions of the bare file names `broken-references` checks.
 const BARE_NAME_PATTERNS = ['md', 'mdx', 'json', 'jsonc', 'yaml', 'yml', 'toml', 'sh'].map((ext) => `**/*.${ext}`);
 /**
@@ -13114,15 +13838,26 @@ function createGitignoreLookup(read) {
  * `!required.json` re-includes what the root ignores.
  */
 async function isGitignored(context, filePath, candidate, isDirectory) {
-    for (const dir of ancestorDirs(filePath)) {
-        if (dir !== '' && !candidate.startsWith(`${dir}/`))
-            continue;
-        const rel = dir === '' ? candidate : candidate.slice(dir.length + 1);
-        const decision = (await context.gitignoreFor(dir)).decides(rel, isDirectory);
-        if (decision !== undefined)
-            return decision;
+    const dirs = ancestorDirs(filePath);
+    const decide = async (target, isDir) => {
+        for (const dir of dirs) {
+            if (dir !== '' && !target.startsWith(`${dir}/`))
+                continue;
+            const rel = dir === '' ? target : target.slice(dir.length + 1);
+            const decision = (await context.gitignoreFor(dir)).decides(rel, isDir);
+            if (decision !== undefined)
+                return decision;
+        }
+        return undefined;
+    };
+    // Git does not descend into an ignored directory, so a deeper `!negation`
+    // cannot re-include anything below a directory a parent .gitignore excludes.
+    const segments = candidate.split('/');
+    for (let k = 1; k < segments.length; k++) {
+        if ((await decide(segments.slice(0, k).join('/'), true)) === true)
+            return true;
     }
-    return false;
+    return (await decide(candidate, isDirectory)) === true;
 }
 /**
  * True when a partial path exists deeper in the tree: a single folder name
@@ -13363,6 +14098,74 @@ async function makeTargetsFor(filePath, content, readTargets) {
     }
     return (ref) => byRef.get(key(ref)) ?? null;
 }
+/**
+ * Where an explicit `cd <dir>` leads, from the file's directory and from the
+ * root, without dropping segments: `cd ../ui` keeps its `..`, and a path that
+ * leaves the repository is not replaced by a directory inside it.
+ */
+function changedDirectoryCandidates(dir, fileDir) {
+    const dirs = new Set();
+    for (const base of [fileDir === '.' ? '' : fileDir, '']) {
+        const resolved = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.normalize(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(base, dir));
+        if (resolved === '..' || resolved.startsWith('../') || __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.isAbsolute(resolved))
+            continue;
+        dirs.add(resolved === '.' ? '' : resolved);
+    }
+    return [...dirs];
+}
+/**
+ * In a repository without a root package.json, commands that a `cd` on the
+ * same line moves into a package (`cd ui && npm run test`) checked against
+ * that package's scripts. The first directory the name can mean that holds a
+ * package.json decides; a command with none is left alone.
+ */
+async function nestedScriptIssues(filePath, content, readScripts) {
+    const fileDir = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(auditRepo_toPosix(filePath));
+    const issues = [];
+    for (const cmd of extractCommands(content)) {
+        if (cmd.dir === undefined)
+            continue;
+        for (const dir of changedDirectoryCandidates(cmd.dir, fileDir)) {
+            const scripts = await readScripts(dir);
+            if (scripts === null)
+                continue;
+            if (!Object.hasOwn(scripts, cmd.script)) {
+                const packageJson = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, 'package.json');
+                issues.push({
+                    script: cmd.script,
+                    issue: missingScriptIssue(filePath, content, cmd, packageJson),
+                });
+            }
+            break;
+        }
+    }
+    return issues;
+}
+// Plugin files that declare hooks are looked for this deep, and at most this many are read.
+const MAX_PLUGIN_HOOK_DEPTH = 8;
+const MAX_PLUGIN_HOOK_FILES = 200;
+/**
+ * A plugin's `hooks/hooks.json` and the SKILL.md files of plugin skills,
+ * anywhere in the repository. Symlinked directories are not entered, and
+ * `.claude/hooks/hooks.json`, which Claude Code does not read, is left out.
+ */
+async function findPluginHookFiles(repoPath, extraIgnore) {
+    const found = await glob(['**/hooks/hooks.json', '**/skills/*/SKILL.md'], {
+        cwd: repoPath,
+        ignore: [...IGNORE_DIRS, ...extraIgnore],
+        dot: true,
+        onlyFiles: true,
+        followSymbolicLinks: true,
+        fs: glob_reportSymlinksWithoutFollowing,
+        expandDirectories: false,
+        deep: MAX_PLUGIN_HOOK_DEPTH,
+    });
+    return found
+        .map(auditRepo_toPosix)
+        .filter((rel) => rel !== '.claude/hooks/hooks.json')
+        .sort()
+        .slice(0, MAX_PLUGIN_HOOK_FILES);
+}
 // Guidance a file delegates to is read up to this many characters in total,
 // which keeps the joined text far below the engine's string length limit.
 const MAX_STRUCTURAL_CHARS = 4 * 1024 * 1024;
@@ -13398,6 +14201,18 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
         return targets;
     };
     const packageManagers = packageScripts === null ? null : await createPackageManagerLookup(absoluteRepo);
+    const nestedScriptsCache = new Map();
+    const readNestedScripts = (dir) => {
+        let scripts = nestedScriptsCache.get(dir);
+        if (!scripts) {
+            scripts =
+                dir === ''
+                    ? Promise.resolve(null)
+                    : readPackageScripts(absoluteRepo, __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.join(dir, 'package.json'));
+            nestedScriptsCache.set(dir, scripts);
+        }
+        return scripts;
+    };
     const issues = [];
     if (contextFiles.length === 0) {
         issues.push({
@@ -13516,6 +14331,9 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
                 if (!inPackage) {
                     fileIssues.push(...checkCommandsWithoutPackageJson(filePath, content));
                 }
+                fileIssues.push(...(await nestedScriptIssues(filePath, content, readNestedScripts))
+                    .filter((issue) => !allowedScripts.has(issue.script))
+                    .map((issue) => issue.issue));
             }
             fileIssues.push(...checkMakeTargets(filePath, content, await makeTargetsFor(filePath, content, readTargets)));
         }
@@ -13540,6 +14358,7 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
     // Agent configuration (permissions, MCP servers) lives in JSON files that
     // are not instruction text, so it is read separately from context files.
     if (!disabled.has('agent-config')) {
+        const auditedScripts = new Set();
         for (const rel of AGENT_CONFIG_FILES) {
             const content = await readRepoFile(absoluteRepo, rel);
             if (content === '')
@@ -13548,9 +14367,52 @@ async function auditRepo_auditRepo(repoPath, opts = {}) {
             if (rel !== '.claude/settings.json')
                 continue;
             for (const script of claudeSettingsScripts(content)) {
+                auditedScripts.add(script);
                 const scriptContent = await readRepoFile(absoluteRepo, script);
                 if (scriptContent !== '') {
                     issues.push(...checkClaudeScript(script, scriptContent));
+                }
+            }
+        }
+        // Hooks declared in subagent, skill and command frontmatter (reported
+        // with the file) and in plugins run too, and so do the scripts they name.
+        const declared = [];
+        for (const { path: filePath, content } of fileContents) {
+            if (!declaresFrontmatterHooks(auditRepo_toPosix(filePath)))
+                continue;
+            for (const hook of frontmatterHooks(content))
+                declared.push({ ...hook, declaredIn: filePath });
+        }
+        const contextPaths = new Set(fileContents.map((f) => auditRepo_toPosix(f.path)));
+        for (const rel of await findPluginHookFiles(absoluteRepo, opts.ignoreFiles ?? [])) {
+            if (contextPaths.has(rel))
+                continue;
+            const content = await readRepoFile(absoluteRepo, rel);
+            if (content === '')
+                continue;
+            if (rel.endsWith('SKILL.md')) {
+                issues.push(...filterSuppressedIssues(rel, content, checkFrontmatterHooks(rel, content)));
+                const pluginRoot = rel.slice(0, Math.max(0, rel.lastIndexOf('skills/') - 1)) || '.';
+                for (const hook of frontmatterHooks(content)) {
+                    declared.push({ ...hook, declaredIn: rel, pluginRoot });
+                }
+            }
+            else {
+                issues.push(...checkPluginHooks(rel, content));
+                const pluginRoot = __WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(__WEBPACK_EXTERNAL_MODULE_node_path_02319fef_default__.posix.dirname(rel));
+                for (const hook of pluginHookCommands(content) ?? []) {
+                    declared.push({ ...hook, declaredIn: rel, pluginRoot });
+                }
+            }
+        }
+        for (const hook of declared) {
+            for (const script of scriptsRunBy([hook.command], hook.pluginRoot)) {
+                if (auditedScripts.has(script))
+                    continue;
+                auditedScripts.add(script);
+                const scriptContent = await readRepoFile(absoluteRepo, script);
+                if (scriptContent !== '') {
+                    issues.push(...checkClaudeScript(script, scriptContent, `a ${hook.event} hook in ${auditRepo_toPosix(hook.declaredIn)}`));
                 }
             }
         }
@@ -23458,21 +24320,21 @@ async function resolveTarget(input, options = {}) {
 const ENGINE_PROVENANCE = {
     "readiness": {
         "name": "@alipajand/agent-readiness-kit",
-        "version": "1.2.0",
-        "commit": "d7c8ee35a1b07a1245d025679e5526a5ef614b4e",
+        "version": "1.2.1",
+        "commit": "db333be157ba3321d5b10b57fe21616d776954bf",
         "repository": "https://github.com/alipajand/agent-readiness-kit"
     },
     "context": {
         "name": "@alipajand/agent-context-doctor",
-        "version": "1.2.0",
-        "commit": "da51cbd1f2251c1f04df9e1a0722478de9dbb3c0",
+        "version": "1.2.2",
+        "commit": "87873ac479de7601e61b6bb6d58cbb691c628eae",
         "repository": "https://github.com/alipajand/agent-context-doctor"
     }
 };
 
 ;// ./integrations/src/runtime/version.ts
 /** Version of the integrations runtime (CLI, skill script, MCP server). */
-const TOOL_VERSION = '0.1.5';
+const TOOL_VERSION = '0.1.6';
 
 ;// ./integrations/src/runtime/audit.ts
 
