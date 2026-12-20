@@ -148,7 +148,7 @@ jobs:
     name: Publish ${{ needs.build.outputs.name }}@${{ needs.build.outputs.version }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment: npm
     permissions:
       id-token: write # npm trusted publishing, provenance, and MCP Registry login; this job runs no project code
@@ -207,7 +207,16 @@ jobs:
           fi
           tag=latest
           case "$VERSION" in *-*) tag=next ;; esac
-          npm publish "$TARBALL" --access public --provenance --ignore-scripts --tag "$tag"
+          if ! out="$(npm publish "$TARBALL" --access public --provenance --ignore-scripts --tag "$tag" 2>&1)"; then
+            echo "$out"
+            # npm accepted an earlier attempt that the registry does not show yet.
+            if grep -q "cannot publish over the previously published versions" <<<"$out"; then
+              echo "$NAME@$VERSION was already published; checking it below."
+              exit 0
+            fi
+            exit 1
+          fi
+          echo "$out"
 
       - name: Verify the registry copy
         env:
@@ -215,11 +224,12 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           EXPECTED: ${{ needs.build.outputs.sha512 }}
         run: |
+          # A new package or version can take several minutes to appear after npm accepts it.
           remote=""
-          for _ in 1 2 3 4 5 6; do
-            remote="$(npm view "$NAME@$VERSION" dist.integrity 2>/dev/null || true)"
+          for _ in $(seq 40); do
+            remote="$(npm view "$NAME@$VERSION" dist.integrity --prefer-online 2>/dev/null || true)"
             [ -n "$remote" ] && break
-            sleep 10
+            sleep 15
           done
           echo "tested:   sha512-$EXPECTED"
           echo "registry: $remote"
