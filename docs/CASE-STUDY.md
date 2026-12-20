@@ -129,11 +129,11 @@ team has checked them.
 - The action is in the GitHub Actions Marketplace (v1.4.3 is the latest release, and `v1` points to it).
 - The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3 to 0.1.8
   (0.1.8 has the current engines) are tagged on GitHub but not yet published to npm.
-- The three engines are installable from their GitHub release commits. Each has a publish workflow
-  that builds, tests, packs, and smoke-tests the tarball on every release. The publish step then waits
-  for the owner's approval of the `npm` environment, and the scoped packages still need a first
-  publish with the owner's npm account (kit 1.2.3, doctor 1.4.0, and reviewer 1.2.2 are built and
-  waiting). The install instructions do not mention npm yet.
+- The three engines are on npm with provenance: `@alipajand/agent-readiness-kit` 1.2.3,
+  `@alipajand/agent-context-doctor` 1.4.0, and `@alipajand/agent-pr-reviewer-lite` 1.2.2 (first
+  published 2026-12-20). Each was published by its repository's `publish.yml` from the release tag,
+  with a temporary token for the first publish; the registry copy matches the tarball the build job
+  tested, and the install instructions now use npm.
 
 ## Lessons
 
