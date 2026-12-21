@@ -127,8 +127,9 @@ team has checked them.
 ## 6. Distribution: what is published and what is not
 
 - The action is in the GitHub Actions Marketplace (v1.4.3 is the latest release, and `v1` points to it).
-- The MCP server is on npm and in the MCP Registry at 0.1.2. Integrations 0.1.3 to 0.1.8
-  (0.1.8 has the current engines) are tagged on GitHub but not yet published to npm.
+- The MCP server is on npm and in the MCP Registry at 0.1.8, with the current engines, published
+  2026-12-21 from tag `integrations-v0.1.8` by `publish-mcp.yml` with npm trusted publishing and
+  provenance. Integrations 0.1.3 to 0.1.7 were tagged on GitHub and never published.
 - The three engines are on npm with provenance: `@alipajand/agent-readiness-kit` 1.2.3,
   `@alipajand/agent-context-doctor` 1.4.0, and `@alipajand/agent-pr-reviewer-lite` 1.2.2 (first
   published 2026-12-20). Each was published by its repository's `publish.yml` from the release tag,
