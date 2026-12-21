@@ -94,7 +94,7 @@ The kit and context-doctor engines are also packaged for local use by AI coding 
 
 - **Agent Skill** `agent-readiness-audit` for Claude Code, Cursor, Codex, and other skill clients: [docs/integrations/SKILL-USAGE.md](docs/integrations/SKILL-USAGE.md)
 - **Claude Code and Cursor plugin** `agent-readiness`: [docs/integrations/PLUGINS.md](docs/integrations/PLUGINS.md)
-- **Local MCP server** `@alipajand/agent-readiness-mcp` (0.1.2 on npm): [integrations/mcp-package/README.md](integrations/mcp-package/README.md)
+- **Local MCP server** `@alipajand/agent-readiness-mcp` (0.1.8 on npm and in the MCP Registry): [integrations/mcp-package/README.md](integrations/mcp-package/README.md)
 
 [docs/distribution/README.md](docs/distribution/README.md) lists what is published where, and [docs/PUBLISHING-MATRIX.md](docs/PUBLISHING-MATRIX.md) the status per directory.
 

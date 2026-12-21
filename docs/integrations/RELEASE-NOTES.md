@@ -5,9 +5,9 @@ The skill, the Claude Code and Cursor plugin, and the MCP server are released to
 
 ## 0.1.8 (2026-12-20)
 
-Tag `integrations-v0.1.8`. Publishing `@alipajand/agent-readiness-mcp@0.1.8` to npm and the MCP
-Registry is an owner step (§ 4 of `docs/RELEASE-CHECKLIST.md`). Until then,
-`@alipajand/agent-readiness-mcp@0.1.2` stays the published version.
+Tag `integrations-v0.1.8`. Published on 2026-12-21 as `@alipajand/agent-readiness-mcp@0.1.8` on npm
+(trusted publishing, with provenance) and as `io.github.alipajand/agent-readiness` 0.1.8 in the MCP
+Registry, both by `publish-mcp.yml`.
 
 Every integration bundles agent-readiness-kit 1.2.3 (`652a5e6`) and agent-context-doctor 1.4.0
 (`2da7fd5`), the same engines as agent-readiness-action v1.4.3.
